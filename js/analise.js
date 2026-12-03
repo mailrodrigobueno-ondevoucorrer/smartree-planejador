@@ -611,7 +611,7 @@ function render(box){
   const pisos = D.linhas.map(l => ({l, p:piso(X, l.b, E, l.va)}));
   const prevTot = pisos.reduce((s,x)=>s + (x.p.insuf ? 0 : x.p.prev.r), 0);
   const tabPiso = `<div class="tablebox"><table class="an-tab"><thead><tr><th>Bloco</th><th class="num">eCPM: últ. 4 sem. (mediana)</th><th class="num">eCPM previsto</th><th class="num">Piso sugerido</th><th class="num">Faixa para teste</th><th class="num">Dias abaixo do piso*</th><th class="num">Receita prevista: 7 dias</th><th>Observação</th></tr></thead><tbody>
-    ${pisos.map(({l,p}) => p.insuf ? `<tr><td>${esc(l.nome)}</td><td colspan="6" class="note">Dados insuficientes (${p.n} dias com entrega nas últimas 8 semanas; mínimo 14).</td><td></td></tr>` :
+    ${pisos.filter(({p}) => !p.insuf).map(({l,p}) =>
       `<tr><td>${esc(l.nome)}</td><td class="num">${brl(p.ecpm4)}</td><td class="num">${brl(p.ecpmPrev)}</td><td class="num"><b>${brl(p.piso)}</b></td><td class="num">${brl(p.min)} a ${brl(p.max)}</td><td class="num">${pct(p.abaixo,0)}</td><td class="num">${brl(p.prev.r)}</td>
       <td class="note">${[l.status==="descarte" && "Avalie o descarte antes de definir piso", p.ajusteVA && "Piso reduzido em 10% pela viewability baixa", p.prev.fator>1.03 && "Tendência de alta", p.prev.fator<0.97 && "Tendência de queda"].filter(Boolean).join(" · ")}</td></tr>`).join("")}
   </tbody></table></div>`;
@@ -635,6 +635,7 @@ function render(box){
       <div class="an-estrat" role="radiogroup" aria-label="Estratégia">${Object.entries(ESTRAT).map(([k,e])=>`<button class="btn sm" data-anestrat="${k}" aria-pressed="${k===E}">${e.nome}</button>`).join("")}<span class="note">${esc(ESTRAT[E].txt)}.</span></div>
       <div class="kv"><span>Receita prevista para os próximos 7 dias, sem mudança de preço: <b>${brl(prevTot)}</b></span></div>
       ${tabPiso}
+      ${pisos.some(x=>x.p.insuf) ? `<p class="note">${pisos.filter(x=>x.p.insuf).length} bloco(s) sem entrega suficiente nas últimas 8 semanas (mínimo de 14 dias) ficaram de fora.</p>` : ""}
       <p class="note">*Dias abaixo do piso: em quantos dias das últimas 8 semanas o eCPM médio do bloco ficou abaixo do piso sugerido. A previsão usa os mesmos dias da semana das últimas 6 semanas (mais peso para os recentes) e a tendência das últimas 8 semanas. O piso vem da distribuição do eCPM diário de cada bloco, na mesma moeda e base de receita da planilha.</p>
       <p class="note">O relatório diário mostra o preço médio, não cada lance do leilão. Por isso o piso é um ponto de partida: aplique como regra de preço unificada no GAM em um teste A/B de duas semanas, importe os novos dados e compare receita e preenchimento antes de estender para todo o tráfego.</p></div>
   </div>`;
@@ -705,7 +706,7 @@ async function exportar(pub, R){
 
   const w3 = wb.addWorksheet("Regras de preço", {views:[{showGridLines:false}]}); cab(w3, `Regras de preço sugeridas · estratégia ${ESTRAT[E].nome.toLowerCase()}`);
   w3.addRow(["Bloco","eCPM últ. 4 sem. (mediana)","eCPM previsto","Piso sugerido","Faixa de teste: mínimo","Faixa de teste: máximo","Dias abaixo do piso (8 sem.)","Receita prevista 7 dias"]); head(w3);
-  for(const {l,p} of pisos) w3.addRow(p.insuf ? [l.nome, "Dados insuficientes"] : [l.nome, p.ecpm4, p.ecpmPrev, p.piso, p.min, p.max, p.abaixo, p.prev.r]);
+  for(const {l,p} of pisos.filter(x=>!x.p.insuf)) w3.addRow([l.nome, p.ecpm4, p.ecpmPrev, p.piso, p.min, p.max, p.abaixo, p.prev.r]);
   fmtCols(w3, [null, MONEY, MONEY, MONEY, MONEY, MONEY, PC, MONEY]); w3.columns.forEach((c,i)=>c.width = [42,22,15,15,20,20,22,20][i]);
   w3.addRow([]); w3.addRow(["Ponto de partida: aplique como regra de preço unificada no GAM em teste A/B por duas semanas e compare receita e preenchimento antes de estender."]).font = {italic:true, color:{argb:"FF5E6857"}};
 
