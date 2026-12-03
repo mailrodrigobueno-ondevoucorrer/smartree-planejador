@@ -222,3 +222,4 @@ table.an-heattab td.an-heat{color:var(--fg);font-weight:500;border:2px solid var
 .an-motivos{display:block;font-size:12px;color:var(--muted);margin-top:4px;max-width:340px}
 .an-crit{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px}
 @media (max-width:700px){.an-filtros .note{margin-left:0}.an-chart{height:240px}}
+table.an-heattab td.an-heat small{display:block;font-size:11px;color:var(--muted);font-weight:500}

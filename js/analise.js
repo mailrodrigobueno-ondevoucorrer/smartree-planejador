@@ -171,6 +171,7 @@ function agg(X, blocos, j0, j1){
   if(!a.qok) a.q = 0; if(!a.vok){ a.v = 0; a.m = 0; }
   return a;
 }
+const somaAgg = (x, y) => ({i:x.i+y.i, r:x.r+y.r, q:x.q+y.q, v:x.v+y.v, m:x.m+y.m, c:x.c+y.c, dias:x.dias+y.dias, qok:x.qok||y.qok, vok:x.vok||y.vok});
 const serieDia = (X, blocos, j0, j1, met) => { const out = []; for(let j=j0;j<=j1;j++){ const a = agg(X, blocos, j, j); out.push(a.dias ? METRICAS[met].de(a) : null); } return out; };
 function regressao(ys){ const p = ys.map((y,x)=>[x,y]).filter(([,y])=>y!=null && isFinite(y)); const n = p.length; if(n<3) return null;
   const mx = p.reduce((s,[x])=>s+x,0)/n, my = p.reduce((s,[,y])=>s+y,0)/n; let sxy=0, sxx=0; for(const [x,y] of p){ sxy += (x-mx)*(y-my); sxx += (x-mx)**2; }
@@ -587,14 +588,26 @@ function render(box){
   </tbody></table></div>`;
   const leitura = melhor.length >= 2 ? `<p class="an-leitura">${esc(M.nome)} ${P.bloco==="__todos"?"de todos os blocos":"de "+esc(X.nomes[+P.bloco])}: o dia mais forte é <b>${DSEM[melhor[0].ds].toLowerCase()}</b> (${var_(melhor[0].idx)} sobre a média) e o mais fraco é <b>${DSEM[melhor[melhor.length-1].ds].toLowerCase()}</b> (${var_(melhor[melhor.length-1].idx)}).</p>` : "";
 
-  /* sazonalidade por bloco (receita por dia da semana, relativa à média do bloco) */
-  const topB = ordemBlocos.slice(0, 15).map(o=>o.b);
-  const idxSem = bl => { const s = serieDia(X, bl, w.j0, w.j1, "receita"), m = {}, n = {}; let tot=0, ct=0; for(let j=w.j0;j<=w.j1;j++){ const v = s[j-w.j0]; if(v==null) continue; const ds = X.dsem[j]; m[ds]=(m[ds]||0)+v; n[ds]=(n[ds]||0)+1; tot+=v; ct++; } const mg = ct ? tot/ct : 0; return ORDEM_SEM.map(ds => n[ds] && mg ? (m[ds]/n[ds])/mg - 1 : null); };
-  const celula = v => { if(v==null) return `<td class="num">—</td>`; const a = Math.min(1, Math.abs(v)/0.3); const bg = v>=0 ? `rgb(46 125 79 / ${(a*0.55).toFixed(2)})` : `rgb(194 65 12 / ${(a*0.5).toFixed(2)})`; return `<td class="num an-heat" style="background:${bg}">${var_(v)}</td>`; };
-  const heat = `<div class="tablebox"><table class="an-tab an-heattab"><thead><tr><th>Bloco</th>${ORDEM_SEM.map(ds=>`<th class="num">${DSEM_C[ds]}</th>`).join("")}</tr></thead><tbody>
-    <tr class="tot"><td>Todos os blocos</td>${idxSem(todos).map(celula).join("")}</tr>
-    ${topB.map(b=>`<tr><td>${esc(X.nomes[b])}</td>${idxSem([b]).map(celula).join("")}</tr>`).join("")}</tbody></table></div>
-    <p class="note">Receita média de cada dia da semana comparada à média diária do próprio bloco. Verde: acima da média; laranja: abaixo. ${X.B>15?`Mostrando os 15 blocos de maior receita.`:""}</p>`;
+  /* sazonalidade por bloco: métrica escolhida em cada dia da semana, comparada à do próprio bloco no período */
+  const metH = ["receita","fill","va","ecpm"].includes(P.metHeat) && (P.metHeat!=="va"||X.temV) && (P.metHeat!=="fill"||X.temQ) ? P.metHeat : "receita";
+  const MH = METRICAS[metH], escala = {receita:0.3, ecpm:0.2, va:0.1, fill:0.1}[metH];
+  const topB = ordemBlocos.filter(o=>agg(X,[o.b],w.j0,w.j1).dias).slice(0, 15).map(o=>o.b);
+  const semBloco = bl => {
+    // receita: média por dia; taxas e eCPM: calculados sobre a soma dos dias (ponderados pelo volume)
+    const porDs = {}, n = {}; for(let j=w.j0;j<=w.j1;j++){ const a = agg(X, bl, j, j); if(!a.dias) continue; const ds = X.dsem[j]; porDs[ds] = porDs[ds] ? somaAgg(porDs[ds], a) : a; n[ds] = (n[ds]||0)+1; }
+    const geral = agg(X, bl, w.j0, w.j1);
+    const val = (a, dias) => metH==="receita" ? (dias ? a.r/dias : null) : MH.de(a);
+    const ref = val(geral, geral.dias);
+    return ORDEM_SEM.map(ds => { if(!porDs[ds]) return null; const v = val(porDs[ds], n[ds]); return {v, d: v!=null && ref ? v/ref - 1 : null}; });
+  };
+  const celula = c => { if(!c || c.v==null) return `<td class="num">—</td>`; const a = c.d==null ? 0 : Math.min(1, Math.abs(c.d)/escala); const bg = (c.d||0)>=0 ? `rgb(46 125 79 / ${(a*0.55).toFixed(2)})` : `rgb(194 65 12 / ${(a*0.5).toFixed(2)})`;
+    return `<td class="num an-heat" style="background:${bg}">${MH.fmt(c.v)}<small>${var_(c.d)}</small></td>`; };
+  const heatOpc = [["receita","Receita"],["fill","Preenchimento"],["va","Viewability"],["ecpm","eCPM"]].filter(([k]) => (k!=="va"||X.temV) && (k!=="fill"||X.temQ));
+  const heat = `<div class="an-dsem" role="group" aria-label="Métrica da sazonalidade">${heatOpc.map(([k,t])=>`<button class="btn sm" data-anheat="${k}" aria-pressed="${k===metH}">${t}</button>`).join("")}</div>
+    <div class="tablebox"><table class="an-tab an-heattab"><thead><tr><th>Bloco</th>${ORDEM_SEM.map(ds=>`<th class="num">${DSEM_C[ds]}</th>`).join("")}</tr></thead><tbody>
+    <tr class="tot"><td>Todos os blocos</td>${semBloco(todos).map(celula).join("")}</tr>
+    ${topB.map(b=>`<tr><td>${esc(X.nomes[b])}</td>${semBloco([b]).map(celula).join("")}</tr>`).join("")}</tbody></table></div>
+    <p class="note">${metH==="receita" ? "Receita média de cada dia da semana" : esc(MH.nome) + " de cada dia da semana"} e, abaixo, a diferença para ${metH==="receita" ? "a média diária" : "o resultado"} do próprio bloco no período. Verde: acima; laranja: abaixo. ${X.B>15?`Mostrando os 15 blocos de maior receita.`:""}</p>`;
 
   /* desempenho */
   const D = desempenho(X, w);
@@ -678,6 +691,7 @@ function ligar(box, pid, c, dados){
   const P = dados.P, salvar = () => { salvarPrefs(pid, P); render(box); };
   box.querySelectorAll("[data-anp]").forEach(el => el.onchange = () => { P[el.dataset.anp] = el.value; salvar(); });
   box.querySelectorAll("[data-andsem]").forEach(el => el.onclick = () => { P.dsem = +el.dataset.andsem; salvar(); });
+  box.querySelectorAll("[data-anheat]").forEach(el => el.onclick = () => { P.metHeat = el.dataset.anheat; salvar(); });
   box.querySelectorAll("[data-anestrat]").forEach(el => el.onclick = () => { P.estrat = el.dataset.anestrat; salvar(); });
   box.querySelectorAll("[data-anbloco]").forEach(el => el.onclick = () => { P.bloco = el.dataset.anbloco; salvarPrefs(pid, P); render(box); window.scrollTo({top:0, behavior:"smooth"}); });
   on("an-xlsx", () => exportar(ctx.pub(), dados).catch(() => { st.msg = "Não foi possível gerar o Excel agora."; render(box); }));
