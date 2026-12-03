@@ -1,0 +1,11 @@
+# Cloudflare: o navegador confere a versão nova a cada acesso (evita ver o sistema antigo depois de uma atualização)
+/
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/config.js
+  Cache-Control: no-cache
+/js/*
+  Cache-Control: no-cache
+/css/*
+  Cache-Control: no-cache
