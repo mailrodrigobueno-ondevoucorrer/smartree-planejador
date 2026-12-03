@@ -436,7 +436,7 @@ const converter = ${converter.toString()};
 function telaAuto(pid, pub, admin){
   if(!admin) return "";
   const g = integ[pid];
-  if(!g){ carregarInteg(pid).then(() => { const b = document.getElementById("view-analise"); if(b && ctx.pubId()===pid) render(b); }); return `<div class="panel section"><h3>Atualização automática do GAM</h3><p class="note">Carregando…</p></div>`; }
+  if(!g){ carregarInteg(pid).then(() => { if(ctx.pubId()===pid) refazer(); }); return `<div class="panel section"><h3>Atualização automática do GAM</h3><p class="note">Carregando…</p></div>`; }
   if(g.status==="carregando") return `<div class="panel section"><h3>Atualização automática do GAM</h3><p class="note">Carregando…</p></div>`;
   if(g.status==="erro") return `<div class="panel section"><h3>Atualização automática do GAM</h3><div class="status bad">${esc(g.msg)}</div></div>`;
   const cfg = g.cfg, token = g.row && g.row.token, ult = cfg.ultimaAtualizacao;
@@ -476,11 +476,11 @@ function telaAuto(pid, pub, admin){
 function ligarAuto(box, pid){
   const g = integ[pid]; if(!g || g.status!=="ok") return;
   box.querySelectorAll("[data-anauto]").forEach(el => el.onchange = () => { g.cfg[el.dataset.anauto] = el.dataset.anauto==="hora" ? Math.min(23, Math.max(0, parseInt(el.value,10)||0)) : el.value.trim(); g.sujo = true; });
-  const salvar = async (token) => { const c = {...g.cfg}; try{ await salvarInteg(pid, token, c); integ[pid].msg = "Configuração salva."; }catch(e){ integ[pid].msg = "Não foi possível salvar agora. Só administradores configuram a integração."; integ[pid].cfg = c; } render(box); };
+  const salvar = async (token) => { const c = {...g.cfg}; try{ await salvarInteg(pid, token, c); integ[pid].msg = "Configuração salva."; }catch(e){ integ[pid].msg = "Não foi possível salvar agora. Só administradores configuram a integração."; integ[pid].cfg = c; } refazer(); };
   const on = (id, fn) => { const el = document.getElementById(id); if(el) el.onclick = fn; };
   on("an-auto-salvar", () => salvar((g.row && g.row.token) || novoToken()));
-  on("an-auto-novo", () => { g.confirmaNovo = true; render(box); });
-  on("an-auto-novo-nao", () => { g.confirmaNovo = false; render(box); });
+  on("an-auto-novo", () => { g.confirmaNovo = true; refazer(); });
+  on("an-auto-novo-nao", () => { g.confirmaNovo = false; refazer(); });
   on("an-auto-novo-sim", () => salvar(novoToken()));
   on("an-auto-copiar", async () => { const t = document.getElementById("an-auto-code").textContent, b = document.getElementById("an-auto-copiar");
     try{ await navigator.clipboard.writeText(t); b.textContent = "Copiado"; }catch(e){ const r = document.createRange(); r.selectNodeContents(document.getElementById("an-auto-code")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "Selecionado: use Ctrl+C"; } });
@@ -520,7 +520,20 @@ function telaImportacao(pid, c, admin){
   </div>`;
 }
 
+/* configuração (dentro de Configurar publisher): base de dados e atualização automática */
+function renderConfig(box){
+  st.box = box; st.modo = "config";
+  const pid = ctx.pubId(), pub = ctx.pub(), admin = ctx.admin();
+  if(!pid || !pub || !admin){ box.innerHTML = ""; return; }
+  const c = cache[pid];
+  if(!c || c.status==="carregando"){ box.innerHTML = `<div class="panel section"><h3>Base de dados</h3><p class="note">Carregando…</p></div>`; if(!c) carregar(pid).then(() => { if(ctx.pubId()===pid) refazer(); }); return; }
+  if(c.status==="erro"){ box.innerHTML = `<div class="panel section"><h3>Base de dados</h3><div class="status bad">${esc(c.erro)}</div></div>`; return; }
+  box.innerHTML = `<div class="an">${telaImportacao(pid, c, admin)}${telaAuto(pid, pub, admin)}</div>`;
+  ligar(box, pid, c);
+}
+function refazer(){ if(!st.box || !document.body.contains(st.box)) return; st.modo==="config" ? renderConfig(st.box) : render(st.box); }
 function render(box){
+  st.box = box; st.modo = "analise";
   const pid = ctx.pubId(), pub = ctx.pub(), admin = ctx.admin();
   limparGraficos();
   if(!pid || !pub){ box.innerHTML = `<div class="panel empty">Selecione um publisher.</div>`; return; }
@@ -529,8 +542,8 @@ function render(box){
   if(c.status==="erro"){ box.innerHTML = `<div class="panel empty">${esc(c.erro)} <button class="btn sm" id="an-retry">Tentar de novo</button></div>`; $("#an-retry").onclick = () => carregar(pid, true).then(()=>render(box)); return; }
   const head = `<div class="result-head"><h2>Análise de receita · ${esc(pub.nome)}</h2>${c.status==="ok" ? `<div class="actions"><button class="btn" id="an-xlsx">Exportar Excel</button></div>` : ""}</div>`;
   if(c.status!=="ok"){
-    box.innerHTML = `<div class="an">${head}${telaImportacao(pid, c, admin)}${telaAuto(pid, pub, admin)}${admin ? "" : `<div class="panel empty">A base de dados ainda não foi carregada. Assim que a equipe SmarTree importar o relatório do GAM, a análise aparece aqui.</div>`}</div>`;
-    ligar(box, pid, c); return;
+    box.innerHTML = `<div class="an">${head}${admin ? `<div class="panel empty">A base de dados ainda não foi carregada. Importe o relatório do GAM e ligue a atualização automática em <b>Configurar publisher</b>. <button class="btn sm primary" data-view="publisher">Ir para a configuração</button></div>` : `<div class="panel empty">A base de dados ainda não foi carregada. Assim que a equipe SmarTree importar o relatório do GAM, a análise aparece aqui.</div>`}</div>`;
+    return;
   }
   const X = c.X, P = prefs(pid);
   if(P.bloco!=="__todos" && !(+P.bloco < X.B)) P.bloco = "__todos";
@@ -604,8 +617,6 @@ function render(box){
   </tbody></table></div>`;
 
   box.innerHTML = `<div class="an">${head}
-    ${telaImportacao(pid, c, admin)}
-    ${telaAuto(pid, pub, admin)}
     ${filtros}
     ${kpis}
     <div class="panel section"><h3>Linha do tempo · ${esc(M.nome)}</h3><div class="an-chart"><canvas id="an-ch-tempo" aria-label="${esc(M.nome)} por dia"></canvas></div></div>
@@ -648,19 +659,19 @@ function render(box){
 function ligar(box, pid, c, dados){
   const on = (id, fn) => { const el = document.getElementById(id); if(el) el.onclick = fn; };
   ligarAuto(box, pid);
-  const fi = $("#an-file"); if(fi) fi.onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if(!f) return; st.msg = ""; st.imp = {arquivo:f.name, lendo:true}; try{ st.imp = await lerPlanilha(f); }catch(err){ st.imp = {arquivo:f.name, erro:"Não consegui ler o arquivo. Exporte em CSV ou Excel e tente de novo."}; } render(box); };
-  on("an-cancelar", () => { st.imp = null; render(box); });
+  const fi = $("#an-file"); if(fi) fi.onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if(!f) return; st.msg = ""; st.imp = {arquivo:f.name, lendo:true}; try{ st.imp = await lerPlanilha(f); }catch(err){ st.imp = {arquivo:f.name, erro:"Não consegui ler o arquivo. Exporte em CSV ou Excel e tente de novo."}; } refazer(); };
+  on("an-cancelar", () => { st.imp = null; refazer(); });
   on("an-gravar", async () => {
     const btn = $("#an-gravar"); btn.disabled = true; btn.textContent = "Salvando…";
     try{ const cv = converter(st.imp); const base = mesclar(c.status==="ok" ? c.base : null, cv.regs, st.imp.modo==="substituir", st.imp.arquivo);
       await gravar(pid, base); st.msg = `Base atualizada: ${num(cv.regs.length)} registros importados de ${st.imp.arquivo}.`; st.imp = null; }
     catch(err){ st.msg = "Não foi possível salvar a base. " + (/row-level|permission|policy/i.test(String(err && err.message)) ? "Só administradores importam dados." : /too large|payload/i.test(String(err && err.message)) ? "O arquivo é grande demais para uma importação; divida o período." : "Tente de novo."); }
-    render(box);
+    refazer();
   });
-  on("an-apagar", () => { st.confirmaApagar = true; render(box); });
-  on("an-apagar-nao", () => { st.confirmaApagar = false; render(box); });
-  on("an-apagar-sim", async () => { try{ await apagar(pid); st.msg = "Base apagada."; }catch(e){ st.msg = "Não foi possível apagar a base agora."; } st.confirmaApagar = false; render(box); });
-  box.querySelectorAll("[data-ancol]").forEach(el => el.onchange = () => { st.imp.cols[el.dataset.ancol] = +el.value; render(box); });
+  on("an-apagar", () => { st.confirmaApagar = true; refazer(); });
+  on("an-apagar-nao", () => { st.confirmaApagar = false; refazer(); });
+  on("an-apagar-sim", async () => { try{ await apagar(pid); st.msg = "Base apagada."; }catch(e){ st.msg = "Não foi possível apagar a base agora."; } st.confirmaApagar = false; refazer(); });
+  box.querySelectorAll("[data-ancol]").forEach(el => el.onchange = () => { st.imp.cols[el.dataset.ancol] = +el.value; refazer(); });
   box.querySelectorAll('input[name="an-modo"]').forEach(el => el.onchange = () => { st.imp.modo = el.value; });
   if(!dados) return;
   const P = dados.P, salvar = () => { salvarPrefs(pid, P); render(box); };
@@ -709,5 +720,5 @@ async function exportar(pub, R){
   await ctx.salvar(`Analise de receita ${pub.nome} ${X.dias[w.j0]} a ${X.dias[w.j1]}.xlsx`, buf);
 }
 
-return {render, scriptGAS, carregar, recarregar: pid => carregar(pid, true), limpar: () => { st.imp = null; st.msg = ""; st.confirmaApagar = false; limparGraficos(); }};
+return {render, renderConfig, scriptGAS, carregar, recarregar: pid => carregar(pid, true), limpar: () => { st.imp = null; st.msg = ""; st.confirmaApagar = false; limparGraficos(); }};
 };

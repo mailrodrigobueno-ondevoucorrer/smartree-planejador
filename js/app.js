@@ -1350,7 +1350,11 @@ function renderPublisher(){
     </div>
     ${S.dirty && !ro ? `<div class="savebar"><span class="note">Alterações não salvas</span><button class="btn" id="btn-descartar">Descartar</button><button class="btn primary" id="btn-salvar-pub">Salvar publisher</button></div>` : ""}
   </div>`;
-  if(moduloDe(d)==="analise") box.querySelectorAll("[data-plan]").forEach(el => el.remove());
+  if(moduloDe(d)==="analise"){
+    box.querySelectorAll("[data-plan]").forEach(el => el.remove());
+    const marca = [...box.querySelectorAll(".panel.section h3")].find(h => h.textContent==="Identidade visual");
+    if(AN && marca && S.draftFor===S.pubId && moduloDe(curPub())==="analise"){ const cfg = document.createElement("div"); cfg.id = "an-config"; marca.closest(".panel").after(cfg); AN.renderConfig(cfg); }
+  }
   const on = (id, fn) => { const el = $(id); if(el) el.onclick = fn; };
   on("#btn-novo-pub", () => { S.creating = true; renderPublisher(); });
   on("#mk-rm", () => { d.marca = {...MARCA_PADRAO(), ...(d.marca||{}), logoUrl:"", logoAsset:"", logoArquivo:""}; marcarSujo(); renderPublisher(); render(); });
