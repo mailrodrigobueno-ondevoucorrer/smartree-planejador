@@ -180,8 +180,18 @@ const quantil = (arr, q) => { const a = arr.filter(v=>v!=null && isFinite(v)).so
 const mediana = arr => quantil(arr, 0.5);
 
 /* janela do período escolhido */
-function janela(X, periodo){
-  const j1 = X.dias.length-1, n = periodo==="tudo" ? X.dias.length : Math.min(X.dias.length, +periodo||90);
+const MAX_PERS = 180;   // período personalizado: no máximo 180 dias
+function janela(X, P){
+  const ult = X.dias.length-1;
+  if(P.periodo==="pers"){
+    const idx = iso => iso < X.dias[0] ? 0 : iso > X.dias[ult] ? ult : X.pos[iso];
+    let j1 = idx(P.fim || X.dias[ult]), j0 = idx(P.ini || X.dias[Math.max(0, ult-29)]), ajuste = "";
+    if(j0 > j1) [j0, j1] = [j1, j0];
+    if(j1 - j0 + 1 > MAX_PERS){ j0 = j1 - MAX_PERS + 1; ajuste = `O período personalizado vai até ${MAX_PERS} dias: considerado de ${fmtD(X.dias[j0])} a ${fmtD(X.dias[j1])}.`; }
+    const n = j1 - j0 + 1, p1 = j0 - 1, p0 = p1 - n + 1;
+    return {j0, j1, n, ant: p0 >= 0 ? {j0:p0, j1:p1} : null, ajuste};
+  }
+  const j1 = ult, n = P.periodo==="tudo" ? X.dias.length : Math.min(X.dias.length, +P.periodo||90);
   const j0 = j1 - n + 1, p1 = j0 - 1, p0 = p1 - n + 1;
   return {j0, j1, n, ant: p0 >= 0 ? {j0:p0, j1:p1} : null};
 }
@@ -568,7 +578,7 @@ function render(box){
   }
   const X = c.X, P = prefs(pid);
   if(P.bloco!=="__todos" && !(+P.bloco < X.B)) P.bloco = "__todos";
-  const w = janela(X, P.periodo), todos = [...Array(X.B).keys()], sel = P.bloco==="__todos" ? todos : [+P.bloco];
+  const w = janela(X, P), todos = [...Array(X.B).keys()], sel = P.bloco==="__todos" ? todos : [+P.bloco];
   const cur = agg(X, sel, w.j0, w.j1), ant = w.ant ? agg(X, sel, w.ant.j0, w.ant.j1) : null;
   const vsAnt = (f) => { if(!ant || ant.dias < w.n*0.5) return ""; const a = f(ant), b = f(cur); if(a==null || b==null || !a) return ""; const v = b/a-1; return `<span class="an-delta ${v>=0?"up":"down"}">${var_(v)} vs período anterior</span>`; };
   const card = (k, v, d) => `<div class="card"><span class="k">${k}</span><span class="v">${v}</span>${d||""}</div>`;
@@ -583,8 +593,10 @@ function render(box){
   const opt = (v, t, s) => `<option value="${esc(v)}"${String(s)===String(v)?" selected":""}>${esc(t)}</option>`;
   const ordemBlocos = todos.map(b=>({b, r:agg(X,[b],w.j0,w.j1).r})).sort((a,b)=>b.r-a.r);
   const filtros = `<div class="panel an-filtros">
-    <label>Período<select class="in" data-anp="periodo">${opt("30","Últimos 30 dias",P.periodo)}${opt("60","Últimos 60 dias",P.periodo)}${opt("90","Últimos 90 dias",P.periodo)}${opt("180","Últimos 180 dias",P.periodo)}${opt("tudo","Toda a base",P.periodo)}</select></label>
+    <label>Período<select class="in" data-anp="periodo">${opt("30","Últimos 30 dias",P.periodo)}${opt("60","Últimos 60 dias",P.periodo)}${opt("90","Últimos 90 dias",P.periodo)}${opt("180","Últimos 180 dias",P.periodo)}${opt("tudo","Toda a base",P.periodo)}${opt("pers","Personalizado (até 180 dias)",P.periodo)}</select></label>
+    ${P.periodo==="pers" ? `<label>De<input type="date" data-anp="ini" value="${X.dias[w.j0]}" min="${X.dias[0]}" max="${X.dias[X.dias.length-1]}"></label><label>Até<input type="date" data-anp="fim" value="${X.dias[w.j1]}" min="${X.dias[0]}" max="${X.dias[X.dias.length-1]}"></label>` : ""}
     <label>Bloco de anúncio<select class="in" data-anp="bloco">${opt("__todos","Todos os blocos",P.bloco)}${ordemBlocos.map(o=>opt(o.b, X.nomes[o.b], P.bloco)).join("")}</select></label>
+    ${w.ajuste ? `<span class="status bad" style="flex-basis:100%">${esc(w.ajuste)}</span>` : ""}
     <span class="note">${fmtD(X.dias[w.j0])} a ${fmtD(X.dias[w.j1])} · ${w.n} dias${P.bloco==="__todos" ? ` · ${X.B} blocos` : ""}</span>
   </div>`;
   /* cada gráfico tem a própria escolha de métrica: receita, preenchimento, viewability, eCPM (e impressões na linha do tempo) */
@@ -727,7 +739,14 @@ function ligar(box, pid, c, dados){
   box.querySelectorAll('input[name="an-modo"]').forEach(el => el.onchange = () => { st.imp.modo = el.value; });
   if(!dados) return;
   const P = dados.P, salvar = () => { salvarPrefs(pid, P); render(box); };
-  box.querySelectorAll("[data-anp]").forEach(el => el.onchange = () => { P[el.dataset.anp] = el.value; salvar(); });
+  box.querySelectorAll("[data-anp]").forEach(el => el.onchange = () => {
+    const k = el.dataset.anp; if((k==="ini" || k==="fim") && !el.value) return;
+    if(k==="periodo" && el.value==="pers" && !P.ini){ const X = dados.X; P.ini = X.dias[dados.w.j0]; P.fim = X.dias[dados.w.j1]; }
+    P[k] = el.value;
+    // ao mudar uma das datas, mantém o intervalo dentro do limite movendo a outra
+    if((k==="ini" || k==="fim") && P.ini && P.fim){ const d = (dataDe(P.fim) - dataDe(P.ini))/86400000 + 1;
+      if(d > MAX_PERS){ if(k==="ini") P.fim = somaDias(P.ini, MAX_PERS-1); else P.ini = somaDias(P.fim, -(MAX_PERS-1)); } }
+    salvar(); });
   box.querySelectorAll("[data-andsem]").forEach(el => el.onclick = () => { P.dsem = +el.dataset.andsem; salvar(); });
   box.querySelectorAll("[data-anmett]").forEach(el => el.onclick = () => { P.metrica = el.dataset.anmett; salvar(); });
   box.querySelectorAll("[data-anmets]").forEach(el => el.onclick = () => { P.metSem = el.dataset.anmets; salvar(); });
