@@ -1,0 +1,497 @@
+/* SmarTree · Análise de receita por bloco de anúncio
+   Lê a base diária (dia × bloco) exportada do GAM pela planilha, guarda no Supabase (tabela analise_bases)
+   e mostra: indicadores, linha do tempo, comparação por dia da semana, desempenho dos blocos e
+   sugestão de piso (regra de preço) por bloco. Usado por js/app.js quando o publisher tem o módulo "analise". */
+window.SmarTreeAnalise = function(ctx){
+"use strict";
+const {esc, BRL, NUM, norm} = ctx;
+const $ = s => document.querySelector(s);
+const pct = (v, d=1) => v==null || !isFinite(v) ? "—" : (v*100).toLocaleString("pt-BR",{minimumFractionDigits:d, maximumFractionDigits:d}) + "%";
+const var_ = v => v==null || !isFinite(v) ? "—" : Math.abs(v) < 0.0005 ? "0%" : (v>0?"+":"") + (v*100).toLocaleString("pt-BR",{maximumFractionDigits:1}) + "%";
+const brl = v => v==null || !isFinite(v) ? "—" : BRL.format(v);
+const num = v => v==null || !isFinite(v) ? "—" : NUM.format(v);
+const lsGet = k => { try { return localStorage.getItem(k); } catch(e){ return null; } };
+const lsSet = (k,v) => { try { localStorage.setItem(k,v); } catch(e){} };
+const DSEM = ["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
+const DSEM_C = ["Dom","Seg","Ter","Qua","Qui","Sex","Sáb"];
+const ORDEM_SEM = [1,2,3,4,5,6,0];
+const dataDe = iso => new Date(iso + "T12:00:00Z");
+const isoDe = d => d.toISOString().slice(0,10);
+const somaDias = (iso, n) => { const d = dataDe(iso); d.setUTCDate(d.getUTCDate()+n); return isoDe(d); };
+const fmtD = iso => { const [y,m,d] = iso.split("-"); return `${d}/${m}/${y}`; };
+const fmtDc = iso => { const [,m,d] = iso.split("-"); return `${d}/${m}`; };
+
+/* critérios de desempenho dos blocos (exibidos na tela) */
+const CRIT = {vaBaixa:0.50, vaAtencao:0.60, fillBaixo:0.50, impsRel:0.25, ecpmRel:0.50, quedaRec:-0.15, receitaPequena:0.02};
+const ESTRAT = {
+  conservadora:{nome:"Conservadora", q:0.15, txt:"protege o preenchimento; ganho menor e mais seguro"},
+  equilibrada:{nome:"Equilibrada", q:0.30, txt:"ponto de partida recomendado para o primeiro teste"},
+  agressiva:{nome:"Agressiva", q:0.45, txt:"busca mais receita por impressão; risco maior de perder preenchimento"}
+};
+const METRICAS = {
+  receita:{nome:"Receita", fmt:brl, de:a=>a.r},
+  imps:{nome:"Impressões", fmt:num, de:a=>a.i},
+  ecpm:{nome:"eCPM", fmt:brl, de:a=>a.i ? a.r/a.i*1000 : null},
+  va:{nome:"Viewability", fmt:v=>pct(v), de:a=>a.m ? a.v/a.m : null},
+  fill:{nome:"Preenchimento", fmt:v=>pct(v), de:a=>a.q ? Math.min(1, a.i/a.q) : null}
+};
+
+/* ---------- estado ---------- */
+const cache = {};           // pubId → {status, base, idx, erro}
+const st = {imp:null, msg:"", confirmaApagar:false, charts:[]};
+const prefs = pid => { try{ return {periodo:"90", bloco:"__todos", metrica:"receita", dsem:1, estrat:"equilibrada", ...JSON.parse(lsGet("an:"+pid)||"{}")}; }catch(e){ return {periodo:"90", bloco:"__todos", metrica:"receita", dsem:1, estrat:"equilibrada"}; } };
+const salvarPrefs = (pid, p) => lsSet("an:"+pid, JSON.stringify(p));
+
+/* ---------- leitura da planilha ---------- */
+const PADROES = {
+  data:[/^data$/, /^date$/, /^dia$/, /^data do relatorio$/],
+  bloco:[/unidade de anuncio(?!.*\bid\b)/, /^ad unit(?!.*\bid\b)/, /ad unit(?!.*\bid\b)/, /^bloco/],
+  imps:[/^total de impressoes$/, /^total impressions$/, /^impressoes totais$/, /^impressoes$/, /^impressions$/, /total de impressoes/, /total impressions/],
+  receita:[/receita total de cpm/, /total cpm and cpc revenue/, /^receita total/, /^total revenue/, /^receita$/, /^revenue$/, /receita(?!.*(ecpm|media|medio|por mil))/, /revenue(?!.*(ecpm|average|per))/],
+  req:[/total de solicitacoes de anuncio/, /^total ad requests$/, /solicitacoes de anuncio/, /ad requests/, /^solicitacoes$/, /^requests$/],
+  unf:[/nao preenchid/, /unfilled/],
+  fill:[/taxa de preenchimento/, /fill rate/, /preenchimento/],
+  vapct:[/%.*visive/, /% viewable/, /taxa de visib/, /viewable impressions rate/, /viewability/, /visibilidade/],
+  vis:[/impressoes visiveis/, /viewable impressions/],
+  mens:[/impressoes mensuraveis/, /measurable impressions/],
+  clk:[/^total de cliques$/, /^total clicks$/, /^cliques$/, /^clicks$/, /cliques(?!.*(taxa|ctr))/, /clicks(?!.*(rate|ctr))/]
+};
+const CAMPOS = [["data","Data"],["bloco","Bloco (unidade de anúncio)"],["imps","Impressões"],["receita","Receita"],["req","Solicitações de anúncio"],["unf","Impressões não preenchidas"],["fill","Taxa de preenchimento"],["vis","Impressões visíveis (Active View)"],["mens","Impressões mensuráveis (Active View)"],["vapct","% visíveis (Active View)"],["clk","Cliques"]];
+function detectar(h){
+  const n = h.map(norm), usados = new Set(), cols = {};
+  const pctLike = x => /%|taxa|rate|porcent|percent/.test(x);
+  const ok = (k, x) => {
+    if(k==="imps") return !/visive|mensur|nao preench|unfilled|viewable|measurable|elegive|eligible|%|taxa|rate/.test(x);
+    if(k==="vis" || k==="mens") return !pctLike(x) && !/distrib|tempo|time/.test(x);
+    if(k==="vapct") return pctLike(x) || /viewability|visibilidade/.test(x);
+    if(k==="req") return !pctLike(x);
+    if(k==="unf") return !pctLike(x);
+    return true;
+  };
+  for(const k of ["data","bloco","vapct","vis","mens","imps","receita","fill","unf","req","clk"]){
+    cols[k] = -1;
+    for(const p of PADROES[k]){ const i = n.findIndex((x,j) => !usados.has(j) && p.test(x) && ok(k,x)); if(i>=0){ cols[k] = i; usados.add(i); break; } }
+  }
+  return cols;
+}
+const inteiro = s => { let t = String(s??"").trim(); if(!t || t==="-") return null; t = t.replace(/[.,]\d{1,2}$/,""); const d = t.replace(/[^\d]/g,""); return d ? parseInt(d,10) : null; };
+function decimal(s){
+  let t = String(s??"").replace(/[^\d,.\-]/g,""); if(!t || t==="-") return null;
+  const c = (t.match(/,/g)||[]).length, p = (t.match(/\./g)||[]).length;
+  if(c && p){ if(t.lastIndexOf(",") > t.lastIndexOf(".")) t = t.replace(/\./g,"").replace(",","."); else t = t.replace(/,/g,""); }
+  else if(c){ t = c===1 ? t.replace(",",".") : t.replace(/,/g,""); }
+  else if(p>1){ t = t.replace(/\./g,""); }
+  const v = parseFloat(t); return isFinite(v) ? v : null;
+}
+const porcent = s => { const v = decimal(s); if(v==null) return null; return (/%/.test(String(s)) || v > 1.0001) ? v/100 : v; };
+const MESES = {jan:1,fev:2,feb:2,mar:3,abr:4,apr:4,mai:5,may:5,jun:6,jul:7,ago:8,aug:8,set:9,sep:9,out:10,oct:10,nov:11,dez:12,dec:12};
+function preparaDatas(vals){
+  let dmy = 0, mdy = 0;
+  for(const v of vals){ const m = String(v).trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/); if(m){ if(+m[1]>12) dmy++; if(+m[2]>12) mdy++; } }
+  const usaMdy = mdy > dmy;
+  return v => {
+    const s = String(v??"").trim(); if(!s) return null;
+    let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); let y, mo, d;
+    if(m){ y=+m[1]; mo=+m[2]; d=+m[3]; }
+    else if((m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/))){ [d, mo] = usaMdy ? [+m[2], +m[1]] : [+m[1], +m[2]]; y = +m[3]; if(y<100) y += 2000; }
+    else if((m = norm(s).match(/(\d{1,2})\s*(?:de\s+)?([a-z]{3})[a-z]*\.?\s*(?:de\s+)?(\d{4})/)) && MESES[m[2]]){ d=+m[1]; mo=MESES[m[2]]; y=+m[3]; }
+    else if((m = norm(s).match(/([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})/)) && MESES[m[1]]){ mo=MESES[m[1]]; d=+m[2]; y=+m[3]; }
+    else if(/^\d{5}$/.test(s)){ const dt = new Date(Date.UTC(1899,11,30) + (+s)*86400000); return isoDe(dt); }
+    else return null;
+    if(!(y>2000 && mo>=1 && mo<=12 && d>=1 && d<=31)) return null;
+    return `${y}-${String(mo).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+  };
+}
+async function lerPlanilha(file){
+  const rows = await ctx.lerArquivo(file);
+  for(let i=0;i<Math.min(rows.length,40);i++){
+    const c = detectar(rows[i]);
+    if(c.data>=0 && c.bloco>=0 && (c.imps>=0 || c.receita>=0)) return {arquivo:file.name, header:rows[i], rows:rows.slice(i+1), cols:c, modo:"somar"};
+  }
+  return {arquivo:file.name, erro:"Não encontrei as colunas de Data, Unidade de anúncio e Impressões ou Receita. Confira o relatório (veja \"Como gerar o relatório no GAM\")."};
+}
+/* converte as linhas da planilha em registros dia × bloco */
+function converter(I){
+  const c = I.cols, pd = preparaDatas(I.rows.slice(0,400).map(r=>r[c.data]));
+  const acc = new Map(); let ign = 0;
+  for(const r of I.rows){
+    const dia = pd(r[c.data]), bloco = String(r[c.bloco]??"").trim();
+    if(!dia || !bloco || /^(total|totais|totals?)$/i.test(norm(bloco))){ ign++; continue; }
+    const k = dia + "\u0001" + bloco;
+    const o = acc.get(k) || {d:dia, b:bloco, i:0, r:0, q:null, v:null, m:null, c:null};
+    const imps = c.imps>=0 ? (inteiro(r[c.imps])||0) : 0; o.i += imps;
+    if(c.receita>=0) o.r += decimal(r[c.receita])||0;
+    const add = (f, v) => { if(v!=null) o[f] = (o[f]||0) + v; };
+    if(c.req>=0) add("q", inteiro(r[c.req]));
+    else if(c.unf>=0){ const u = inteiro(r[c.unf]); if(u!=null) add("q", u + imps); }
+    else if(c.fill>=0){ const f = porcent(r[c.fill]); if(f) add("q", imps/f); }
+    if(c.vis>=0 && c.mens>=0){ add("v", inteiro(r[c.vis])); add("m", inteiro(r[c.mens])); }
+    else if(c.vapct>=0){ const p = porcent(r[c.vapct]); if(p!=null){ add("v", p*imps); add("m", imps); } }
+    else if(c.vis>=0){ add("v", inteiro(r[c.vis])); add("m", imps); }
+    if(c.clk>=0) add("c", inteiro(r[c.clk]));
+    acc.set(k, o);
+  }
+  return {regs:[...acc.values()], ignoradas:ign};
+}
+/* base guardada: {v, blocos:[nome], linhas:[[dia, iBloco, imps, receita, solicitações, visíveis, mensuráveis, cliques]], arquivos:[...]} */
+function mesclar(base, regs, substituir, arquivo){
+  const mapa = new Map();
+  if(base && !substituir) for(const l of base.linhas){ const b = base.blocos[l[1]]; mapa.set(l[0]+"\u0001"+b, {d:l[0], b, i:l[2], r:l[3], q:l[4], v:l[5], m:l[6], c:l[7]}); }
+  for(const o of regs) mapa.set(o.d+"\u0001"+o.b, o);
+  const blocos = [...new Set([...mapa.values()].map(o=>o.b))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  const bi = Object.fromEntries(blocos.map((b,i)=>[b,i]));
+  const r2 = v => v==null ? null : Math.round(v*100)/100;
+  const linhas = [...mapa.values()].sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:bi[a.b]-bi[b.b]).map(o => [o.d, bi[o.b], Math.round(o.i), r2(o.r), o.q==null?null:Math.round(o.q), o.v==null?null:Math.round(o.v), o.m==null?null:Math.round(o.m), o.c==null?null:Math.round(o.c)]);
+  const arquivos = [...((base && !substituir && base.arquivos) || []), {nome:arquivo, em:new Date().toISOString(), registros:regs.length}].slice(-20);
+  return {v:1, blocos, linhas, arquivos};
+}
+
+/* ---------- índice para cálculo ---------- */
+function indexar(base){
+  if(!base || !base.linhas || !base.linhas.length) return null;
+  const ini = base.linhas[0][0], fim = base.linhas[base.linhas.length-1][0];
+  const dias = []; for(let d = ini; d <= fim; d = somaDias(d,1)) dias.push(d);
+  const pos = Object.fromEntries(dias.map((d,i)=>[d,i]));
+  const B = base.blocos.length, M = base.blocos.map(() => new Array(dias.length).fill(null));
+  for(const l of base.linhas){ const i = pos[l[0]]; if(i==null) continue; M[l[1]][i] = {i:l[2]||0, r:l[3]||0, q:l[4], v:l[5], m:l[6], c:l[7]}; }
+  const temDia = dias.map((_,j) => M.some(b => b[j]));
+  const raiz = comumInicio(base.blocos);
+  const nomes = base.blocos.map(b => nomeCurto(b, raiz));
+  return {dias, pos, M, B, temDia, nomes, temQ:base.linhas.some(l=>l[4]!=null), temV:base.linhas.some(l=>l[6]!=null), dsem:dias.map(d=>dataDe(d).getUTCDay())};
+}
+const partes = b => String(b).split(/\s*(?:»|>|\/|\|)\s*/).filter(Boolean);
+function comumInicio(bl){ if(bl.length<2) return 0; const ps = bl.map(partes); let k = 0; while(ps.every(p => p.length > k+1 && norm(p[k])===norm(ps[0][k]))) k++; return k; }
+const nomeCurto = (b, k) => partes(b).slice(k).join(" › ") || b;
+function agg(X, blocos, j0, j1){
+  const a = {i:0, r:0, q:0, v:0, m:0, c:0, dias:0, qok:false, vok:false};
+  for(let j=j0;j<=j1;j++){ let tem = false;
+    for(const b of blocos){ const o = X.M[b][j]; if(!o) continue; tem = true; a.i += o.i; a.r += o.r; if(o.q!=null){ a.q += o.q; a.qok = true; } if(o.m!=null){ a.v += o.v||0; a.m += o.m; a.vok = true; } if(o.c!=null) a.c += o.c; }
+    if(tem) a.dias++; }
+  if(!a.qok) a.q = 0; if(!a.vok){ a.v = 0; a.m = 0; }
+  return a;
+}
+const serieDia = (X, blocos, j0, j1, met) => { const out = []; for(let j=j0;j<=j1;j++){ const a = agg(X, blocos, j, j); out.push(a.dias ? METRICAS[met].de(a) : null); } return out; };
+function regressao(ys){ const p = ys.map((y,x)=>[x,y]).filter(([,y])=>y!=null && isFinite(y)); const n = p.length; if(n<3) return null;
+  const mx = p.reduce((s,[x])=>s+x,0)/n, my = p.reduce((s,[,y])=>s+y,0)/n; let sxy=0, sxx=0; for(const [x,y] of p){ sxy += (x-mx)*(y-my); sxx += (x-mx)**2; }
+  return sxx ? {slope:sxy/sxx, media:my} : null; }
+const quantil = (arr, q) => { const a = arr.filter(v=>v!=null && isFinite(v)).sort((x,y)=>x-y); if(!a.length) return null; const p = (a.length-1)*Math.max(0,Math.min(1,q)), lo = Math.floor(p), hi = Math.ceil(p); return a[lo] + (a[hi]-a[lo])*(p-lo); };
+const mediana = arr => quantil(arr, 0.5);
+
+/* janela do período escolhido */
+function janela(X, periodo){
+  const j1 = X.dias.length-1, n = periodo==="tudo" ? X.dias.length : Math.min(X.dias.length, +periodo||90);
+  const j0 = j1 - n + 1, p1 = j0 - 1, p0 = p1 - n + 1;
+  return {j0, j1, n, ant: p0 >= 0 ? {j0:p0, j1:p1} : null};
+}
+
+/* ---------- desempenho dos blocos ---------- */
+function desempenho(X, w){
+  const tot = agg(X, [...Array(X.B).keys()], w.j0, w.j1);
+  const linhas = [];
+  for(let b=0;b<X.B;b++){
+    const a = agg(X, [b], w.j0, w.j1); if(!a.dias) continue;
+    const ecpm = a.i ? a.r/a.i*1000 : null, va = a.m ? a.v/a.m : null, fill = a.q ? Math.min(1,a.i/a.q) : null;
+    const u4 = agg(X, [b], Math.max(w.j0, w.j1-27), w.j1), p4 = w.j1-55 >= 0 ? agg(X, [b], Math.max(0,w.j1-55), w.j1-28) : null;
+    const tend = p4 && p4.dias >= 14 && p4.r > 0 && u4.dias >= 14 ? (u4.r/u4.dias)/(p4.r/p4.dias) - 1 : null;
+    linhas.push({b, nome:X.nomes[b], a, ecpm, va, fill, tend, shareR: tot.r ? a.r/tot.r : 0, shareI: tot.i ? a.i/tot.i : 0});
+  }
+  const n = linhas.length || 1, medEcpm = mediana(linhas.map(l=>l.ecpm));
+  for(const l of linhas){
+    const m = [];
+    if(l.va!=null && l.va < CRIT.vaBaixa) m.push({t:`Viewability baixa (${pct(l.va,0)})`, g:2});
+    else if(l.va!=null && l.va < CRIT.vaAtencao) m.push({t:`Viewability abaixo de ${pct(CRIT.vaAtencao,0)}`, g:1});
+    if(l.fill!=null && l.fill < CRIT.fillBaixo) m.push({t:`Preenchimento baixo (${pct(l.fill,0)})`, g:2});
+    if(l.shareI < CRIT.impsRel/n) m.push({t:"Poucas impressões", g:1});
+    if(medEcpm && l.ecpm!=null && l.ecpm < CRIT.ecpmRel*medEcpm) m.push({t:`eCPM baixo (${brl(l.ecpm)})`, g:1});
+    if(l.tend!=null && l.tend < CRIT.quedaRec) m.push({t:`Receita em queda (${var_(l.tend)})`, g:1});
+    const peso = m.reduce((s,x)=>s+x.g,0);
+    l.motivos = m;
+    l.status = peso >= 3 && l.shareR < CRIT.receitaPequena ? "descarte" : peso >= 2 ? "otimizar" : peso >= 1 ? "atencao" : "manter";
+  }
+  linhas.sort((x,y)=>y.a.r-x.a.r);
+  return {linhas, tot, medEcpm};
+}
+const STATUS = {manter:["ok","Manter"], atencao:["","Acompanhar"], otimizar:["warn","Otimizar"], descarte:["bad","Avaliar descarte"]};
+
+/* ---------- previsão e piso sugerido ---------- */
+function previsao(X, b){
+  // próximos 7 dias: média ponderada dos últimos 6 dias iguais da semana (mais peso para os recentes) × tendência das últimas 8 semanas
+  const j1 = X.dias.length-1, out = [];
+  const semanal = []; for(let k=7;k>=0;k--){ const e = j1-k*7, s = e-6; if(s<0) continue; semanal.push(agg(X,[b],s,e).r); }
+  const rg = regressao(semanal); let fator = rg && rg.media ? 1 + rg.slope/rg.media : 1; fator = Math.max(0.85, Math.min(1.15, fator));
+  for(let h=1;h<=7;h++){
+    const dia = somaDias(X.dias[j1], h), ds = dataDe(dia).getUTCDay();
+    let si=0, sr=0, sp=0, n=0;
+    for(let j=j1, k=0; j>=0 && k<6; j--){ if(X.dsem[j]!==ds) continue; const o = X.M[b][j]; k++; if(!o) continue; const p = 6-n; si += o.i*p; sr += o.r*p; sp += p; n++; }
+    out.push({dia, ds, i: sp ? si/sp*fator : 0, r: sp ? sr/sp*fator : 0});
+  }
+  return {dias:out, i:out.reduce((s,x)=>s+x.i,0), r:out.reduce((s,x)=>s+x.r,0), fator};
+}
+function piso(X, b, estrat, va){
+  const j1 = X.dias.length-1, j0 = Math.max(0, j1-55), ecpms = [];
+  for(let j=j0;j<=j1;j++){ const o = X.M[b][j]; if(o && o.i >= 100 && o.r > 0) ecpms.push(o.r/o.i*1000); }
+  if(ecpms.length < 14) return {insuf:true, n:ecpms.length};
+  const q = ESTRAT[estrat].q, pv = previsao(X, b), ecpmPrev = pv.i ? pv.r/pv.i*1000 : mediana(ecpms);
+  let p = quantil(ecpms, q); const ajusteVA = va!=null && va < CRIT.vaBaixa;
+  if(ajusteVA) p *= 0.9;
+  p = Math.min(p, 0.85*ecpmPrev);
+  const arred = v => Math.max(0.05, Math.round(v*20)/20);
+  return {piso:arred(p), min:arred(Math.min(p, quantil(ecpms, Math.max(0,q-0.1)))), max:arred(Math.min(0.9*ecpmPrev, quantil(ecpms, q+0.1))), ecpm4:mediana(ecpms.slice(-28)), ecpmPrev, abaixo:ecpms.filter(v=>v<p).length/ecpms.length, prev:pv, ajusteVA, n:ecpms.length};
+}
+
+/* ---------- dados no Supabase ---------- */
+async function carregar(pid, forcar){
+  if(!pid) return null;
+  if(cache[pid] && !forcar && cache[pid].status!=="erro") return cache[pid];
+  cache[pid] = {status:"carregando"};
+  if(!ctx.sb){ cache[pid] = {status:"vazio"}; return cache[pid]; }
+  const r = await ctx.sb.from("analise_bases").select("dados,atualizado_em").eq("publisher_id", pid).maybeSingle();
+  if(r.error){ cache[pid] = {status:"erro", erro: /analise_bases/.test(r.error.message||"") ? "A tabela da análise ainda não existe no banco. Rode a migração supabase/migracoes/004_analise.sql no Supabase." : "Não foi possível carregar a base agora."}; return cache[pid]; }
+  const base = r.data && r.data.dados;
+  cache[pid] = base && base.linhas && base.linhas.length ? {status:"ok", base, em:r.data.atualizado_em, X:indexar(base)} : {status:"vazio"};
+  return cache[pid];
+}
+async function gravar(pid, base){
+  const r = await ctx.sb.from("analise_bases").upsert({publisher_id:pid, dados:base, atualizado_em:new Date().toISOString()});
+  if(r.error) throw r.error;
+  cache[pid] = {status:"ok", base, em:new Date().toISOString(), X:indexar(base)};
+}
+async function apagar(pid){ const r = await ctx.sb.from("analise_bases").delete().eq("publisher_id", pid); if(r.error) throw r.error; cache[pid] = {status:"vazio"}; }
+
+/* ---------- gráficos ---------- */
+function cor(nome, alt){ const v = getComputedStyle(document.documentElement).getPropertyValue(nome).trim(); return v || alt; }
+function limparGraficos(){ for(const c of st.charts) try{ c.destroy(); }catch(e){} st.charts = []; }
+function grafico(id, cfg){
+  const el = document.getElementById(id); if(!el || !window.Chart) return;
+  const ink = cor("--muted","#5E6857"), grid = cor("--line","#E1E9D5");
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily; Chart.defaults.color = ink;
+  cfg.options = Object.assign({responsive:true, maintainAspectRatio:false, animation:false, interaction:{mode:"index", intersect:false},
+    plugins:{legend:{position:"top", align:"start", labels:{boxWidth:12, boxHeight:12, usePointStyle:true}}, tooltip:{padding:10}},
+    scales:{x:{grid:{display:false}, ticks:{maxRotation:0, autoSkip:true, autoSkipPadding:16}}, y:{grid:{color:grid}, border:{display:false}, beginAtZero:true}}}, cfg.options||{});
+  st.charts.push(new Chart(el, cfg));
+}
+const fmtEixo = met => v => met==="receita"||met==="ecpm" ? "R$ " + Number(v).toLocaleString("pt-BR",{maximumFractionDigits: met==="ecpm"?2:0}) : met==="imps" ? Number(v).toLocaleString("pt-BR",{notation:"compact"}) : (v*100).toFixed(0)+"%";
+
+/* ---------- tela ---------- */
+function telaImportacao(pid, c, admin){
+  if(!admin) return "";
+  const I = st.imp, temBase = c.status==="ok";
+  const colSel = (k, rot) => `<label>${esc(rot)}<select class="in" data-ancol="${k}"><option value="-1">não usar</option>${I.header.map((h,i)=>`<option value="${i}"${I.cols[k]===i?" selected":""}>${esc(h||("Coluna "+(i+1)))}</option>`).join("")}</select></label>`;
+  let prev = "";
+  if(I && !I.erro){
+    const cv = converter(I), dias = [...new Set(cv.regs.map(r=>r.d))].sort(), bl = new Set(cv.regs.map(r=>r.b));
+    const rec = cv.regs.reduce((s,r)=>s+r.r,0), imps = cv.regs.reduce((s,r)=>s+r.i,0);
+    const falta = [!(I.cols.req>=0 || I.cols.unf>=0 || I.cols.fill>=0) && "preenchimento", !(I.cols.vis>=0 || I.cols.vapct>=0) && "viewability", !(I.cols.receita>=0) && "receita"].filter(Boolean);
+    prev = `<div class="an-imp">
+      <div class="kv"><span>Arquivo: <b>${esc(I.arquivo)}</b></span><span><b>${num(cv.regs.length)}</b> registros dia × bloco</span><span><b>${bl.size}</b> blocos</span><span>${dias.length ? `De <b>${fmtD(dias[0])}</b> a <b>${fmtD(dias[dias.length-1])}</b>` : "<b>Nenhuma data reconhecida</b>"}</span><span>Impressões: <b>${num(imps)}</b></span><span>Receita: <b>${brl(rec)}</b></span>${cv.ignoradas?`<span class="note">${num(cv.ignoradas)} linhas ignoradas (totais ou sem data)</span>`:""}</div>
+      ${falta.length ? `<p class="note" style="color:var(--warn)">O arquivo não tem ${esc(falta.join(" nem "))}. A análise funciona, mas essas colunas ficam em branco.</p>` : ""}
+      <details class="howto"><summary>Colunas reconhecidas (ajuste se algo estiver errado)</summary><div class="fields an-cols">${CAMPOS.map(([k,r])=>colSel(k,r)).join("")}</div></details>
+      <div class="an-acoes">${temBase ? `<label class="an-radio"><input type="radio" name="an-modo" value="somar" ${I.modo!=="substituir"?"checked":""}> Juntar com a base atual (dias repetidos são atualizados)</label><label class="an-radio"><input type="radio" name="an-modo" value="substituir" ${I.modo==="substituir"?"checked":""}> Substituir a base inteira</label>` : ""}
+        <button class="btn primary" id="an-gravar" ${cv.regs.length && dias.length ? "" : "disabled"}>Salvar na base</button><button class="btn" id="an-cancelar">Cancelar</button></div></div>`;
+  }
+  const b = c.base;
+  return `<div class="panel section an-base"><div class="an-basehead"><h3>Base de dados</h3>
+      ${temBase ? `<span class="kv"><span class="chip ok">GAM</span><span>${fmtD(c.X.dias[0])} a ${fmtD(c.X.dias[c.X.dias.length-1])}</span><span><b>${c.X.B}</b> blocos</span><span><b>${num(b.linhas.length)}</b> registros</span><span>Atualizada em <b>${fmtD(String(c.em).slice(0,10))}</b></span></span>` : `<span class="note">Nenhuma base carregada.</span>`}
+      <span class="an-basebtns"><label class="btn ${temBase?"":"primary"} sm" for="an-file" style="cursor:pointer">${temBase ? "Importar mais dados" : "Importar planilha do GAM (CSV ou Excel)"}</label><input type="file" id="an-file" accept=".csv,.tsv,.txt,.xlsx,.xls" hidden>
+      ${temBase ? (st.confirmaApagar ? `<span class="note">Apagar toda a base?</span><button class="btn sm danger" id="an-apagar-sim">Apagar</button><button class="btn sm" id="an-apagar-nao">Manter</button>` : `<button class="btn sm" id="an-apagar">Apagar base</button>`) : ""}</span></div>
+    ${I && I.erro ? `<div class="status bad">${esc(I.erro)}</div>` : ""}
+    ${st.msg ? `<div class="status ${/^Não/.test(st.msg)?"bad":"ok"}">${esc(st.msg)}</div>` : ""}
+    ${prev}
+    <details class="howto"${temBase?"":" open"}><summary>Como gerar o relatório no GAM</summary><ol>
+      <li>No Ad Manager, abra <b>Relatórios › Novo relatório</b>. Período: os últimos meses (quanto mais semanas, melhor a comparação por dia da semana).</li>
+      <li><b>Dimensões:</b> Data e Unidade de anúncio.</li>
+      <li><b>Métricas:</b> Total de impressões, Receita total de CPM e CPC, Total de solicitações de anúncio (ou Total de impressões não preenchidas), Active View: impressões visíveis e impressões mensuráveis (ou % de impressões visíveis) e Total de cliques.</li>
+      <li>Exporte em CSV ou Excel, ou use a planilha atualizada pelo script, e envie aqui. Novas importações completam a base: os dias repetidos são atualizados.</li>
+    </ol><p class="note">Os nomes das colunas variam com o idioma do GAM; o sistema reconhece português e inglês e deixa ajustar manualmente.</p></details>
+  </div>`;
+}
+
+function render(box){
+  const pid = ctx.pubId(), pub = ctx.pub(), admin = ctx.admin();
+  limparGraficos();
+  if(!pid || !pub){ box.innerHTML = `<div class="panel empty">Selecione um publisher.</div>`; return; }
+  const c = cache[pid];
+  if(!c || c.status==="carregando"){ box.innerHTML = `<div class="panel empty">Carregando a base de dados…</div>`; if(!c) carregar(pid).then(() => { if(ctx.pubId()===pid) render(box); }); return; }
+  if(c.status==="erro"){ box.innerHTML = `<div class="panel empty">${esc(c.erro)} <button class="btn sm" id="an-retry">Tentar de novo</button></div>`; $("#an-retry").onclick = () => carregar(pid, true).then(()=>render(box)); return; }
+  const head = `<div class="result-head"><h2>Análise de receita · ${esc(pub.nome)}</h2>${c.status==="ok" ? `<div class="actions"><button class="btn" id="an-xlsx">Exportar Excel</button></div>` : ""}</div>`;
+  if(c.status!=="ok"){
+    box.innerHTML = `<div class="an">${head}${telaImportacao(pid, c, admin)}${admin ? "" : `<div class="panel empty">A base de dados ainda não foi carregada. Assim que a equipe SmarTree importar o relatório do GAM, a análise aparece aqui.</div>`}</div>`;
+    ligar(box, pid, c); return;
+  }
+  const X = c.X, P = prefs(pid);
+  if(P.bloco!=="__todos" && !(+P.bloco < X.B)) P.bloco = "__todos";
+  const w = janela(X, P.periodo), todos = [...Array(X.B).keys()], sel = P.bloco==="__todos" ? todos : [+P.bloco];
+  const cur = agg(X, sel, w.j0, w.j1), ant = w.ant ? agg(X, sel, w.ant.j0, w.ant.j1) : null;
+  const vsAnt = (f) => { if(!ant || ant.dias < w.n*0.5) return ""; const a = f(ant), b = f(cur); if(a==null || b==null || !a) return ""; const v = b/a-1; return `<span class="an-delta ${v>=0?"up":"down"}">${var_(v)} vs período anterior</span>`; };
+  const card = (k, v, d) => `<div class="card"><span class="k">${k}</span><span class="v">${v}</span>${d||""}</div>`;
+  const kpis = `<div class="cards an-kpis">
+    ${card("Receita", brl(cur.r), vsAnt(a=>a.r/a.dias))}
+    ${card("Receita média por dia", brl(cur.dias ? cur.r/cur.dias : null), "")}
+    ${card("Impressões", num(cur.i), vsAnt(a=>a.i/a.dias))}
+    ${card("eCPM", brl(METRICAS.ecpm.de(cur)), vsAnt(METRICAS.ecpm.de))}
+    ${card("Viewability", X.temV ? pct(METRICAS.va.de(cur)) : "—", X.temV ? vsAnt(METRICAS.va.de) : `<span class="note">sem Active View na base</span>`)}
+    ${card("Preenchimento", X.temQ ? pct(METRICAS.fill.de(cur)) : "—", X.temQ ? vsAnt(METRICAS.fill.de) : `<span class="note">sem solicitações na base</span>`)}
+  </div>`;
+  const opt = (v, t, s) => `<option value="${esc(v)}"${String(s)===String(v)?" selected":""}>${esc(t)}</option>`;
+  const ordemBlocos = todos.map(b=>({b, r:agg(X,[b],w.j0,w.j1).r})).sort((a,b)=>b.r-a.r);
+  const filtros = `<div class="panel an-filtros">
+    <label>Período<select class="in" data-anp="periodo">${opt("30","Últimos 30 dias",P.periodo)}${opt("60","Últimos 60 dias",P.periodo)}${opt("90","Últimos 90 dias",P.periodo)}${opt("180","Últimos 180 dias",P.periodo)}${opt("tudo","Toda a base",P.periodo)}</select></label>
+    <label>Bloco de anúncio<select class="in" data-anp="bloco">${opt("__todos","Todos os blocos",P.bloco)}${ordemBlocos.map(o=>opt(o.b, X.nomes[o.b], P.bloco)).join("")}</select></label>
+    <label>Métrica dos gráficos<select class="in" data-anp="metrica">${Object.entries(METRICAS).filter(([k])=> (k!=="va"||X.temV) && (k!=="fill"||X.temQ)).map(([k,m])=>opt(k,m.nome,P.metrica)).join("")}</select></label>
+    <span class="note">${fmtD(X.dias[w.j0])} a ${fmtD(X.dias[w.j1])} · ${w.n} dias${P.bloco==="__todos" ? ` · ${X.B} blocos` : ""}</span>
+  </div>`;
+  const met = METRICAS[P.metrica] ? P.metrica : "receita", M = METRICAS[met];
+
+  /* dia da semana */
+  const serie = serieDia(X, sel, w.j0, w.j1, met);
+  const porDs = {}; for(const ds of ORDEM_SEM) porDs[ds] = [];
+  for(let j=w.j0;j<=w.j1;j++) porDs[X.dsem[j]].push({dia:X.dias[j], v:serie[j-w.j0]});
+  const mediaGeral = (() => { const v = serie.filter(x=>x!=null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; })();
+  const linhasSem = ORDEM_SEM.map(ds => {
+    const vs = porDs[ds].filter(x=>x.v!=null), vals = vs.map(x=>x.v);
+    const media = vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : null;
+    const ult = vs[vs.length-1], ant4 = vals.slice(-5,-1), m4 = ant4.length ? ant4.reduce((a,b)=>a+b,0)/ant4.length : null;
+    const rg = regressao(vals);
+    return {ds, media, idx: mediaGeral ? media/mediaGeral - 1 : null, ult, vsM4: ult && m4 ? ult.v/m4 - 1 : null, tend: rg && rg.media ? rg.slope/rg.media : null, n:vals.length};
+  });
+  const melhor = linhasSem.filter(l=>l.media!=null).sort((a,b)=>b.media-a.media);
+  const tabSem = `<div class="tablebox"><table class="an-tab"><thead><tr><th>Dia</th><th class="num">Média no período</th><th class="num">vs média de todos os dias</th><th class="num">Último</th><th class="num">Último vs 4 anteriores</th><th class="num">Tendência por semana</th></tr></thead><tbody>
+    ${linhasSem.map(l=>`<tr${l.ds===+P.dsem?' class="sel"':""}><td><button class="linkbtn" data-andsem="${l.ds}">${DSEM[l.ds]}</button></td><td class="num">${M.fmt(l.media)}</td><td class="num ${l.idx>0.02?"pos":l.idx<-0.02?"neg":""}">${var_(l.idx)}</td><td class="num">${l.ult ? `${M.fmt(l.ult.v)} <span class="note">${fmtDc(l.ult.dia)}</span>` : "—"}</td><td class="num ${l.vsM4>0.02?"pos":l.vsM4<-0.02?"neg":""}">${var_(l.vsM4)}</td><td class="num ${l.tend>0.005?"pos":l.tend<-0.005?"neg":""}">${var_(l.tend)}</td></tr>`).join("")}
+  </tbody></table></div>`;
+  const leitura = melhor.length >= 2 ? `<p class="an-leitura">${esc(M.nome)} ${P.bloco==="__todos"?"de todos os blocos":"de "+esc(X.nomes[+P.bloco])}: o dia mais forte é <b>${DSEM[melhor[0].ds].toLowerCase()}</b> (${var_(melhor[0].idx)} sobre a média) e o mais fraco é <b>${DSEM[melhor[melhor.length-1].ds].toLowerCase()}</b> (${var_(melhor[melhor.length-1].idx)}).</p>` : "";
+
+  /* sazonalidade por bloco (receita por dia da semana, relativa à média do bloco) */
+  const topB = ordemBlocos.slice(0, 15).map(o=>o.b);
+  const idxSem = bl => { const s = serieDia(X, bl, w.j0, w.j1, "receita"), m = {}, n = {}; let tot=0, ct=0; for(let j=w.j0;j<=w.j1;j++){ const v = s[j-w.j0]; if(v==null) continue; const ds = X.dsem[j]; m[ds]=(m[ds]||0)+v; n[ds]=(n[ds]||0)+1; tot+=v; ct++; } const mg = ct ? tot/ct : 0; return ORDEM_SEM.map(ds => n[ds] && mg ? (m[ds]/n[ds])/mg - 1 : null); };
+  const celula = v => { if(v==null) return `<td class="num">—</td>`; const a = Math.min(1, Math.abs(v)/0.3); const bg = v>=0 ? `rgb(46 125 79 / ${(a*0.55).toFixed(2)})` : `rgb(194 65 12 / ${(a*0.5).toFixed(2)})`; return `<td class="num an-heat" style="background:${bg}">${var_(v)}</td>`; };
+  const heat = `<div class="tablebox"><table class="an-tab an-heattab"><thead><tr><th>Bloco</th>${ORDEM_SEM.map(ds=>`<th class="num">${DSEM_C[ds]}</th>`).join("")}</tr></thead><tbody>
+    <tr class="tot"><td>Todos os blocos</td>${idxSem(todos).map(celula).join("")}</tr>
+    ${topB.map(b=>`<tr><td>${esc(X.nomes[b])}</td>${idxSem([b]).map(celula).join("")}</tr>`).join("")}</tbody></table></div>
+    <p class="note">Receita média de cada dia da semana comparada à média diária do próprio bloco. Verde: acima da média; laranja: abaixo. ${X.B>15?`Mostrando os 15 blocos de maior receita.`:""}</p>`;
+
+  /* desempenho */
+  const D = desempenho(X, w);
+  const cont = k => D.linhas.filter(l=>l.status===k).length;
+  const recDesc = D.linhas.filter(l=>l.status==="descarte").reduce((s,l)=>s+l.a.r,0);
+  const tabDes = `<div class="tablebox"><table class="an-tab"><thead><tr><th>Bloco</th><th class="num">Receita</th><th class="num">% da receita</th><th class="num">Impressões</th><th class="num">eCPM</th><th class="num">Viewability</th><th class="num">Preench.</th><th class="num">Receita/dia: últ. 4 sem.</th><th>Situação</th></tr></thead><tbody>
+    ${D.linhas.map(l=>`<tr><td><button class="linkbtn" data-anbloco="${l.b}">${esc(l.nome)}</button></td><td class="num">${brl(l.a.r)}</td><td class="num">${pct(l.shareR)}</td><td class="num">${num(l.a.i)}</td><td class="num">${brl(l.ecpm)}</td><td class="num ${l.va!=null&&l.va<CRIT.vaBaixa?"neg":""}">${pct(l.va,0)}</td><td class="num ${l.fill!=null&&l.fill<CRIT.fillBaixo?"neg":""}">${pct(l.fill,0)}</td><td class="num ${l.tend>0.02?"pos":l.tend<-0.02?"neg":""}">${var_(l.tend)}</td>
+      <td><span class="chip ${STATUS[l.status][0]}">${STATUS[l.status][1]}</span>${l.motivos.length?`<span class="an-motivos">${l.motivos.map(m=>esc(m.t)).join(" · ")}</span>`:""}</td></tr>`).join("")}
+  </tbody></table></div>`;
+  const resumoDes = `<div class="kv"><span class="chip ok">Manter: ${cont("manter")}</span><span class="chip">Acompanhar: ${cont("atencao")}</span><span class="chip warn">Otimizar: ${cont("otimizar")}</span><span class="chip bad">Avaliar descarte: ${cont("descarte")}</span>${cont("descarte")?`<span class="note">Os blocos para avaliar descarte somam ${brl(recDesc)} (${pct(D.tot.r?recDesc/D.tot.r:0)} da receita do período).</span>`:""}</div>`;
+
+  /* regras de preço */
+  const E = ESTRAT[P.estrat] ? P.estrat : "equilibrada";
+  const pisos = D.linhas.map(l => ({l, p:piso(X, l.b, E, l.va)}));
+  const prevTot = pisos.reduce((s,x)=>s + (x.p.insuf ? 0 : x.p.prev.r), 0);
+  const tabPiso = `<div class="tablebox"><table class="an-tab"><thead><tr><th>Bloco</th><th class="num">eCPM: últ. 4 sem. (mediana)</th><th class="num">eCPM previsto</th><th class="num">Piso sugerido</th><th class="num">Faixa para teste</th><th class="num">Dias abaixo do piso*</th><th class="num">Receita prevista: 7 dias</th><th>Observação</th></tr></thead><tbody>
+    ${pisos.map(({l,p}) => p.insuf ? `<tr><td>${esc(l.nome)}</td><td colspan="6" class="note">Dados insuficientes (${p.n} dias com entrega nas últimas 8 semanas; mínimo 14).</td><td></td></tr>` :
+      `<tr><td>${esc(l.nome)}</td><td class="num">${brl(p.ecpm4)}</td><td class="num">${brl(p.ecpmPrev)}</td><td class="num"><b>${brl(p.piso)}</b></td><td class="num">${brl(p.min)} a ${brl(p.max)}</td><td class="num">${pct(p.abaixo,0)}</td><td class="num">${brl(p.prev.r)}</td>
+      <td class="note">${[l.status==="descarte" && "Avalie o descarte antes de definir piso", p.ajusteVA && "Piso reduzido em 10% pela viewability baixa", p.prev.fator>1.03 && "Tendência de alta", p.prev.fator<0.97 && "Tendência de queda"].filter(Boolean).join(" · ")}</td></tr>`).join("")}
+  </tbody></table></div>`;
+
+  box.innerHTML = `<div class="an">${head}
+    ${telaImportacao(pid, c, admin)}
+    ${filtros}
+    ${kpis}
+    <div class="panel section"><h3>Linha do tempo · ${esc(M.nome)}</h3><div class="an-chart"><canvas id="an-ch-tempo" aria-label="${esc(M.nome)} por dia"></canvas></div></div>
+    <div class="panel section"><h3>Dia da semana: segunda com segunda, terça com terça</h3>${leitura}
+      <div class="an-dsem" role="group" aria-label="Dia da semana">${ORDEM_SEM.map(ds=>`<button class="btn sm" data-andsem="${ds}" aria-pressed="${ds===+P.dsem}">${DSEM[ds]}</button>`).join("")}</div>
+      <div class="an-chart"><canvas id="an-ch-sem" aria-label="${esc(M.nome)} de cada ${DSEM[+P.dsem]} do período"></canvas></div>
+      ${tabSem}</div>
+    <div class="panel section"><h3>Sazonalidade por bloco</h3>${heat}</div>
+    <div class="panel section"><h3>Desempenho dos blocos</h3>${resumoDes}${tabDes}
+      <details class="howto"><summary>Critérios da situação</summary><ul class="an-crit">
+        <li><b>Viewability</b> abaixo de ${pct(CRIT.vaBaixa,0)} pesa mais; abaixo de ${pct(CRIT.vaAtencao,0)} pede atenção. Compradores pagam menos por impressões pouco vistas.</li>
+        <li><b>Preenchimento</b> abaixo de ${pct(CRIT.fillBaixo,0)}: o bloco gera solicitações que não viram receita.</li>
+        <li><b>Poucas impressões:</b> menos de ${pct(CRIT.impsRel,0)} da participação média de um bloco. <b>eCPM baixo:</b> menos da metade da mediana dos blocos (${brl(D.medEcpm)}). <b>Queda:</b> receita diária das últimas 4 semanas ${pct(-CRIT.quedaRec,0)} abaixo das 4 anteriores.</li>
+        <li><b>Avaliar descarte:</b> vários sinais juntos num bloco com menos de ${pct(CRIT.receitaPequena,0)} da receita. Tirar esses blocos concentra a demanda nos que sobram e ajuda o leilão a reconhecer o valor real das impressões.</li></ul></details></div>
+    <div class="panel section"><h3>Regras de preço sugeridas</h3>
+      <div class="an-estrat" role="radiogroup" aria-label="Estratégia">${Object.entries(ESTRAT).map(([k,e])=>`<button class="btn sm" data-anestrat="${k}" aria-pressed="${k===E}">${e.nome}</button>`).join("")}<span class="note">${esc(ESTRAT[E].txt)}.</span></div>
+      <div class="kv"><span>Receita prevista para os próximos 7 dias, sem mudança de preço: <b>${brl(prevTot)}</b></span></div>
+      ${tabPiso}
+      <p class="note">*Dias abaixo do piso: em quantos dias das últimas 8 semanas o eCPM médio do bloco ficou abaixo do piso sugerido. A previsão usa os mesmos dias da semana das últimas 6 semanas (mais peso para os recentes) e a tendência das últimas 8 semanas. O piso vem da distribuição do eCPM diário de cada bloco, na mesma moeda e base de receita da planilha.</p>
+      <p class="note">O relatório diário mostra o preço médio, não cada lance do leilão. Por isso o piso é um ponto de partida: aplique como regra de preço unificada no GAM em um teste A/B de duas semanas, importe os novos dados e compare receita e preenchimento antes de estender para todo o tráfego.</p></div>
+  </div>`;
+
+  /* gráficos */
+  const labels = X.dias.slice(w.j0, w.j1+1).map(fmtDc);
+  const mm7 = serie.map((_,i) => { const v = serie.slice(Math.max(0,i-6), i+1).filter(x=>x!=null); return i>=6 && v.length>=4 ? v.reduce((a,b)=>a+b,0)/v.length : null; });
+  const ac = cor("--accent","#2E7D4F"), acs = cor("--accent-strong","#1F6B45");
+  const tick = {callback: fmtEixo(met)}, tip = {callbacks:{label: it => `${it.dataset.label}: ${M.fmt(it.parsed.y)}`}};
+  grafico("an-ch-tempo", {type:"line", data:{labels, datasets:[
+    {label:"Diário", data:serie, borderColor:ac, backgroundColor:ac, borderWidth:1.5, pointRadius:0, pointHoverRadius:4, spanGaps:false},
+    {label:"Média de 7 dias", data:mm7, borderColor:"#3B4B42", backgroundColor:"#3B4B42", borderWidth:2, borderDash:[5,4], pointRadius:0, pointHoverRadius:4}]},
+    options:{plugins:{tooltip:tip}, scales:{y:{ticks:tick}}}});
+  const ps = porDs[+P.dsem] || [], ls = linhasSem.find(l=>l.ds===+P.dsem);
+  grafico("an-ch-sem", {type:"line", data:{labels:ps.map(x=>fmtDc(x.dia)), datasets:[
+    {label:DSEM[+P.dsem], data:ps.map(x=>x.v), borderColor:acs, backgroundColor:acs, borderWidth:2, pointRadius:4, pointHoverRadius:6},
+    {label:`Média das ${DSEM[+P.dsem].toLowerCase()}s`, data:ps.map(()=>ls && ls.media), borderColor:"#8A968F", backgroundColor:"#8A968F", borderWidth:1.5, borderDash:[4,4], pointRadius:0}]},
+    options:{plugins:{tooltip:tip}, scales:{y:{ticks:tick}}}});
+  ligar(box, pid, c, {X, w, D, pisos, linhasSem, met, E, sel, P});
+}
+
+function ligar(box, pid, c, dados){
+  const on = (id, fn) => { const el = document.getElementById(id); if(el) el.onclick = fn; };
+  const fi = $("#an-file"); if(fi) fi.onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if(!f) return; st.msg = ""; st.imp = {arquivo:f.name, lendo:true}; try{ st.imp = await lerPlanilha(f); }catch(err){ st.imp = {arquivo:f.name, erro:"Não consegui ler o arquivo. Exporte em CSV ou Excel e tente de novo."}; } render(box); };
+  on("an-cancelar", () => { st.imp = null; render(box); });
+  on("an-gravar", async () => {
+    const btn = $("#an-gravar"); btn.disabled = true; btn.textContent = "Salvando…";
+    try{ const cv = converter(st.imp); const base = mesclar(c.status==="ok" ? c.base : null, cv.regs, st.imp.modo==="substituir", st.imp.arquivo);
+      await gravar(pid, base); st.msg = `Base atualizada: ${num(cv.regs.length)} registros importados de ${st.imp.arquivo}.`; st.imp = null; }
+    catch(err){ st.msg = "Não foi possível salvar a base. " + (/row-level|permission|policy/i.test(String(err && err.message)) ? "Só administradores importam dados." : /too large|payload/i.test(String(err && err.message)) ? "O arquivo é grande demais para uma importação; divida o período." : "Tente de novo."); }
+    render(box);
+  });
+  on("an-apagar", () => { st.confirmaApagar = true; render(box); });
+  on("an-apagar-nao", () => { st.confirmaApagar = false; render(box); });
+  on("an-apagar-sim", async () => { try{ await apagar(pid); st.msg = "Base apagada."; }catch(e){ st.msg = "Não foi possível apagar a base agora."; } st.confirmaApagar = false; render(box); });
+  box.querySelectorAll("[data-ancol]").forEach(el => el.onchange = () => { st.imp.cols[el.dataset.ancol] = +el.value; render(box); });
+  box.querySelectorAll('input[name="an-modo"]').forEach(el => el.onchange = () => { st.imp.modo = el.value; });
+  if(!dados) return;
+  const P = dados.P, salvar = () => { salvarPrefs(pid, P); render(box); };
+  box.querySelectorAll("[data-anp]").forEach(el => el.onchange = () => { P[el.dataset.anp] = el.value; salvar(); });
+  box.querySelectorAll("[data-andsem]").forEach(el => el.onclick = () => { P.dsem = +el.dataset.andsem; salvar(); });
+  box.querySelectorAll("[data-anestrat]").forEach(el => el.onclick = () => { P.estrat = el.dataset.anestrat; salvar(); });
+  box.querySelectorAll("[data-anbloco]").forEach(el => el.onclick = () => { P.bloco = el.dataset.anbloco; salvarPrefs(pid, P); render(box); window.scrollTo({top:0, behavior:"smooth"}); });
+  on("an-xlsx", () => exportar(ctx.pub(), dados).catch(() => { st.msg = "Não foi possível gerar o Excel agora."; render(box); }));
+}
+
+/* ---------- Excel ---------- */
+async function exportar(pub, R){
+  const {X, w, D, pisos, linhasSem, E} = R;
+  const wb = new ExcelJS.Workbook(); wb.creator = "SmarTree";
+  const acc = (cor("--accent","#2E7D4F").replace("#","").toUpperCase()), ink = "FF1A1A1A";
+  const head = ws => { const r = ws.getRow(ws.lastRow ? ws.lastRow.number : 1); r.font = {bold:true, color:{argb:"FFFFFFFF"}}; r.fill = {type:"pattern", pattern:"solid", fgColor:{argb:"FF"+acc}}; r.alignment = {vertical:"middle"}; r.height = 20; };
+  const MONEY = '"R$" #,##0.00', INT = '#,##0', PC = '0.0%';
+  const cab = (ws, titulo) => { ws.addRow([titulo]).font = {bold:true, size:14, color:{argb:ink}}; ws.addRow([`${pub.nome} · ${fmtD(X.dias[w.j0])} a ${fmtD(X.dias[w.j1])}`]).font = {color:{argb:"FF5E6857"}}; ws.addRow([]); };
+  const fmtCols = (ws, fmts) => fmts.forEach((f,i) => { if(f) ws.getColumn(i+1).numFmt = f; });
+
+  const w1 = wb.addWorksheet("Blocos", {views:[{showGridLines:false, state:"frozen", ySplit:4}]}); cab(w1, "Desempenho dos blocos");
+  w1.addRow(["Bloco","Receita","% da receita","Impressões","eCPM","Viewability","Preenchimento","Receita/dia últ. 4 sem. vs 4 anteriores","Situação","Motivos"]); head(w1);
+  for(const l of D.linhas) w1.addRow([l.nome, l.a.r, l.shareR, l.a.i, l.ecpm, l.va, l.fill, l.tend, STATUS[l.status][1], l.motivos.map(m=>m.t).join(" · ")]);
+  fmtCols(w1, [null, MONEY, PC, INT, MONEY, PC, PC, PC]); w1.columns.forEach((c,i)=>c.width = [42,16,13,16,12,13,15,22,18,60][i]);
+
+  const w2 = wb.addWorksheet("Dia da semana", {views:[{showGridLines:false}]}); cab(w2, `Dia da semana · ${METRICAS[R.met].nome}`);
+  w2.addRow(["Dia","Média no período","vs média de todos os dias","Último","Data do último","Último vs 4 anteriores","Tendência por semana"]); head(w2);
+  const fm = R.met==="receita"||R.met==="ecpm" ? MONEY : R.met==="imps" ? INT : PC;
+  for(const l of linhasSem) w2.addRow([DSEM[l.ds], l.media, l.idx, l.ult ? l.ult.v : null, l.ult ? fmtD(l.ult.dia) : "", l.vsM4, l.tend]);
+  fmtCols(w2, [null, fm, PC, fm, null, PC, PC]); w2.columns.forEach((c,i)=>c.width = [14,18,22,16,14,22,20][i]);
+
+  const w3 = wb.addWorksheet("Regras de preço", {views:[{showGridLines:false}]}); cab(w3, `Regras de preço sugeridas · estratégia ${ESTRAT[E].nome.toLowerCase()}`);
+  w3.addRow(["Bloco","eCPM últ. 4 sem. (mediana)","eCPM previsto","Piso sugerido","Faixa de teste: mínimo","Faixa de teste: máximo","Dias abaixo do piso (8 sem.)","Receita prevista 7 dias"]); head(w3);
+  for(const {l,p} of pisos) w3.addRow(p.insuf ? [l.nome, "Dados insuficientes"] : [l.nome, p.ecpm4, p.ecpmPrev, p.piso, p.min, p.max, p.abaixo, p.prev.r]);
+  fmtCols(w3, [null, MONEY, MONEY, MONEY, MONEY, MONEY, PC, MONEY]); w3.columns.forEach((c,i)=>c.width = [42,22,15,15,20,20,22,20][i]);
+  w3.addRow([]); w3.addRow(["Ponto de partida: aplique como regra de preço unificada no GAM em teste A/B por duas semanas e compare receita e preenchimento antes de estender."]).font = {italic:true, color:{argb:"FF5E6857"}};
+
+  const w4 = wb.addWorksheet("Base diária", {views:[{showGridLines:false, state:"frozen", ySplit:4}]}); cab(w4, "Base diária por bloco");
+  w4.addRow(["Data","Dia da semana","Bloco","Impressões","Receita","eCPM","Solicitações","Preenchimento","Visíveis","Mensuráveis","Viewability","Cliques"]); head(w4);
+  for(let j=w.j0;j<=w.j1;j++) for(let b=0;b<X.B;b++){ const o = X.M[b][j]; if(!o) continue;
+    w4.addRow([dataDe(X.dias[j]), DSEM[X.dsem[j]], X.nomes[b], o.i, o.r, o.i ? o.r/o.i*1000 : null, o.q, o.q ? Math.min(1,o.i/o.q) : null, o.v, o.m, o.m ? o.v/o.m : null, o.c]); }
+  fmtCols(w4, ["dd/mm/yyyy", null, null, INT, MONEY, MONEY, INT, PC, INT, INT, PC, INT]); w4.columns.forEach((c,i)=>c.width = [12,14,42,14,14,10,14,14,14,14,12,10][i]);
+  w4.autoFilter = {from:{row:4, column:1}, to:{row:4, column:12}};
+
+  const buf = await wb.xlsx.writeBuffer();
+  await ctx.salvar(`Analise de receita ${pub.nome} ${X.dias[w.j0]} a ${X.dias[w.j1]}.xlsx`, buf);
+}
+
+return {render, carregar, recarregar: pid => carregar(pid, true), limpar: () => { st.imp = null; st.msg = ""; st.confirmaApagar = false; limparGraficos(); }};
+};

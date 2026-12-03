@@ -1,6 +1,9 @@
-# SmarTree · Planejador de Propostas
+# SmarTree · Plataforma para publishers
 
-Plataforma para publishers montarem propostas comerciais a partir do próprio inventário do Google Ad Manager (GAM), com a marca de cada publisher no sistema, no Excel e na apresentação em PowerPoint.
+Plataforma para publishers, com a marca de cada publisher no sistema e nos arquivos exportados. Cada publisher usa um dos módulos:
+
+- **Planejador de Propostas:** propostas comerciais a partir do inventário do Google Ad Manager (GAM), com Excel e PowerPoint.
+- **Análise de Receita:** receita, impressões, viewability e preenchimento por bloco de anúncio ao longo do tempo, comparação por dia da semana, situação de cada bloco e sugestão de piso (regra de preço).
 
 ## O que a aplicação faz
 
@@ -98,6 +101,16 @@ Cada publisher abre no próprio subdomínio, com o código do publisher: `market
 5. **Supabase › Authentication › URL Configuration:** **Site URL** `https://app.smartree.com.br` e, em **Redirect URLs**, `https://*.smartree.com.br/**`.
 
 O `config.js` já traz `dominioBase: "smartree.com.br"`: o site reconhece o publisher pelo subdomínio, mostra o logo e as cores dele na tela de login e gera os convites com o endereço certo. Rode uma vez [`supabase/migracoes/003_marca_publica.sql`](supabase/migracoes/003_marca_publica.sql) em projetos criados antes desta função.
+
+## Módulo Análise de Receita
+
+Escolha o módulo em **Configurar publisher › Dados do publisher › Módulo** (ou ao criar o publisher). Os usuários desse publisher passam a ver só a aba **Análise de receita**.
+
+1. **Banco:** rode uma vez [`supabase/migracoes/004_analise.sql`](supabase/migracoes/004_analise.sql) no SQL Editor (projetos novos já recebem tudo pelo `schema.sql`).
+2. **Base:** na aba Análise de receita, o admin importa o relatório do GAM (CSV ou Excel) com as dimensões Data e Unidade de anúncio e as métricas de impressões, receita, solicitações, Active View e cliques. Novas importações completam a base; os dias repetidos são atualizados.
+3. **Subdomínio:** acrescente `<código>.smartree.com.br` em Custom domains do projeto do planejador na Cloudflare, como no passo 7.
+
+O que a análise mostra: indicadores do período com variação sobre o período anterior, linha do tempo com média de 7 dias, comparação de cada dia da semana com ele mesmo (segunda com segunda), sazonalidade por bloco, situação de cada bloco (manter, acompanhar, otimizar, avaliar descarte) e piso sugerido por bloco em três estratégias, com previsão de receita para os próximos 7 dias. Tudo pode ser exportado em Excel.
 
 ## Site institucional (smartree.com.br)
 

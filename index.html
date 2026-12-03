@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>SmarTree · Planejador de Propostas</title>
+<title>SmarTree</title>
 <meta name="description" content="Planejamento de propostas comerciais para publishers, com inventário do Google Ad Manager.">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18,13 +18,14 @@
     <img class="logo" id="brand-logo" alt="" hidden>
     <span class="logotext" id="brand-text"></span>
     <div class="sep" aria-hidden="true"></div>
-    <div><h1>Planejador de Propostas</h1><small id="brand-sub">Formatos, praças e segmentos · inventário do GAM</small></div>
+    <div><h1 id="app-titulo">Planejador de Propostas</h1><small id="brand-sub">Formatos, praças e segmentos · inventário do GAM</small></div>
   </div>
   <label class="pubpick" id="pubpick" hidden><span class="hint">Publisher</span><select id="pub-select" aria-label="Publisher"></select></label>
   <span class="pubname" id="pub-static" hidden></span>
   <nav class="tabs" role="tablist" id="tabs" hidden>
     <button id="tab-planejar" role="tab" aria-selected="true" data-view="planejar">Nova proposta</button>
     <button id="tab-salvos" role="tab" aria-selected="false" data-view="salvos">Propostas salvas<span class="count" id="saved-count"></span></button>
+    <button id="tab-analise" role="tab" aria-selected="false" data-view="analise">Análise de receita</button>
     <button id="tab-publisher" role="tab" aria-selected="false" data-view="publisher">Configurar publisher</button>
     <button id="tab-usuarios" role="tab" aria-selected="false" data-view="usuarios">Usuários</button>
   </nav>
@@ -106,6 +107,7 @@
     <p class="note" style="margin-top:10px">A proposta aprovada vira o ponto de partida do anunciante: na próxima proposta para ele neste publisher, verba, praças, formatos e CPMs aprovados podem ser reaproveitados.</p>
   </section>
 
+  <section id="view-analise" hidden></section>
   <section id="view-publisher" hidden></section>
   <section id="view-usuarios" hidden></section>
   <section id="view-acesso" hidden></section>
@@ -259,6 +261,8 @@ function chamar(metodo, caminho, corpo) {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="js/analise.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

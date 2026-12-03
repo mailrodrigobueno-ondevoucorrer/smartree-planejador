@@ -144,10 +144,27 @@ insert into public.perfis (id, email) select id, email from auth.users on confli
 -- ---------- marca do publisher na tela de login (só nome e identidade visual) ----------
 create or replace function public.marca_publica(p_id text) returns jsonb
 language sql stable security definer set search_path = public as $$
-  select jsonb_build_object('nome', dados->>'nome', 'marca', coalesce(dados->'marca', '{}'::jsonb))
+  select jsonb_build_object('nome', dados->>'nome', 'marca', coalesce(dados->'marca', '{}'::jsonb), 'modulo', coalesce(dados->>'modulo', 'planejador'))
   from public.publishers where id = p_id;
 $$;
 grant execute on function public.marca_publica(text) to anon, authenticated;
+
+-- ---------- módulo de Análise de receita: base diária por bloco ----------
+
+create table if not exists public.analise_bases (
+  publisher_id  text primary key references public.publishers(id) on delete cascade,
+  dados         jsonb not null,           -- blocos, dias e métricas diárias (impressões, receita, solicitações, Active View, cliques)
+  atualizado_em timestamptz not null default now()
+);
+
+alter table public.analise_bases enable row level security;
+
+drop policy if exists analise_ler   on public.analise_bases;
+drop policy if exists analise_admin on public.analise_bases;
+create policy analise_ler   on public.analise_bases for select using (public.eh_admin() or publisher_id = public.meu_publisher());
+create policy analise_admin on public.analise_bases for all    using (public.eh_admin()) with check (public.eh_admin());
+
+grant select, insert, update, delete on public.analise_bases to authenticated;
 
 -- ---------- primeiro administrador ----------
 -- Depois de entrar no site uma vez com o seu e-mail, rode (troque o e-mail):

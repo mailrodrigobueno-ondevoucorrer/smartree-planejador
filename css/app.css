@@ -190,3 +190,35 @@ ol.passos{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;
 .gate-form .btn{align-self:flex-start}
 .gate-links{display:flex;gap:18px;flex-wrap:wrap}
 .convmsg{white-space:pre-wrap;background:var(--sunken);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:13px;margin:0}
+/* ---------- Análise de receita (js/analise.js) ---------- */
+.an{display:flex;flex-direction:column;gap:20px}
+.an .section{display:flex;flex-direction:column;gap:14px}
+.an-basehead{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap}
+.an-basehead .kv{margin:0}
+.an-basebtns{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-left:auto}
+.an-imp{display:flex;flex-direction:column;gap:12px;border:1px solid var(--accent);background:var(--accent-soft);border-radius:8px;padding:14px}
+.an-cols{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))!important}
+.an-acoes{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap}
+.an-radio{display:flex;gap:6px;align-items:center;font-size:13px}
+.an-filtros{display:flex;gap:12px 20px;align-items:flex-end;flex-wrap:wrap;padding:14px 16px}
+.an-filtros label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted);min-width:0}
+.an-filtros select{min-width:180px;max-width:100%}
+.an-filtros .note{margin-left:auto}
+.an-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.an-kpis .card{display:flex;flex-direction:column;gap:4px}
+.an-delta{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.an-delta.up{color:var(--ok)}.an-delta.down{color:var(--bad)}
+.an-chart{position:relative;height:300px;min-width:0}
+.an-dsem,.an-estrat{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.btn[aria-pressed="true"]{background:var(--accent-strong);border-color:var(--accent-strong);color:#fff}
+.an-leitura{font-size:14px;color:var(--fg)}
+table.an-tab{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+table.an-tab th{font-size:12px;color:var(--muted);font-weight:600;text-align:left;white-space:nowrap}
+table.an-tab td.num,table.an-tab th.num{text-align:right;white-space:nowrap}
+table.an-tab tr.sel td{background:var(--accent-soft)}
+table.an-tab tr.tot td{font-weight:600}
+table.an-tab td.pos{color:var(--ok)}table.an-tab td.neg{color:var(--bad)}
+table.an-heattab td.an-heat{color:var(--fg);font-weight:500;border:2px solid var(--surface)}
+.an-motivos{display:block;font-size:12px;color:var(--muted);margin-top:4px;max-width:340px}
+.an-crit{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px}
+@media (max-width:700px){.an-filtros .note{margin-left:0}.an-chart{height:240px}}
