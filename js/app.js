@@ -81,7 +81,7 @@ const ehAdmin = () => papel()==="admin";
 /* módulo de cada publisher: "planejador" (propostas comerciais) ou "analise" (análise de receita por bloco) */
 const moduloDe = p => (p && p.modulo)==="analise" ? "analise" : "planejador";
 const NOME_MODULO = {planejador:"Planejador de Propostas", analise:"Análise de Receita"};
-const AN = window.SmarTreeAnalise ? window.SmarTreeAnalise({esc, BRL, NUM, norm, lerArquivo: f => lerArquivo(f), get sb(){ return sb; },
+const AN = window.SmarTreeAnalise ? window.SmarTreeAnalise({esc, BRL, NUM, norm, lerArquivo: f => lerArquivo(f), get sb(){ return sb; }, get sbUrl(){ return SB_URL; }, get sbKey(){ return SB_KEY; },
   pubId: () => S.pubId, pub: curPub, admin: ehAdmin, salvar: (filename, data) => S.dl.save({filename, data})}) : null;
 const CAMPOS_PUBLICOS = ["modulo","nome","dominio","deducao","tetoOcupacao","premioGeo","premioSeg","formatos","segmentos","inventario","marca","cpmValidado","pageviewsMes"];
 const copiaPublica = p => { const o = {}; for(const k of CAMPOS_PUBLICOS) if(p && p[k]!==undefined) o[k] = clone(p[k]); return o; };

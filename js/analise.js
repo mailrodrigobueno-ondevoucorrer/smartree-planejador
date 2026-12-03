@@ -133,31 +133,32 @@ function converter(I){
   }
   return {regs:[...acc.values()], ignoradas:ign};
 }
-/* base guardada: {v, blocos:[nome], linhas:[[dia, iBloco, imps, receita, solicitações, visíveis, mensuráveis, cliques]], arquivos:[...]} */
+/* base guardada (v2): {v:2, linhas:[[dia, bloco, imps, receita, solicitações, visíveis, mensuráveis, cliques]], arquivos:[...]}
+   a v1 guardava o índice do bloco em vez do nome, com a lista em "blocos" */
+const linhasComNome = base => !base || !base.linhas ? [] : base.v===2 ? base.linhas : base.linhas.map(l => [l[0], typeof l[1]==="number" ? base.blocos[l[1]] : l[1], ...l.slice(2)]);
 function mesclar(base, regs, substituir, arquivo){
   const mapa = new Map();
-  if(base && !substituir) for(const l of base.linhas){ const b = base.blocos[l[1]]; mapa.set(l[0]+"\u0001"+b, {d:l[0], b, i:l[2], r:l[3], q:l[4], v:l[5], m:l[6], c:l[7]}); }
+  if(base && !substituir) for(const l of linhasComNome(base)) mapa.set(l[0]+"\u0001"+l[1], {d:l[0], b:l[1], i:l[2], r:l[3], q:l[4], v:l[5], m:l[6], c:l[7]});
   for(const o of regs) mapa.set(o.d+"\u0001"+o.b, o);
-  const blocos = [...new Set([...mapa.values()].map(o=>o.b))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
-  const bi = Object.fromEntries(blocos.map((b,i)=>[b,i]));
-  const r2 = v => v==null ? null : Math.round(v*100)/100;
-  const linhas = [...mapa.values()].sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:bi[a.b]-bi[b.b]).map(o => [o.d, bi[o.b], Math.round(o.i), r2(o.r), o.q==null?null:Math.round(o.q), o.v==null?null:Math.round(o.v), o.m==null?null:Math.round(o.m), o.c==null?null:Math.round(o.c)]);
+  const r2 = v => v==null ? null : Math.round(v*100)/100, rd = v => v==null ? null : Math.round(v);
+  const linhas = [...mapa.values()].sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.b<b.b?-1:a.b>b.b?1:0).map(o => [o.d, o.b, Math.round(o.i||0), r2(o.r||0), rd(o.q), rd(o.v), rd(o.m), rd(o.c)]);
   const arquivos = [...((base && !substituir && base.arquivos) || []), {nome:arquivo, em:new Date().toISOString(), registros:regs.length}].slice(-20);
-  return {v:1, blocos, linhas, arquivos};
+  return {v:2, linhas, arquivos};
 }
 
 /* ---------- índice para cálculo ---------- */
 function indexar(base){
-  if(!base || !base.linhas || !base.linhas.length) return null;
-  const ini = base.linhas[0][0], fim = base.linhas[base.linhas.length-1][0];
+  const L = linhasComNome(base); if(!L.length) return null;
+  let ini = L[0][0], fim = ini; for(const l of L){ if(l[0]<ini) ini = l[0]; if(l[0]>fim) fim = l[0]; }
+  const blocos = [...new Set(L.map(l=>l[1]))].sort((a,b)=>a.localeCompare(b,"pt-BR")), bi = Object.fromEntries(blocos.map((b,i)=>[b,i]));
   const dias = []; for(let d = ini; d <= fim; d = somaDias(d,1)) dias.push(d);
   const pos = Object.fromEntries(dias.map((d,i)=>[d,i]));
-  const B = base.blocos.length, M = base.blocos.map(() => new Array(dias.length).fill(null));
-  for(const l of base.linhas){ const i = pos[l[0]]; if(i==null) continue; M[l[1]][i] = {i:l[2]||0, r:l[3]||0, q:l[4], v:l[5], m:l[6], c:l[7]}; }
+  const B = blocos.length, M = blocos.map(() => new Array(dias.length).fill(null));
+  for(const l of L){ const i = pos[l[0]]; if(i==null) continue; M[bi[l[1]]][i] = {i:l[2]||0, r:l[3]||0, q:l[4], v:l[5], m:l[6], c:l[7]}; }
   const temDia = dias.map((_,j) => M.some(b => b[j]));
-  const raiz = comumInicio(base.blocos);
-  const nomes = base.blocos.map(b => nomeCurto(b, raiz));
-  return {dias, pos, M, B, temDia, nomes, temQ:base.linhas.some(l=>l[4]!=null), temV:base.linhas.some(l=>l[6]!=null), dsem:dias.map(d=>dataDe(d).getUTCDay())};
+  const raiz = comumInicio(blocos);
+  const nomes = blocos.map(b => nomeCurto(b, raiz));
+  return {dias, pos, M, B, temDia, nomes, temQ:L.some(l=>l[4]!=null), temV:L.some(l=>l[6]!=null), dsem:dias.map(d=>dataDe(d).getUTCDay())};
 }
 const partes = b => String(b).split(/\s*(?:»|>|\/|\|)\s*/).filter(Boolean);
 function comumInicio(bl){ if(bl.length<2) return 0; const ps = bl.map(partes); let k = 0; while(ps.every(p => p.length > k+1 && norm(p[k])===norm(ps[0][k]))) k++; return k; }
@@ -272,6 +273,219 @@ function grafico(id, cfg){
 }
 const fmtEixo = met => v => met==="receita"||met==="ecpm" ? "R$ " + Number(v).toLocaleString("pt-BR",{maximumFractionDigits: met==="ecpm"?2:0}) : met==="imps" ? Number(v).toLocaleString("pt-BR",{notation:"compact"}) : (v*100).toFixed(0)+"%";
 
+
+/* ---------- atualização automática: e-mail do GAM → planilha Google → base ---------- */
+const AUTO_PAD = {relatorio:"", frequencia:"diaria", hora:7, planilhaUrl:"", aba:"base_analise"};
+const integ = {};   // pubId → {status, row, msg, novoToken}
+async function carregarInteg(pid){
+  integ[pid] = {status:"carregando"};
+  const r = await ctx.sb.from("integracoes").select("publisher_id,token,config,atualizado_em").eq("publisher_id", pid).maybeSingle();
+  integ[pid] = r.error ? {status:"erro", msg: /integracoes/.test(r.error.message||"") ? "Rode a migração supabase/migracoes/005_analise_automatica.sql no Supabase para ligar a atualização automática." : "Não foi possível carregar a integração agora."}
+    : {status:"ok", row: r.data || null, cfg: {...AUTO_PAD, ...((r.data && r.data.config) || {})}};
+  return integ[pid];
+}
+const novoToken = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); return [...a].map(x=>x.toString(16).padStart(2,"0")).join(""); };
+async function salvarInteg(pid, token, cfg){
+  const r = await ctx.sb.from("integracoes").upsert({publisher_id:pid, token, config:cfg, atualizado_em:new Date().toISOString()});
+  if(r.error) throw r.error;
+  await carregarInteg(pid);
+}
+function scriptGAS(pub, pid, token, cfg){
+  const h = Math.min(23, Math.max(0, parseInt(cfg.hora,10)||7));
+  const gat = cfg.frequencia==="semanal" ? `ScriptApp.newTrigger('atualizarBase').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(${h}).create();`
+    : `ScriptApp.newTrigger('atualizarBase').timeBased().everyDays(1).atHour(${h}).create();`;
+  const freq = cfg.frequencia==="semanal" ? "toda segunda-feira" : "todo dia";
+  const lit = v => JSON.stringify(String(v ?? ""));
+  const padroes = "{" + Object.entries(PADROES).map(([k, rs]) => `${k}:[${rs.map(r=>r.toString()).join(", ")}]`).join(",\n  ") + "}";
+  return `/**
+ * SmarTree · Análise de receita · atualização automática da base (via e-mail do GAM)
+ * Publisher: ${pub.nome}
+ *
+ * O Google Ad Manager envia por e-mail o relatório agendado "${cfg.relatorio || "NOME DO RELATÓRIO"}" (CSV).
+ * Este script procura o e-mail mais recente no Gmail, lê o anexo, junta os dados na aba
+ * "${cfg.aba}" desta planilha (histórico por dia e bloco) e envia as linhas para a SmarTree.
+ * Não usa Google Cloud nem a API do Ad Manager.
+ *
+ * Funções:
+ *   atualizarBase()          lê o e-mail mais recente, atualiza a planilha e a SmarTree
+ *   enviarPlanilhaCompleta() reenvia todo o histórico da aba para a SmarTree
+ *   agendar()                cria a execução automática (${freq}, às ${h}h)
+ *
+ * O código de integração abaixo permite gravar dados só deste publisher. Não compartilhe.
+ */
+const CONFIG = {
+  publisher: ${lit(pid)},
+  relatorio: ${lit(cfg.relatorio || "NOME DO RELATÓRIO NO GAM")},
+  aba: ${lit(cfg.aba || "base_analise")},
+  supabaseUrl: ${lit(ctx.sbUrl)},
+  chavePublica: ${lit(ctx.sbKey)},
+  codigoIntegracao: ${lit(token)}
+};
+const BUSCA = 'has:attachment newer_than:45d subject:"' + CONFIG.relatorio.replace(/"/g, '') + '"';
+const CABECALHO = ['Data', 'Bloco', 'Impressões', 'Receita', 'Solicitações', 'Visíveis (Active View)', 'Mensuráveis (Active View)', 'Cliques'];
+
+function atualizarBase() {
+  const conversas = GmailApp.search(BUSCA, 0, 10);
+  let msg = null;
+  conversas.forEach(function (c) {
+    c.getMessages().forEach(function (m) {
+      if (m.getAttachments().length && (!msg || m.getDate() > msg.getDate())) msg = m;
+    });
+  });
+  if (!msg) throw new Error('Nenhum e-mail do relatório "' + CONFIG.relatorio + '" com anexo nos últimos 45 dias. Confira o agendamento no GAM e o nome do relatório.');
+
+  const anexos = msg.getAttachments();
+  const arquivo = anexos.filter(function (a) { return /\\.(csv|tsv|txt|zip|gz)$/i.test(a.getName()); })[0] || anexos[0];
+  let blob = arquivo.copyBlob();
+  if (/\\.gz$/i.test(arquivo.getName())) blob = Utilities.ungzip(blob.setContentType('application/x-gzip'));
+  if (/\\.zip$/i.test(arquivo.getName())) blob = Utilities.unzip(blob)[0];
+  const texto = blob.getDataAsString('UTF-8').replace(/^\\uFEFF/, '');
+  const primeira = texto.split('\\n')[0];
+  const sep = primeira.indexOf('\\t') >= 0 ? '\\t' : (primeira.split(';').length > primeira.split(',').length ? ';' : ',');
+  const linhas = Utilities.parseCsv(texto, sep);
+
+  let I = null;
+  for (let i = 0; i < Math.min(linhas.length, 40); i++) {
+    const c = detectar(linhas[i]);
+    if (c.data >= 0 && c.bloco >= 0 && (c.imps >= 0 || c.receita >= 0)) { I = { rows: linhas.slice(i + 1), cols: c }; break; }
+  }
+  if (!I) throw new Error('O anexo "' + arquivo.getName() + '" não tem as colunas Data, Unidade de anúncio e Impressões ou Receita.');
+  const regs = converter(I).regs;
+  if (!regs.length) throw new Error('Nenhuma linha com data reconhecida no anexo "' + arquivo.getName() + '".');
+
+  const total = gravarPlanilha(regs);
+  const r = enviar(regs, 'E-mail do GAM: ' + arquivo.getName());
+  registrar([new Date(), msg.getDate(), arquivo.getName(), regs.length, total, r.total]);
+}
+
+function gravarPlanilha(regs) {
+  const planilha = SpreadsheetApp.getActiveSpreadsheet();
+  const aba = planilha.getSheetByName(CONFIG.aba) || planilha.insertSheet(CONFIG.aba);
+  const mapa = {};
+  const atuais = aba.getLastRow() > 1 ? aba.getRange(2, 1, aba.getLastRow() - 1, CABECALHO.length).getValues() : [];
+  atuais.forEach(function (l) { const d = l[0] instanceof Date ? Utilities.formatDate(l[0], 'UTC', 'yyyy-MM-dd') : String(l[0]); if (d && l[1]) mapa[d + '|' + l[1]] = [d].concat(l.slice(1)); });
+  regs.forEach(function (o) { mapa[o.d + '|' + o.b] = [o.d, o.b, Math.round(o.i), Math.round(o.r * 100) / 100, vazio(o.q), vazio(o.v), vazio(o.m), vazio(o.c)]; });
+  const dados = Object.keys(mapa).sort().map(function (k) { return mapa[k]; });
+  aba.clearContents();
+  aba.getRange(1, 1, 1, CABECALHO.length).setValues([CABECALHO]).setFontWeight('bold');
+  if (dados.length) {
+    aba.getRange(2, 1, dados.length, CABECALHO.length).setValues(dados);
+    aba.getRange(2, 1, dados.length, 1).setNumberFormat('@');
+  }
+  aba.setFrozenRows(1);
+  return dados.length;
+}
+function vazio(v) { return v == null ? '' : Math.round(v); }
+
+function enviar(regs, origem) {
+  let resposta = null;
+  for (let i = 0; i < regs.length; i += 4000) {
+    const lote = regs.slice(i, i + 4000).map(function (o) {
+      return [o.d, o.b, Math.round(o.i || 0), Math.round((o.r || 0) * 100) / 100, n(o.q), n(o.v), n(o.m), n(o.c)];
+    });
+    const resp = UrlFetchApp.fetch(CONFIG.supabaseUrl + '/rest/v1/rpc/analise_importar', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { apikey: CONFIG.chavePublica, Authorization: 'Bearer ' + CONFIG.chavePublica },
+      payload: JSON.stringify({ p_publisher: CONFIG.publisher, p_token: CONFIG.codigoIntegracao, p_linhas: lote, p_origem: origem })
+    });
+    if (resp.getResponseCode() >= 300) throw new Error('A SmarTree recusou os dados (' + resp.getResponseCode() + '): ' + resp.getContentText().slice(0, 300));
+    resposta = JSON.parse(resp.getContentText());
+  }
+  return resposta || { total: 0 };
+}
+function n(v) { return v == null ? null : Math.round(v); }
+
+function enviarPlanilhaCompleta() {
+  const aba = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(CONFIG.aba);
+  if (!aba || aba.getLastRow() < 2) throw new Error('A aba "' + CONFIG.aba + '" está vazia. Rode atualizarBase primeiro.');
+  const regs = aba.getRange(2, 1, aba.getLastRow() - 1, CABECALHO.length).getValues().map(function (l) {
+    const d = l[0] instanceof Date ? Utilities.formatDate(l[0], 'UTC', 'yyyy-MM-dd') : String(l[0]);
+    const v = function (x) { return x === '' || x == null ? null : Number(x); };
+    return { d: d, b: String(l[1]), i: Number(l[2]) || 0, r: Number(l[3]) || 0, q: v(l[4]), v: v(l[5]), m: v(l[6]), c: v(l[7]) };
+  }).filter(function (o) { return /^\\d{4}-\\d{2}-\\d{2}$/.test(o.d) && o.b; });
+  const r = enviar(regs, 'Planilha Google (histórico completo)');
+  registrar([new Date(), '', 'histórico da aba ' + CONFIG.aba, regs.length, regs.length, r.total]);
+}
+
+function registrar(linha) {
+  const planilha = SpreadsheetApp.getActiveSpreadsheet();
+  const controle = planilha.getSheetByName('controle') || planilha.insertSheet('controle');
+  if (controle.getLastRow() === 0) controle.appendRow(['Atualizado em', 'E-mail do GAM recebido em', 'Arquivo', 'Linhas do arquivo', 'Linhas na planilha', 'Registros na SmarTree']);
+  controle.appendRow(linha);
+}
+
+/** Rode uma vez para criar a atualização automática (${freq}, às ${h}h). */
+function agendar() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ${gat}
+}
+
+/* ---------- leitura do relatório (mesmas regras da importação manual da SmarTree) ---------- */
+const PADROES = ${padroes};
+const MESES = ${JSON.stringify(MESES)};
+function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().trim(); }
+function isoDe(d) { return d.toISOString().slice(0, 10); }
+const detectar = ${detectar.toString()};
+const inteiro = ${inteiro.toString()};
+const decimal = ${decimal.toString()};
+const porcent = ${porcent.toString()};
+const preparaDatas = ${preparaDatas.toString()};
+const converter = ${converter.toString()};
+`;
+}
+function telaAuto(pid, pub, admin){
+  if(!admin) return "";
+  const g = integ[pid];
+  if(!g){ carregarInteg(pid).then(() => { const b = document.getElementById("view-analise"); if(b && ctx.pubId()===pid) render(b); }); return `<div class="panel section"><h3>Atualização automática do GAM</h3><p class="note">Carregando…</p></div>`; }
+  if(g.status==="carregando") return `<div class="panel section"><h3>Atualização automática do GAM</h3><p class="note">Carregando…</p></div>`;
+  if(g.status==="erro") return `<div class="panel section"><h3>Atualização automática do GAM</h3><div class="status bad">${esc(g.msg)}</div></div>`;
+  const cfg = g.cfg, token = g.row && g.row.token, ult = cfg.ultimaAtualizacao;
+  const temRel = !!cfg.relatorio, temPlan = !!cfg.planilhaUrl;
+  const freqTxt = cfg.frequencia==="semanal" ? "toda segunda-feira" : "todo dia";
+  const opt = (v,t) => `<option value="${v}"${cfg.frequencia===v?" selected":""}>${t}</option>`;
+  return `<div class="panel section an-auto"><h3>Atualização automática do GAM</h3>
+    <p class="note">Como na MarketUP: o GAM envia o relatório agendado por e-mail, um script do Google lê o anexo, guarda o histórico numa planilha do Drive e envia os dados para esta base. A análise se atualiza sozinha.</p>
+    <div class="flow">
+      <div class="st ${temRel?"on":""}"><b>1 · Relatório agendado no GAM</b><span>${temRel ? `"${esc(cfg.relatorio)}", por e-mail em CSV` : "Informe o nome do relatório"}</span></div>
+      <div class="st ${temPlan?"on":""}"><b>2 · Planilha no Drive</b><span>${temPlan ? `Aba "${esc(cfg.aba)}", ${esc(freqTxt)} às ${esc(cfg.hora)}h` : "Cole o link da planilha"}</span></div>
+      <div class="st ${ult?"on":""}"><b>3 · Base da análise</b><span>${ult ? `Última atualização automática: ${esc(new Date(ult).toLocaleString("pt-BR",{dateStyle:"short", timeStyle:"short"}))} (${num(cfg.ultimosRegistros)} registros)` : "Aguardando o primeiro envio do script"}</span></div>
+    </div>
+    <div class="fields">
+      <label>Nome do relatório agendado no GAM<input type="text" data-anauto="relatorio" value="${esc(cfg.relatorio)}" placeholder="ex.: Base Oeste Esportes"><span class="hint">O script procura e-mails com esse nome no assunto.</span></label>
+      <label>Frequência<select class="in" data-anauto="frequencia">${opt("diaria","Diária")}${opt("semanal","Semanal (segunda-feira)")}</select></label>
+      <label>Horário do script (0 a 23h)<input type="number" min="0" max="23" data-anauto="hora" value="${esc(cfg.hora)}"></label>
+      <label>Link da planilha Google<input type="text" data-anauto="planilhaUrl" value="${esc(cfg.planilhaUrl)}" placeholder="https://docs.google.com/spreadsheets/d/..."></label>
+      <label>Aba do histórico<input type="text" data-anauto="aba" value="${esc(cfg.aba)}"></label>
+    </div>
+    <div class="an-acoes"><button class="btn primary" id="an-auto-salvar">${token ? "Salvar configuração" : "Salvar e gerar código de integração"}</button>
+      ${token ? (g.confirmaNovo ? `<span class="note">O script atual para de funcionar até receber o novo código.</span><button class="btn sm danger" id="an-auto-novo-sim">Gerar novo código</button><button class="btn sm" id="an-auto-novo-nao">Cancelar</button>` : `<button class="btn sm" id="an-auto-novo">Gerar novo código</button>`) : ""}
+      ${g.msg ? `<span class="status ${/^Não/.test(g.msg)?"bad":"ok"}">${esc(g.msg)}</span>` : ""}</div>
+    ${token ? `<details class="howto" ${ult?"":"open"}><summary>Como ativar (uma vez)</summary><ol class="passos">
+      <li>No Ad Manager, crie o relatório com as dimensões <b>Data</b> e <b>Unidade de anúncio</b> e as métricas de impressões, receita, solicitações, Active View e cliques. Período: <b>últimos 7 dias</b>. Salve com um nome fixo, por exemplo "${esc(cfg.relatorio || "Base " + pub.nome)}", e informe esse nome acima.</li>
+      <li>No mesmo relatório, use <b>Agendar</b>: frequência ${cfg.frequencia==="semanal"?"semanal":"diária"}, formato <b>CSV</b>, destinatário = o e-mail da conta Google que vai rodar o script.</li>
+      <li>Crie a planilha Google "Análise ${esc(pub.nome)}" no Drive e abra <b>Extensões › Apps Script</b> de dentro dela.</li>
+      <li>Cole o script abaixo em <b>Código.gs</b>, substituindo tudo, e salve.</li>
+      <li>Quando o primeiro e-mail do GAM chegar, rode <b>atualizarBase</b>, autorize o acesso ao Gmail, às Planilhas e a serviços externos, e confira a aba "${esc(cfg.aba)}" e o passo 3 acima.</li>
+      <li>Rode <b>agendar</b>: o script passa a rodar ${esc(freqTxt)} às ${esc(cfg.hora)}h. Programe para depois da chegada do e-mail do GAM. Cole o link da planilha acima e salve.</li>
+      <li>O histórico de meses pode ser importado uma vez pela Base de dados (acima). Daí em diante, cada e-mail completa a base.</li></ol></details>
+    <div class="codehead"><b>Código.gs</b><button class="btn sm" id="an-auto-copiar">Copiar script</button></div>
+    <pre class="code" id="an-auto-code">${esc(scriptGAS(pub, pid, token, cfg))}</pre>
+    <p class="note">O script contém o código de integração deste publisher: com ele é possível gravar dados só na base de ${esc(pub.nome)}. Se ele vazar, gere um novo código e troque o script.</p>` : ""}
+  </div>`;
+}
+function ligarAuto(box, pid){
+  const g = integ[pid]; if(!g || g.status!=="ok") return;
+  box.querySelectorAll("[data-anauto]").forEach(el => el.onchange = () => { g.cfg[el.dataset.anauto] = el.dataset.anauto==="hora" ? Math.min(23, Math.max(0, parseInt(el.value,10)||0)) : el.value.trim(); g.sujo = true; });
+  const salvar = async (token) => { const c = {...g.cfg}; try{ await salvarInteg(pid, token, c); integ[pid].msg = "Configuração salva."; }catch(e){ integ[pid].msg = "Não foi possível salvar agora. Só administradores configuram a integração."; integ[pid].cfg = c; } render(box); };
+  const on = (id, fn) => { const el = document.getElementById(id); if(el) el.onclick = fn; };
+  on("an-auto-salvar", () => salvar((g.row && g.row.token) || novoToken()));
+  on("an-auto-novo", () => { g.confirmaNovo = true; render(box); });
+  on("an-auto-novo-nao", () => { g.confirmaNovo = false; render(box); });
+  on("an-auto-novo-sim", () => salvar(novoToken()));
+  on("an-auto-copiar", async () => { const t = document.getElementById("an-auto-code").textContent, b = document.getElementById("an-auto-copiar");
+    try{ await navigator.clipboard.writeText(t); b.textContent = "Copiado"; }catch(e){ const r = document.createRange(); r.selectNodeContents(document.getElementById("an-auto-code")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); b.textContent = "Selecionado: use Ctrl+C"; } });
+}
+
 /* ---------- tela ---------- */
 function telaImportacao(pid, c, admin){
   if(!admin) return "";
@@ -315,7 +529,7 @@ function render(box){
   if(c.status==="erro"){ box.innerHTML = `<div class="panel empty">${esc(c.erro)} <button class="btn sm" id="an-retry">Tentar de novo</button></div>`; $("#an-retry").onclick = () => carregar(pid, true).then(()=>render(box)); return; }
   const head = `<div class="result-head"><h2>Análise de receita · ${esc(pub.nome)}</h2>${c.status==="ok" ? `<div class="actions"><button class="btn" id="an-xlsx">Exportar Excel</button></div>` : ""}</div>`;
   if(c.status!=="ok"){
-    box.innerHTML = `<div class="an">${head}${telaImportacao(pid, c, admin)}${admin ? "" : `<div class="panel empty">A base de dados ainda não foi carregada. Assim que a equipe SmarTree importar o relatório do GAM, a análise aparece aqui.</div>`}</div>`;
+    box.innerHTML = `<div class="an">${head}${telaImportacao(pid, c, admin)}${telaAuto(pid, pub, admin)}${admin ? "" : `<div class="panel empty">A base de dados ainda não foi carregada. Assim que a equipe SmarTree importar o relatório do GAM, a análise aparece aqui.</div>`}</div>`;
     ligar(box, pid, c); return;
   }
   const X = c.X, P = prefs(pid);
@@ -411,6 +625,7 @@ function render(box){
       ${tabPiso}
       <p class="note">*Dias abaixo do piso: em quantos dias das últimas 8 semanas o eCPM médio do bloco ficou abaixo do piso sugerido. A previsão usa os mesmos dias da semana das últimas 6 semanas (mais peso para os recentes) e a tendência das últimas 8 semanas. O piso vem da distribuição do eCPM diário de cada bloco, na mesma moeda e base de receita da planilha.</p>
       <p class="note">O relatório diário mostra o preço médio, não cada lance do leilão. Por isso o piso é um ponto de partida: aplique como regra de preço unificada no GAM em um teste A/B de duas semanas, importe os novos dados e compare receita e preenchimento antes de estender para todo o tráfego.</p></div>
+    ${telaAuto(pid, pub, admin)}
   </div>`;
 
   /* gráficos */
@@ -432,6 +647,7 @@ function render(box){
 
 function ligar(box, pid, c, dados){
   const on = (id, fn) => { const el = document.getElementById(id); if(el) el.onclick = fn; };
+  ligarAuto(box, pid);
   const fi = $("#an-file"); if(fi) fi.onchange = async e => { const f = e.target.files[0]; e.target.value = ""; if(!f) return; st.msg = ""; st.imp = {arquivo:f.name, lendo:true}; try{ st.imp = await lerPlanilha(f); }catch(err){ st.imp = {arquivo:f.name, erro:"Não consegui ler o arquivo. Exporte em CSV ou Excel e tente de novo."}; } render(box); };
   on("an-cancelar", () => { st.imp = null; render(box); });
   on("an-gravar", async () => {
@@ -493,5 +709,5 @@ async function exportar(pub, R){
   await ctx.salvar(`Analise de receita ${pub.nome} ${X.dias[w.j0]} a ${X.dias[w.j1]}.xlsx`, buf);
 }
 
-return {render, carregar, recarregar: pid => carregar(pid, true), limpar: () => { st.imp = null; st.msg = ""; st.confirmaApagar = false; limparGraficos(); }};
+return {render, scriptGAS, carregar, recarregar: pid => carregar(pid, true), limpar: () => { st.imp = null; st.msg = ""; st.confirmaApagar = false; limparGraficos(); }};
 };
