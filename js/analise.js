@@ -605,6 +605,7 @@ function render(box){
 
   box.innerHTML = `<div class="an">${head}
     ${telaImportacao(pid, c, admin)}
+    ${telaAuto(pid, pub, admin)}
     ${filtros}
     ${kpis}
     <div class="panel section"><h3>Linha do tempo · ${esc(M.nome)}</h3><div class="an-chart"><canvas id="an-ch-tempo" aria-label="${esc(M.nome)} por dia"></canvas></div></div>
@@ -625,7 +626,6 @@ function render(box){
       ${tabPiso}
       <p class="note">*Dias abaixo do piso: em quantos dias das últimas 8 semanas o eCPM médio do bloco ficou abaixo do piso sugerido. A previsão usa os mesmos dias da semana das últimas 6 semanas (mais peso para os recentes) e a tendência das últimas 8 semanas. O piso vem da distribuição do eCPM diário de cada bloco, na mesma moeda e base de receita da planilha.</p>
       <p class="note">O relatório diário mostra o preço médio, não cada lance do leilão. Por isso o piso é um ponto de partida: aplique como regra de preço unificada no GAM em um teste A/B de duas semanas, importe os novos dados e compare receita e preenchimento antes de estender para todo o tráfego.</p></div>
-    ${telaAuto(pid, pub, admin)}
   </div>`;
 
   /* gráficos */
