@@ -223,3 +223,4 @@ table.an-heattab td.an-heat{color:var(--fg);font-weight:500;border:2px solid var
 .an-crit{margin:8px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:13px}
 @media (max-width:700px){.an-filtros .note{margin-left:0}.an-chart{height:240px}}
 table.an-heattab td.an-heat small{display:block;font-size:11px;color:var(--muted);font-weight:500}
+.an-rot{font-size:12px;font-weight:600;color:var(--muted);min-width:56px}

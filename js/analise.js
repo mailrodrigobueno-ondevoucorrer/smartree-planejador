@@ -565,19 +565,27 @@ function render(box){
   const filtros = `<div class="panel an-filtros">
     <label>Período<select class="in" data-anp="periodo">${opt("30","Últimos 30 dias",P.periodo)}${opt("60","Últimos 60 dias",P.periodo)}${opt("90","Últimos 90 dias",P.periodo)}${opt("180","Últimos 180 dias",P.periodo)}${opt("tudo","Toda a base",P.periodo)}</select></label>
     <label>Bloco de anúncio<select class="in" data-anp="bloco">${opt("__todos","Todos os blocos",P.bloco)}${ordemBlocos.map(o=>opt(o.b, X.nomes[o.b], P.bloco)).join("")}</select></label>
-    <label>Métrica dos gráficos<select class="in" data-anp="metrica">${Object.entries(METRICAS).filter(([k])=> (k!=="va"||X.temV) && (k!=="fill"||X.temQ)).map(([k,m])=>opt(k,m.nome,P.metrica)).join("")}</select></label>
     <span class="note">${fmtD(X.dias[w.j0])} a ${fmtD(X.dias[w.j1])} · ${w.n} dias${P.bloco==="__todos" ? ` · ${X.B} blocos` : ""}</span>
   </div>`;
-  const met = METRICAS[P.metrica] ? P.metrica : "receita", M = METRICAS[met];
+  /* cada gráfico tem a própria escolha de métrica: receita, preenchimento, viewability, eCPM (e impressões na linha do tempo) */
+  const metOk = k => METRICAS[k] && (k!=="va"||X.temV) && (k!=="fill"||X.temQ);
+  const chips = (attr, atual, lista) => `<div class="an-dsem" role="group" aria-label="Métrica"><span class="an-rot">Métrica</span>${lista.filter(([k])=>metOk(k)).map(([k,t])=>`<button class="btn sm" data-${attr}="${k}" aria-pressed="${k===atual}">${t}</button>`).join("")}</div>`;
+  const MET4 = [["receita","Receita"],["fill","Preenchimento"],["va","Viewability"],["ecpm","eCPM"]];
+  const metT = metOk(P.metrica) ? P.metrica : "receita", MT = METRICAS[metT];
+  const met = metOk(P.metSem) && P.metSem!=="imps" ? P.metSem : (metOk(P.metrica) && P.metrica!=="imps" ? P.metrica : "receita"), M = METRICAS[met];
+  const serieT = serieDia(X, sel, w.j0, w.j1, metT);
 
   /* dia da semana */
   const serie = serieDia(X, sel, w.j0, w.j1, met);
   const porDs = {}; for(const ds of ORDEM_SEM) porDs[ds] = [];
   for(let j=w.j0;j<=w.j1;j++) porDs[X.dsem[j]].push({dia:X.dias[j], v:serie[j-w.j0]});
-  const mediaGeral = (() => { const v = serie.filter(x=>x!=null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; })();
+  const taxa = met!=="receita" && met!=="imps";   // taxas e eCPM: resultado da soma dos dias, não média simples
+  const resultadoDias = js => { if(!js.length) return null; if(!taxa){ const v = js.map(j=>serie[j-w.j0]).filter(x=>x!=null); return v.length ? v.reduce((a,b)=>a+b,0)/v.length : null; } let a = null; for(const j of js){ const x = agg(X, sel, j, j); if(x.dias) a = a ? somaAgg(a, x) : x; } return a ? M.de(a) : null; };
+  const diasCom = ds => { const out = []; for(let j=w.j0;j<=w.j1;j++) if((ds==null || X.dsem[j]===ds) && serie[j-w.j0]!=null) out.push(j); return out; };
+  const mediaGeral = resultadoDias(diasCom(null));
   const linhasSem = ORDEM_SEM.map(ds => {
     const vs = porDs[ds].filter(x=>x.v!=null), vals = vs.map(x=>x.v);
-    const media = vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : null;
+    const media = resultadoDias(diasCom(ds));
     const ult = vs[vs.length-1], ant4 = vals.slice(-5,-1), m4 = ant4.length ? ant4.reduce((a,b)=>a+b,0)/ant4.length : null;
     const rg = regressao(vals);
     return {ds, media, idx: mediaGeral ? media/mediaGeral - 1 : null, ult, vsM4: ult && m4 ? ult.v/m4 - 1 : null, tend: rg && rg.media ? rg.slope/rg.media : null, n:vals.length};
@@ -603,7 +611,7 @@ function render(box){
   const celula = c => { if(!c || c.v==null) return `<td class="num">—</td>`; const a = c.d==null ? 0 : Math.min(1, Math.abs(c.d)/escala); const bg = (c.d||0)>=0 ? `rgb(46 125 79 / ${(a*0.55).toFixed(2)})` : `rgb(194 65 12 / ${(a*0.5).toFixed(2)})`;
     return `<td class="num an-heat" style="background:${bg}">${MH.fmt(c.v)}<small>${var_(c.d)}</small></td>`; };
   const heatOpc = [["receita","Receita"],["fill","Preenchimento"],["va","Viewability"],["ecpm","eCPM"]].filter(([k]) => (k!=="va"||X.temV) && (k!=="fill"||X.temQ));
-  const heat = `<div class="an-dsem" role="group" aria-label="Métrica da sazonalidade">${heatOpc.map(([k,t])=>`<button class="btn sm" data-anheat="${k}" aria-pressed="${k===metH}">${t}</button>`).join("")}</div>
+  const heat = `<div class="an-dsem" role="group" aria-label="Métrica da sazonalidade"><span class="an-rot">Métrica</span>${heatOpc.map(([k,t])=>`<button class="btn sm" data-anheat="${k}" aria-pressed="${k===metH}">${t}</button>`).join("")}</div>
     <div class="tablebox"><table class="an-tab an-heattab"><thead><tr><th>Bloco</th>${ORDEM_SEM.map(ds=>`<th class="num">${DSEM_C[ds]}</th>`).join("")}</tr></thead><tbody>
     <tr class="tot"><td>Todos os blocos</td>${semBloco(todos).map(celula).join("")}</tr>
     ${topB.map(b=>`<tr><td>${esc(X.nomes[b])}</td>${semBloco([b]).map(celula).join("")}</tr>`).join("")}</tbody></table></div>
@@ -632,9 +640,9 @@ function render(box){
   box.innerHTML = `<div class="an">${head}
     ${filtros}
     ${kpis}
-    <div class="panel section"><h3>Linha do tempo · ${esc(M.nome)}</h3><div class="an-chart"><canvas id="an-ch-tempo" aria-label="${esc(M.nome)} por dia"></canvas></div></div>
-    <div class="panel section"><h3>Dia da semana: segunda com segunda, terça com terça</h3>${leitura}
-      <div class="an-dsem" role="group" aria-label="Dia da semana">${ORDEM_SEM.map(ds=>`<button class="btn sm" data-andsem="${ds}" aria-pressed="${ds===+P.dsem}">${DSEM[ds]}</button>`).join("")}</div>
+    <div class="panel section"><h3>Linha do tempo · ${esc(MT.nome)}</h3>${chips("anmett", metT, [...MET4, ["imps","Impressões"]])}<div class="an-chart"><canvas id="an-ch-tempo" aria-label="${esc(MT.nome)} por dia"></canvas></div></div>
+    <div class="panel section"><h3>Dia da semana: segunda com segunda, terça com terça</h3>${chips("anmets", met, MET4)}${leitura}
+      <div class="an-dsem" role="group" aria-label="Dia da semana"><span class="an-rot">Dia</span>${ORDEM_SEM.map(ds=>`<button class="btn sm" data-andsem="${ds}" aria-pressed="${ds===+P.dsem}">${DSEM[ds]}</button>`).join("")}</div>
       <div class="an-chart"><canvas id="an-ch-sem" aria-label="${esc(M.nome)} de cada ${DSEM[+P.dsem]} do período"></canvas></div>
       ${tabSem}</div>
     <div class="panel section"><h3>Sazonalidade por bloco</h3>${heat}</div>
@@ -655,13 +663,14 @@ function render(box){
 
   /* gráficos */
   const labels = X.dias.slice(w.j0, w.j1+1).map(fmtDc);
-  const mm7 = serie.map((_,i) => { const v = serie.slice(Math.max(0,i-6), i+1).filter(x=>x!=null); return i>=6 && v.length>=4 ? v.reduce((a,b)=>a+b,0)/v.length : null; });
+  const mm7 = serieT.map((_,i) => { const v = serieT.slice(Math.max(0,i-6), i+1).filter(x=>x!=null); return i>=6 && v.length>=4 ? v.reduce((a,b)=>a+b,0)/v.length : null; });
   const ac = cor("--accent","#2E7D4F"), acs = cor("--accent-strong","#1F6B45");
   const tick = {callback: fmtEixo(met)}, tip = {callbacks:{label: it => `${it.dataset.label}: ${M.fmt(it.parsed.y)}`}};
+  const tickT = {callback: fmtEixo(metT)}, tipT = {callbacks:{label: it => `${it.dataset.label}: ${MT.fmt(it.parsed.y)}`}};
   grafico("an-ch-tempo", {type:"line", data:{labels, datasets:[
-    {label:"Diário", data:serie, borderColor:ac, backgroundColor:ac, borderWidth:1.5, pointRadius:0, pointHoverRadius:4, spanGaps:false},
+    {label:"Diário", data:serieT, borderColor:ac, backgroundColor:ac, borderWidth:1.5, pointRadius:0, pointHoverRadius:4, spanGaps:false},
     {label:"Média de 7 dias", data:mm7, borderColor:"#3B4B42", backgroundColor:"#3B4B42", borderWidth:2, borderDash:[5,4], pointRadius:0, pointHoverRadius:4}]},
-    options:{plugins:{tooltip:tip}, scales:{y:{ticks:tick}}}});
+    options:{plugins:{tooltip:tipT}, scales:{y:{ticks:tickT}}}});
   const ps = porDs[+P.dsem] || [], ls = linhasSem.find(l=>l.ds===+P.dsem);
   grafico("an-ch-sem", {type:"line", data:{labels:ps.map(x=>fmtDc(x.dia)), datasets:[
     {label:DSEM[+P.dsem], data:ps.map(x=>x.v), borderColor:acs, backgroundColor:acs, borderWidth:2, pointRadius:4, pointHoverRadius:6},
@@ -691,6 +700,8 @@ function ligar(box, pid, c, dados){
   const P = dados.P, salvar = () => { salvarPrefs(pid, P); render(box); };
   box.querySelectorAll("[data-anp]").forEach(el => el.onchange = () => { P[el.dataset.anp] = el.value; salvar(); });
   box.querySelectorAll("[data-andsem]").forEach(el => el.onclick = () => { P.dsem = +el.dataset.andsem; salvar(); });
+  box.querySelectorAll("[data-anmett]").forEach(el => el.onclick = () => { P.metrica = el.dataset.anmett; salvar(); });
+  box.querySelectorAll("[data-anmets]").forEach(el => el.onclick = () => { P.metSem = el.dataset.anmets; salvar(); });
   box.querySelectorAll("[data-anheat]").forEach(el => el.onclick = () => { P.metHeat = el.dataset.anheat; salvar(); });
   box.querySelectorAll("[data-anestrat]").forEach(el => el.onclick = () => { P.estrat = el.dataset.anestrat; salvar(); });
   box.querySelectorAll("[data-anbloco]").forEach(el => el.onclick = () => { P.bloco = el.dataset.anbloco; salvarPrefs(pid, P); render(box); window.scrollTo({top:0, behavior:"smooth"}); });
