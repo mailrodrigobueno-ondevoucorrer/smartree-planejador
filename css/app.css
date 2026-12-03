@@ -229,3 +229,6 @@ table.an-tab .linkbtn{text-align:left}
 .an-cen .v.pos{color:var(--ok)}.an-cen .v.neg{color:var(--bad)}
 table.an-tab td:first-child{min-width:180px}
 table.an-tab td.note{min-width:170px}
+.an-disp{display:flex;flex-direction:column;gap:4px}
+.an-disp .an-rot{min-width:0}
+table.an-tab td.an-best{font-weight:700;color:var(--ok)}

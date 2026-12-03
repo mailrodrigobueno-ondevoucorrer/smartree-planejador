@@ -54,9 +54,10 @@ const PADROES = {
   vapct:[/%.*visive/, /% viewable/, /taxa de visib/, /viewable impressions rate/, /viewability/, /visibilidade/],
   vis:[/impressoes visiveis/, /viewable impressions/],
   mens:[/impressoes mensuraveis/, /measurable impressions/],
+  device:[/categoria do dispositivo/, /device category/, /^dispositivo$/, /^device$/, /tipo de dispositivo/],
   clk:[/^total de cliques$/, /^total clicks$/, /^cliques$/, /^clicks$/, /cliques(?!.*(taxa|ctr))/, /clicks(?!.*(rate|ctr))/]
 };
-const CAMPOS = [["data","Data"],["bloco","Bloco (unidade de anúncio)"],["imps","Impressões"],["receita","Receita"],["req","Solicitações de anúncio"],["unf","Impressões não preenchidas"],["fill","Taxa de preenchimento"],["vis","Impressões visíveis (Active View)"],["mens","Impressões mensuráveis (Active View)"],["vapct","% visíveis (Active View)"],["clk","Cliques"]];
+const CAMPOS = [["data","Data"],["bloco","Bloco (unidade de anúncio)"],["imps","Impressões"],["receita","Receita"],["req","Solicitações de anúncio"],["unf","Impressões não preenchidas"],["fill","Taxa de preenchimento"],["vis","Impressões visíveis (Active View)"],["mens","Impressões mensuráveis (Active View)"],["vapct","% visíveis (Active View)"],["clk","Cliques"],["device","Categoria do dispositivo"]];
 function detectar(h){
   const n = h.map(norm), usados = new Set(), cols = {};
   const pctLike = x => /%|taxa|rate|porcent|percent/.test(x);
@@ -68,7 +69,7 @@ function detectar(h){
     if(k==="unf") return !pctLike(x);
     return true;
   };
-  for(const k of ["data","bloco","vapct","vis","mens","imps","receita","fill","unf","req","clk"]){
+  for(const k of ["data","bloco","device","vapct","vis","mens","imps","receita","fill","unf","req","clk"]){
     cols[k] = -1;
     for(const p of PADROES[k]){ const i = n.findIndex((x,j) => !usados.has(j) && p.test(x) && ok(k,x)); if(i>=0){ cols[k] = i; usados.add(i); break; } }
   }
@@ -111,14 +112,24 @@ async function lerPlanilha(file){
   return {arquivo:file.name, erro:"Não encontrei as colunas de Data, Unidade de anúncio e Impressões ou Receita. Confira o relatório (veja \"Como gerar o relatório no GAM\")."};
 }
 /* converte as linhas da planilha em registros dia × bloco */
+/* categoria do dispositivo do GAM → desktop, mobile, tablet, ctv ou outro */
+function normDisp(v){
+  const t = norm(v); if(!t || /^\(?(not set|nao definido|desconhecid|unknown|-)/.test(t)) return null;
+  if(/desktop|computador|pc\b/.test(t)) return "desktop";
+  if(/tablet/.test(t)) return "tablet";
+  if(/smart ?phone|celular|mobile|telefone|movel|feature phone/.test(t)) return "mobile";
+  if(/tv|connected|conectad/.test(t)) return "ctv";
+  return "outro";
+}
 function converter(I){
   const c = I.cols, pd = preparaDatas(I.rows.slice(0,400).map(r=>r[c.data]));
   const acc = new Map(); let ign = 0;
   for(const r of I.rows){
     const dia = pd(r[c.data]), bloco = String(r[c.bloco]??"").trim();
     if(!dia || !bloco || /^(total|totais|totals?)$/i.test(norm(bloco))){ ign++; continue; }
-    const k = dia + "\u0001" + bloco;
-    const o = acc.get(k) || {d:dia, b:bloco, i:0, r:0, q:null, v:null, m:null, c:null};
+    const dv = c.device>=0 ? normDisp(r[c.device]) : null;
+    const k = dia + "\u0001" + bloco + "\u0001" + (dv||"");
+    const o = acc.get(k) || {d:dia, b:bloco, dv, i:0, r:0, q:null, v:null, m:null, c:null};
     const imps = c.imps>=0 ? (inteiro(r[c.imps])||0) : 0; o.i += imps;
     if(c.receita>=0) o.r += decimal(r[c.receita])||0;
     const add = (f, v) => { if(v!=null) o[f] = (o[f]||0) + v; };
@@ -133,32 +144,39 @@ function converter(I){
   }
   return {regs:[...acc.values()], ignoradas:ign};
 }
-/* base guardada (v2): {v:2, linhas:[[dia, bloco, imps, receita, solicitações, visíveis, mensuráveis, cliques]], arquivos:[...]}
+/* base guardada (v2): {v:2, linhas:[[dia, bloco, imps, receita, solicitações, visíveis, mensuráveis, cliques, dispositivo?]], arquivos:[...]}
    a v1 guardava o índice do bloco em vez do nome, com a lista em "blocos" */
 const linhasComNome = base => !base || !base.linhas ? [] : base.v===2 ? base.linhas : base.linhas.map(l => [l[0], typeof l[1]==="number" ? base.blocos[l[1]] : l[1], ...l.slice(2)]);
 function mesclar(base, regs, substituir, arquivo){
   const mapa = new Map();
-  if(base && !substituir) for(const l of linhasComNome(base)) mapa.set(l[0]+"\u0001"+l[1], {d:l[0], b:l[1], i:l[2], r:l[3], q:l[4], v:l[5], m:l[6], c:l[7]});
-  for(const o of regs) mapa.set(o.d+"\u0001"+o.b, o);
+  // um dia de um bloco vindo na importação substitui por completo o que havia dele (com ou sem dispositivo)
+  const novos = new Set(regs.map(o => o.d+"\u0001"+o.b));
+  if(base && !substituir) for(const l of linhasComNome(base)){ if(novos.has(l[0]+"\u0001"+l[1])) continue; mapa.set(l[0]+"\u0001"+l[1]+"\u0001"+(l[8]||""), {d:l[0], b:l[1], i:l[2], r:l[3], q:l[4], v:l[5], m:l[6], c:l[7], dv:l[8]||null}); }
+  for(const o of regs) mapa.set(o.d+"\u0001"+o.b+"\u0001"+(o.dv||""), o);
   const r2 = v => v==null ? null : Math.round(v*100)/100, rd = v => v==null ? null : Math.round(v);
-  const linhas = [...mapa.values()].sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.b<b.b?-1:a.b>b.b?1:0).map(o => [o.d, o.b, Math.round(o.i||0), r2(o.r||0), rd(o.q), rd(o.v), rd(o.m), rd(o.c)]);
+  const linhas = [...mapa.values()].sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.b<b.b?-1:a.b>b.b?1:0).map(o => { const l = [o.d, o.b, Math.round(o.i||0), r2(o.r||0), rd(o.q), rd(o.v), rd(o.m), rd(o.c)]; if(o.dv) l.push(o.dv); return l; });
   const arquivos = [...((base && !substituir && base.arquivos) || []), {nome:arquivo, em:new Date().toISOString(), registros:regs.length}].slice(-20);
   return {v:2, linhas, arquivos};
 }
 
 /* ---------- índice para cálculo ---------- */
-function indexar(base){
-  const L = linhasComNome(base); if(!L.length) return null;
-  let ini = L[0][0], fim = ini; for(const l of L){ if(l[0]<ini) ini = l[0]; if(l[0]>fim) fim = l[0]; }
+const DISP = {desktop:"Desktop", mobile:"Mobile", tablet:"Tablet", ctv:"TV conectada", outro:"Outros"};
+function indexar(base, disp){
+  const LT = linhasComNome(base); if(!LT.length) return null;
+  let ini = LT[0][0], fim = ini; for(const l of LT){ if(l[0]<ini) ini = l[0]; if(l[0]>fim) fim = l[0]; }
+  const L = disp && disp!=="todos" ? LT.filter(l => l[8]===disp) : LT; if(!L.length) return null;
+  const disps = [...new Set(LT.map(l=>l[8]).filter(Boolean))].sort((a,b)=>Object.keys(DISP).indexOf(a)-Object.keys(DISP).indexOf(b));
   const blocos = [...new Set(L.map(l=>l[1]))].sort((a,b)=>a.localeCompare(b,"pt-BR")), bi = Object.fromEntries(blocos.map((b,i)=>[b,i]));
   const dias = []; for(let d = ini; d <= fim; d = somaDias(d,1)) dias.push(d);
   const pos = Object.fromEntries(dias.map((d,i)=>[d,i]));
   const B = blocos.length, M = blocos.map(() => new Array(dias.length).fill(null));
-  for(const l of L){ const i = pos[l[0]]; if(i==null) continue; M[bi[l[1]]][i] = {i:l[2]||0, r:l[3]||0, q:l[4], v:l[5], m:l[6], c:l[7]}; }
+  const soma = (x, k, v) => { if(v!=null) x[k] = (x[k]||0) + v; };
+  for(const l of L){ const i = pos[l[0]]; if(i==null) continue; const row = M[bi[l[1]]];
+    const o = row[i] || (row[i] = {i:0, r:0, q:null, v:null, m:null, c:null}); o.i += l[2]||0; o.r += l[3]||0; soma(o,"q",l[4]); soma(o,"v",l[5]); soma(o,"m",l[6]); soma(o,"c",l[7]); }
   const temDia = dias.map((_,j) => M.some(b => b[j]));
   const raiz = comumInicio(blocos);
   const nomes = blocos.map(b => nomeCurto(b, raiz));
-  return {dias, pos, M, B, temDia, nomes, temQ:L.some(l=>l[4]!=null), temV:L.some(l=>l[6]!=null), dsem:dias.map(d=>dataDe(d).getUTCDay())};
+  return {dias, pos, M, B, temDia, nomes, blocos, disps, L:LT, temQ:L.some(l=>l[4]!=null), temV:L.some(l=>l[6]!=null), dsem:dias.map(d=>dataDe(d).getUTCDay())};
 }
 const partes = b => String(b).split(/\s*(?:»|>|\/|\|)\s*/).filter(Boolean);
 function comumInicio(bl){ if(bl.length<2) return 0; const ps = bl.map(partes); let k = 0; while(ps.every(p => p.length > k+1 && norm(p[k])===norm(ps[0][k]))) k++; return k; }
@@ -353,7 +371,7 @@ const CONFIG = {
   codigoIntegracao: ${lit(token)}
 };
 const BUSCA = 'has:attachment newer_than:45d subject:"' + CONFIG.relatorio.replace(/"/g, '') + '"';
-const CABECALHO = ['Data', 'Bloco', 'Impressões', 'Receita', 'Solicitações', 'Visíveis (Active View)', 'Mensuráveis (Active View)', 'Cliques'];
+const CABECALHO = ['Data', 'Bloco', 'Impressões', 'Receita', 'Solicitações', 'Visíveis (Active View)', 'Mensuráveis (Active View)', 'Cliques', 'Dispositivo'];
 
 function atualizarBase() {
   const conversas = GmailApp.search(BUSCA, 0, 10);
@@ -392,10 +410,12 @@ function atualizarBase() {
 function gravarPlanilha(regs) {
   const planilha = SpreadsheetApp.getActiveSpreadsheet();
   const aba = planilha.getSheetByName(CONFIG.aba) || planilha.insertSheet(CONFIG.aba);
-  const mapa = {};
+  const mapa = {}, novos = {};
+  regs.forEach(function (o) { novos[o.d + '|' + o.b] = true; });
   const atuais = aba.getLastRow() > 1 ? aba.getRange(2, 1, aba.getLastRow() - 1, CABECALHO.length).getValues() : [];
-  atuais.forEach(function (l) { const d = l[0] instanceof Date ? Utilities.formatDate(l[0], 'UTC', 'yyyy-MM-dd') : String(l[0]); if (d && l[1]) mapa[d + '|' + l[1]] = [d].concat(l.slice(1)); });
-  regs.forEach(function (o) { mapa[o.d + '|' + o.b] = [o.d, o.b, Math.round(o.i), Math.round(o.r * 100) / 100, vazio(o.q), vazio(o.v), vazio(o.m), vazio(o.c)]; });
+  // um dia de um bloco que veio no e-mail substitui por completo o que havia dele
+  atuais.forEach(function (l) { const d = l[0] instanceof Date ? Utilities.formatDate(l[0], 'UTC', 'yyyy-MM-dd') : String(l[0]); if (d && l[1] && !novos[d + '|' + l[1]]) mapa[d + '|' + l[1] + '|' + (l[8] || '')] = [d].concat(l.slice(1)); });
+  regs.forEach(function (o) { mapa[o.d + '|' + o.b + '|' + (o.dv || '')] = [o.d, o.b, Math.round(o.i), Math.round(o.r * 100) / 100, vazio(o.q), vazio(o.v), vazio(o.m), vazio(o.c), o.dv || '']; });
   const dados = Object.keys(mapa).sort().map(function (k) { return mapa[k]; });
   aba.clearContents();
   aba.getRange(1, 1, 1, CABECALHO.length).setValues([CABECALHO]).setFontWeight('bold');
@@ -412,7 +432,9 @@ function enviar(regs, origem) {
   let resposta = null;
   for (let i = 0; i < regs.length; i += 4000) {
     const lote = regs.slice(i, i + 4000).map(function (o) {
-      return [o.d, o.b, Math.round(o.i || 0), Math.round((o.r || 0) * 100) / 100, n(o.q), n(o.v), n(o.m), n(o.c)];
+      const l = [o.d, o.b, Math.round(o.i || 0), Math.round((o.r || 0) * 100) / 100, n(o.q), n(o.v), n(o.m), n(o.c)];
+      if (o.dv) l.push(o.dv);
+      return l;
     });
     const resp = UrlFetchApp.fetch(CONFIG.supabaseUrl + '/rest/v1/rpc/analise_importar', {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true,
@@ -432,7 +454,7 @@ function enviarPlanilhaCompleta() {
   const regs = aba.getRange(2, 1, aba.getLastRow() - 1, CABECALHO.length).getValues().map(function (l) {
     const d = l[0] instanceof Date ? Utilities.formatDate(l[0], 'UTC', 'yyyy-MM-dd') : String(l[0]);
     const v = function (x) { return x === '' || x == null ? null : Number(x); };
-    return { d: d, b: String(l[1]), i: Number(l[2]) || 0, r: Number(l[3]) || 0, q: v(l[4]), v: v(l[5]), m: v(l[6]), c: v(l[7]) };
+    return { d: d, b: String(l[1]), i: Number(l[2]) || 0, r: Number(l[3]) || 0, q: v(l[4]), v: v(l[5]), m: v(l[6]), c: v(l[7]), dv: l[8] ? String(l[8]) : null };
   }).filter(function (o) { return /^\\d{4}-\\d{2}-\\d{2}$/.test(o.d) && o.b; });
   const r = enviar(regs, 'Planilha Google (histórico completo)');
   registrar([new Date(), '', 'histórico da aba ' + CONFIG.aba, regs.length, regs.length, r.total]);
@@ -461,6 +483,7 @@ const inteiro = ${inteiro.toString()};
 const decimal = ${decimal.toString()};
 const porcent = ${porcent.toString()};
 const preparaDatas = ${preparaDatas.toString()};
+const normDisp = ${normDisp.toString()};
 const converter = ${converter.toString()};
 `;
 }
@@ -492,7 +515,7 @@ function telaAuto(pid, pub, admin){
       ${token ? (g.confirmaNovo ? `<span class="note">O script atual para de funcionar até receber o novo código.</span><button class="btn sm danger" id="an-auto-novo-sim">Gerar novo código</button><button class="btn sm" id="an-auto-novo-nao">Cancelar</button>` : `<button class="btn sm" id="an-auto-novo">Gerar novo código</button>`) : ""}
       ${g.msg ? `<span class="status ${/^Não/.test(g.msg)?"bad":"ok"}">${esc(g.msg)}</span>` : ""}</div>
     ${token ? `<details class="howto" ${ult?"":"open"}><summary>Como ativar (uma vez)</summary><ol class="passos">
-      <li>No Ad Manager, crie o relatório com as dimensões <b>Data</b> e <b>Unidade de anúncio</b> e as métricas de impressões, receita, solicitações, Active View e cliques. Período: <b>últimos 7 dias</b>. Salve com um nome fixo, por exemplo "${esc(cfg.relatorio || "Base " + pub.nome)}", e informe esse nome acima.</li>
+      <li>No Ad Manager, crie o relatório com as dimensões <b>Data</b>, <b>Unidade de anúncio</b> e <b>Categoria do dispositivo</b> e as métricas de impressões, receita, solicitações, Active View e cliques. Período: <b>últimos 7 dias</b>. Salve com um nome fixo, por exemplo "${esc(cfg.relatorio || "Base " + pub.nome)}", e informe esse nome acima.</li>
       <li>No mesmo relatório, use <b>Agendar</b>: frequência ${cfg.frequencia==="semanal"?"semanal":"diária"}, formato <b>CSV</b>, destinatário = o e-mail da conta Google que vai rodar o script.</li>
       <li>Crie a planilha Google "Análise ${esc(pub.nome)}" no Drive e abra <b>Extensões › Apps Script</b> de dentro dela.</li>
       <li>Cole o script abaixo em <b>Código.gs</b>, substituindo tudo, e salve.</li>
@@ -544,7 +567,7 @@ function telaImportacao(pid, c, admin){
     ${prev}
     <details class="howto"${temBase?"":" open"}><summary>Como gerar o relatório no GAM</summary><ol>
       <li>No Ad Manager, abra <b>Relatórios › Novo relatório</b>. Período: os últimos meses (quanto mais semanas, melhor a comparação por dia da semana).</li>
-      <li><b>Dimensões:</b> Data e Unidade de anúncio.</li>
+      <li><b>Dimensões:</b> Data, Unidade de anúncio e Categoria do dispositivo (para a análise por Desktop, Mobile e Tablet).</li>
       <li><b>Métricas:</b> Total de impressões, Receita total de CPM e CPC, Total de solicitações de anúncio (ou Total de impressões não preenchidas), Active View: impressões visíveis e impressões mensuráveis (ou % de impressões visíveis) e Total de cliques.</li>
       <li>Exporte em CSV ou Excel, ou use a planilha atualizada pelo script, e envie aqui. Novas importações completam a base: os dias repetidos são atualizados.</li>
     </ol><p class="note">Os nomes das colunas variam com o idioma do GAM; o sistema reconhece português e inglês e deixa ajustar manualmente.</p></details>
@@ -576,9 +599,15 @@ function render(box){
     box.innerHTML = `<div class="an">${head}${admin ? `<div class="panel empty">A base de dados ainda não foi carregada. Importe o relatório do GAM e ligue a atualização automática em <b>Configurar publisher</b>. <button class="btn sm primary" data-view="publisher">Ir para a configuração</button></div>` : `<div class="panel empty">A base de dados ainda não foi carregada. Assim que a equipe SmarTree importar o relatório do GAM, a análise aparece aqui.</div>`}</div>`;
     return;
   }
-  const X = c.X, P = prefs(pid);
-  if(P.bloco!=="__todos" && !(+P.bloco < X.B)) P.bloco = "__todos";
-  const w = janela(X, P), todos = [...Array(X.B).keys()], sel = P.bloco==="__todos" ? todos : [+P.bloco];
+  const XT = c.X, P = prefs(pid);
+  // filtro de dispositivo: refaz o índice só com as linhas daquele dispositivo (mesma faixa de dias)
+  if(!P.disp || (P.disp!=="todos" && !XT.disps.includes(P.disp))) P.disp = "todos";
+  c.Xs = c.Xs || {};
+  const X = P.disp==="todos" ? XT : (c.Xs[P.disp] || (c.Xs[P.disp] = indexar(c.base, P.disp)) || XT);
+  // bloco escolhido pelo nome (o índice muda de um dispositivo para outro)
+  const bSel = P.bloco==="__todos" ? -1 : X.blocos.indexOf(P.bloco);
+  if(bSel < 0) P.bloco = "__todos";
+  const w = janela(X, P), todos = [...Array(X.B).keys()], sel = bSel < 0 ? todos : [bSel];
   const cur = agg(X, sel, w.j0, w.j1), ant = w.ant ? agg(X, sel, w.ant.j0, w.ant.j1) : null;
   const vsAnt = (f) => { if(!ant || ant.dias < w.n*0.5) return ""; const a = f(ant), b = f(cur); if(a==null || b==null || !a) return ""; const v = b/a-1; return `<span class="an-delta ${v>=0?"up":"down"}">${var_(v)} vs período anterior</span>`; };
   const card = (k, v, d) => `<div class="card"><span class="k">${k}</span><span class="v">${v}</span>${d||""}</div>`;
@@ -590,14 +619,40 @@ function render(box){
     ${card("Viewability", X.temV ? pct(METRICAS.va.de(cur)) : "—", X.temV ? vsAnt(METRICAS.va.de) : `<span class="note">sem Active View na base</span>`)}
     ${card("Preenchimento", X.temQ ? pct(METRICAS.fill.de(cur)) : "—", X.temQ ? vsAnt(METRICAS.fill.de) : `<span class="note">sem solicitações na base</span>`)}
   </div>`;
+  /* desempenho por dispositivo (no período e bloco escolhidos, sempre com todos os dispositivos) */
+  let porDisp = "";
+  if(XT.disps.length){
+    const ini = X.dias[w.j0], fim = X.dias[w.j1], nomeB = bSel < 0 ? null : X.blocos[bSel], acc = {};
+    for(const l of XT.L){ if(l[0] < ini || l[0] > fim || (nomeB && l[1]!==nomeB)) continue; const k = l[8] || "nd";
+      const a = acc[k] || (acc[k] = {i:0, r:0, q:0, v:0, m:0, c:0, dias:1, qok:false, vok:false}); a.i += l[2]||0; a.r += l[3]||0;
+      if(l[4]!=null){ a.q += l[4]; a.qok = true; } if(l[6]!=null){ a.v += l[5]||0; a.m += l[6]; a.vok = true; } }
+    const lin = Object.entries(acc).filter(([k])=>k!=="nd").map(([k,a]) => ({k, a, ecpm: METRICAS.ecpm.de(a), va: a.vok ? METRICAS.va.de(a) : null, fill: a.qok ? METRICAS.fill.de(a) : null})).sort((x,y)=>y.a.r-x.a.r);
+    const totR = lin.reduce((s,x)=>s+x.a.r,0), totI = lin.reduce((s,x)=>s+x.a.i,0), ecpmMed = totI ? totR/totI*1000 : null;
+    const melhor = (f) => { const v = lin.filter(x=>f(x)!=null); return v.length > 1 ? v.reduce((m,x)=> f(x) > f(m) ? x : m) : null; };
+    const bE = melhor(x=>x.ecpm), bV = melhor(x=>x.va), bF = melhor(x=>x.fill);
+    const frases = [];
+    if(lin.length) frases.push(`<b>${DISP[lin[0].k]}</b> gera ${pct(totR ? lin[0].a.r/totR : 0, 0)} da receita`);
+    if(bE) frases.push(`<b>${DISP[bE.k]}</b> tem o maior eCPM (${brl(bE.ecpm)}${ecpmMed ? `, ${var_(bE.ecpm/ecpmMed-1)} sobre a média` : ""})`);
+    if(bV) frases.push(`a maior viewability é de <b>${DISP[bV.k]}</b> (${pct(bV.va,0)})`);
+    if(bF) frases.push(`o maior preenchimento é de <b>${DISP[bF.k]}</b> (${pct(bF.fill,0)})`);
+    const destaque = (x, b) => b && x.k===b.k ? " an-best" : "";
+    porDisp = `<div class="panel section"><h3>Desempenho por dispositivo</h3>
+      ${frases.length ? `<p class="an-leitura">${frases.join("; ")}.</p>` : ""}
+      <div class="tablebox"><table class="an-tab"><thead><tr><th>Dispositivo</th><th class="num">Receita</th><th class="num">% da receita</th><th class="num">Impressões</th><th class="num">eCPM</th><th class="num">Viewability</th><th class="num">Preench.</th></tr></thead><tbody>
+      ${lin.map(x=>`<tr${x.k===P.disp?' class="sel"':""}><td><button class="linkbtn" data-andisp="${x.k}">${DISP[x.k]}</button></td><td class="num">${brl(x.a.r)}</td><td class="num">${pct(totR ? x.a.r/totR : 0)}</td><td class="num">${num(x.a.i)}</td><td class="num${destaque(x,bE)}">${brl(x.ecpm)}</td><td class="num${destaque(x,bV)}">${pct(x.va,0)}</td><td class="num${destaque(x,bF)}">${pct(x.fill,0)}</td></tr>`).join("")}
+      </tbody></table></div>
+      ${acc.nd ? `<p class="note">${brl(acc.nd.r)} de receita no período vieram de importações sem a dimensão de dispositivo e não entram nesta tabela.</p>` : ""}
+      <p class="note">Em destaque, o melhor dispositivo em cada indicador. Clique num dispositivo para filtrar todos os relatórios.</p></div>`;
+  }
   const opt = (v, t, s) => `<option value="${esc(v)}"${String(s)===String(v)?" selected":""}>${esc(t)}</option>`;
   const ordemBlocos = todos.map(b=>({b, r:agg(X,[b],w.j0,w.j1).r})).sort((a,b)=>b.r-a.r);
   const filtros = `<div class="panel an-filtros">
     <label>Período<select class="in" data-anp="periodo">${opt("30","Últimos 30 dias",P.periodo)}${opt("60","Últimos 60 dias",P.periodo)}${opt("90","Últimos 90 dias",P.periodo)}${opt("180","Últimos 180 dias",P.periodo)}${opt("tudo","Toda a base",P.periodo)}${opt("pers","Personalizado (até 180 dias)",P.periodo)}</select></label>
     ${P.periodo==="pers" ? `<label>De<input type="date" data-anp="ini" value="${X.dias[w.j0]}" min="${X.dias[0]}" max="${X.dias[X.dias.length-1]}"></label><label>Até<input type="date" data-anp="fim" value="${X.dias[w.j1]}" min="${X.dias[0]}" max="${X.dias[X.dias.length-1]}"></label>` : ""}
-    <label>Bloco de anúncio<select class="in" data-anp="bloco">${opt("__todos","Todos os blocos",P.bloco)}${ordemBlocos.map(o=>opt(o.b, X.nomes[o.b], P.bloco)).join("")}</select></label>
+    <label>Bloco de anúncio<select class="in" data-anp="bloco">${opt("__todos","Todos os blocos",P.bloco)}${ordemBlocos.map(o=>opt(X.blocos[o.b], X.nomes[o.b], P.bloco)).join("")}</select></label>
+    ${XT.disps.length ? `<div class="an-disp"><span class="an-rot">Dispositivo</span><div class="an-dsem" role="group" aria-label="Dispositivo">${[["todos","Todos"], ...XT.disps.map(d=>[d, DISP[d]])].map(([k,t])=>`<button class="btn sm" data-andisp="${k}" aria-pressed="${k===P.disp}">${t}</button>`).join("")}</div></div>` : ""}
     ${w.ajuste ? `<span class="status bad" style="flex-basis:100%">${esc(w.ajuste)}</span>` : ""}
-    <span class="note">${fmtD(X.dias[w.j0])} a ${fmtD(X.dias[w.j1])} · ${w.n} dias${P.bloco==="__todos" ? ` · ${X.B} blocos` : ""}</span>
+    <span class="note">${fmtD(X.dias[w.j0])} a ${fmtD(X.dias[w.j1])} · ${w.n} dias${P.bloco==="__todos" ? ` · ${X.B} blocos` : ""}${P.disp!=="todos" ? ` · ${esc(DISP[P.disp])}` : ""}</span>
   </div>`;
   /* cada gráfico tem a própria escolha de métrica: receita, preenchimento, viewability, eCPM (e impressões na linha do tempo) */
   const metOk = k => METRICAS[k] && (k!=="va"||X.temV) && (k!=="fill"||X.temQ);
@@ -626,7 +681,7 @@ function render(box){
   const tabSem = `<div class="tablebox"><table class="an-tab"><thead><tr><th>Dia</th><th class="num">Média no período</th><th class="num">vs média de todos os dias</th><th class="num">Último</th><th class="num">Último vs 4 anteriores</th><th class="num">Tendência por semana</th></tr></thead><tbody>
     ${linhasSem.map(l=>`<tr${l.ds===+P.dsem?' class="sel"':""}><td><button class="linkbtn" data-andsem="${l.ds}">${DSEM[l.ds]}</button></td><td class="num">${M.fmt(l.media)}</td><td class="num ${l.idx>0.02?"pos":l.idx<-0.02?"neg":""}">${var_(l.idx)}</td><td class="num">${l.ult ? `${M.fmt(l.ult.v)} <span class="note">${fmtDc(l.ult.dia)}</span>` : "—"}</td><td class="num ${l.vsM4>0.02?"pos":l.vsM4<-0.02?"neg":""}">${var_(l.vsM4)}</td><td class="num ${l.tend>0.005?"pos":l.tend<-0.005?"neg":""}">${var_(l.tend)}</td></tr>`).join("")}
   </tbody></table></div>`;
-  const leitura = melhor.length >= 2 ? `<p class="an-leitura">${esc(M.nome)} ${P.bloco==="__todos"?"de todos os blocos":"de "+esc(X.nomes[+P.bloco])}: o dia mais forte é <b>${DSEM[melhor[0].ds].toLowerCase()}</b> (${var_(melhor[0].idx)} sobre a média) e o mais fraco é <b>${DSEM[melhor[melhor.length-1].ds].toLowerCase()}</b> (${var_(melhor[melhor.length-1].idx)}).</p>` : "";
+  const leitura = melhor.length >= 2 ? `<p class="an-leitura">${esc(M.nome)} ${bSel<0?"de todos os blocos":"de "+esc(X.nomes[bSel])}${P.disp!=="todos" ? " no "+esc(DISP[P.disp]) : ""}: o dia mais forte é <b>${DSEM[melhor[0].ds].toLowerCase()}</b> (${var_(melhor[0].idx)} sobre a média) e o mais fraco é <b>${DSEM[melhor[melhor.length-1].ds].toLowerCase()}</b> (${var_(melhor[melhor.length-1].idx)}).</p>` : "";
 
   /* sazonalidade por bloco: métrica escolhida em cada dia da semana, comparada à do próprio bloco no período */
   const metH = ["receita","fill","va","ecpm"].includes(P.metHeat) && (P.metHeat!=="va"||X.temV) && (P.metHeat!=="fill"||X.temQ) ? P.metHeat : "receita";
@@ -654,7 +709,7 @@ function render(box){
   const cont = k => D.linhas.filter(l=>l.status===k).length;
   const recDesc = D.linhas.filter(l=>l.status==="descarte").reduce((s,l)=>s+l.a.r,0);
   const tabDes = `<div class="tablebox"><table class="an-tab"><thead><tr><th>Bloco</th><th class="num">Receita</th><th class="num">% da receita</th><th class="num">Impressões</th><th class="num">eCPM</th><th class="num">Viewability</th><th class="num">Preench.</th><th class="num">Receita/dia: últ. 4 sem.</th><th>Situação</th></tr></thead><tbody>
-    ${D.linhas.map(l=>`<tr><td><button class="linkbtn" data-anbloco="${l.b}">${esc(l.nome)}</button></td><td class="num">${brl(l.a.r)}</td><td class="num">${pct(l.shareR)}</td><td class="num">${num(l.a.i)}</td><td class="num">${brl(l.ecpm)}</td><td class="num ${l.va!=null&&l.va<CRIT.vaBaixa?"neg":""}">${pct(l.va,0)}</td><td class="num ${l.fill!=null&&l.fill<CRIT.fillBaixo?"neg":""}">${pct(l.fill,0)}</td><td class="num ${l.tend>0.02?"pos":l.tend<-0.02?"neg":""}">${var_(l.tend)}</td>
+    ${D.linhas.map(l=>`<tr><td><button class="linkbtn" data-anbloco="${esc(X.blocos[l.b])}">${esc(l.nome)}</button></td><td class="num">${brl(l.a.r)}</td><td class="num">${pct(l.shareR)}</td><td class="num">${num(l.a.i)}</td><td class="num">${brl(l.ecpm)}</td><td class="num ${l.va!=null&&l.va<CRIT.vaBaixa?"neg":""}">${pct(l.va,0)}</td><td class="num ${l.fill!=null&&l.fill<CRIT.fillBaixo?"neg":""}">${pct(l.fill,0)}</td><td class="num ${l.tend>0.02?"pos":l.tend<-0.02?"neg":""}">${var_(l.tend)}</td>
       <td><span class="chip ${STATUS[l.status][0]}">${STATUS[l.status][1]}</span>${l.motivos.length?`<span class="an-motivos">${l.motivos.map(m=>esc(m.t)).join(" · ")}</span>`:""}</td></tr>`).join("")}
   </tbody></table></div>`;
   const resumoDes = `<div class="kv"><span class="chip ok">Manter: ${cont("manter")}</span><span class="chip">Acompanhar: ${cont("atencao")}</span><span class="chip warn">Otimizar: ${cont("otimizar")}</span><span class="chip bad">Avaliar descarte: ${cont("descarte")}</span>${cont("descarte")?`<span class="note">Os blocos para avaliar descarte somam ${brl(recDesc)} (${pct(D.tot.r?recDesc/D.tot.r:0)} da receita do período).</span>`:""}</div>`;
@@ -671,6 +726,7 @@ function render(box){
   box.innerHTML = `<div class="an">${head}
     ${filtros}
     ${kpis}
+    ${porDisp}
     <div class="panel section"><h3>Linha do tempo · ${esc(MT.nome)}</h3>${chips("anmett", metT, [...MET4, ["imps","Impressões"]])}<div class="an-chart"><canvas id="an-ch-tempo" aria-label="${esc(MT.nome)} por dia"></canvas></div></div>
     <div class="panel section"><h3>Dia da semana: segunda com segunda, terça com terça</h3>${chips("anmets", met, MET4)}${leitura}
       <div class="an-dsem" role="group" aria-label="Dia da semana"><span class="an-rot">Dia</span>${ORDEM_SEM.map(ds=>`<button class="btn sm" data-andsem="${ds}" aria-pressed="${ds===+P.dsem}">${DSEM[ds]}</button>`).join("")}</div>
@@ -754,6 +810,7 @@ function ligar(box, pid, c, dados){
   box.querySelectorAll("[data-anprem]").forEach(el => el.onchange = () => { const v = Math.max(0, +el.value||0); P.prem = P.prem || {}; P.prem[dados.E] = {...premissas(P, dados.E), [el.dataset.anprem]: el.dataset.anprem==="rec" ? Math.min(100, v) : Math.min(50, v)}; salvar(); });
   on("an-prem-padrao", () => { if(P.prem) delete P.prem[dados.E]; salvar(); });
   box.querySelectorAll("[data-anestrat]").forEach(el => el.onclick = () => { P.estrat = el.dataset.anestrat; salvar(); });
+  box.querySelectorAll("[data-andisp]").forEach(el => el.onclick = () => { P.disp = el.dataset.andisp; salvar(); });
   box.querySelectorAll("[data-anbloco]").forEach(el => el.onclick = () => { P.bloco = el.dataset.anbloco; salvarPrefs(pid, P); render(box); window.scrollTo({top:0, behavior:"smooth"}); });
   on("an-xlsx", () => exportar(ctx.pub(), dados).catch(() => { st.msg = "Não foi possível gerar o Excel agora."; render(box); }));
 }
@@ -765,7 +822,7 @@ async function exportar(pub, R){
   const acc = (cor("--accent","#2E7D4F").replace("#","").toUpperCase()), ink = "FF1A1A1A";
   const head = ws => { const r = ws.getRow(ws.lastRow ? ws.lastRow.number : 1); r.font = {bold:true, color:{argb:"FFFFFFFF"}}; r.fill = {type:"pattern", pattern:"solid", fgColor:{argb:"FF"+acc}}; r.alignment = {vertical:"middle"}; r.height = 20; };
   const MONEY = '"R$" #,##0.00', INT = '#,##0', PC = '0.0%';
-  const cab = (ws, titulo) => { ws.addRow([titulo]).font = {bold:true, size:14, color:{argb:ink}}; ws.addRow([`${pub.nome} · ${fmtD(X.dias[w.j0])} a ${fmtD(X.dias[w.j1])}`]).font = {color:{argb:"FF5E6857"}}; ws.addRow([]); };
+  const cab = (ws, titulo) => { ws.addRow([titulo]).font = {bold:true, size:14, color:{argb:ink}}; ws.addRow([`${pub.nome} · ${fmtD(X.dias[w.j0])} a ${fmtD(X.dias[w.j1])}${R.P && R.P.disp!=="todos" ? " · " + DISP[R.P.disp] : ""}`]).font = {color:{argb:"FF5E6857"}}; ws.addRow([]); };
   const fmtCols = (ws, fmts) => fmts.forEach((f,i) => { if(f) ws.getColumn(i+1).numFmt = f; });
 
   const w1 = wb.addWorksheet("Blocos", {views:[{showGridLines:false, state:"frozen", ySplit:4}]}); cab(w1, "Desempenho dos blocos");
