@@ -210,7 +210,8 @@ function desempenho(X, w){
     l.motivos = m;
     l.status = peso >= 3 && l.shareR < CRIT.receitaPequena ? "descarte" : peso >= 2 ? "otimizar" : peso >= 1 ? "atencao" : "manter";
   }
-  linhas.sort((x,y)=>y.a.r-x.a.r);
+  const ordem = {manter:0, atencao:1, otimizar:2, descarte:3};
+  linhas.sort((x,y)=>ordem[x.status]-ordem[y.status] || y.a.r-x.a.r);
   return {linhas, tot, medEcpm};
 }
 const STATUS = {manter:["ok","Manter"], atencao:["","Acompanhar"], otimizar:["warn","Otimizar"], descarte:["bad","Avaliar descarte"]};
