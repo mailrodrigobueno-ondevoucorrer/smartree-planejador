@@ -225,3 +225,7 @@ table.an-heattab td.an-heat{color:var(--fg);font-weight:500;border:2px solid var
 table.an-heattab td.an-heat small{display:block;font-size:11px;color:var(--muted);font-weight:500}
 .an-rot{font-size:12px;font-weight:600;color:var(--muted);min-width:56px}
 table.an-tab .linkbtn{text-align:left}
+.an-g{font-variant-numeric:tabular-nums;opacity:.85;margin-left:4px}
+.an-cen .v.pos{color:var(--ok)}.an-cen .v.neg{color:var(--bad)}
+table.an-tab td:first-child{min-width:180px}
+table.an-tab td.note{min-width:170px}
