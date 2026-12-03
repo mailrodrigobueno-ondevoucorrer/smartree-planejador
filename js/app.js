@@ -79,8 +79,9 @@ const curPub = () => S.publishers[S.pubId] || null;
 const papel = () => S.role==="admin" && S.preview ? "publisher" : S.role;
 const ehAdmin = () => papel()==="admin";
 /* módulo de cada publisher: "planejador" (propostas comerciais) ou "analise" (análise de receita por bloco) */
-const moduloDe = p => (p && p.modulo)==="analise" ? "analise" : "planejador";
-const NOME_MODULO = {planejador:"Planejador de Propostas", analise:"Análise de Receita"};
+const moduloDe = p => ["analise","social"].includes(p && p.modulo) ? p.modulo : "planejador";
+const NOME_MODULO = {planejador:"Planejador de Propostas", analise:"Análise de Receita", social:"Social Listening"};
+const SL = window.SmarTreeSocial ? window.SmarTreeSocial({esc, NUM, norm, pubId: () => S.pubId, pub: curPub, admin: ehAdmin, draft: () => S.draft, sujo: () => marcarSujo()}) : null;
 const AN = window.SmarTreeAnalise ? window.SmarTreeAnalise({esc, BRL, NUM, norm, lerArquivo: f => lerArquivo(f), get sb(){ return sb; }, get sbUrl(){ return SB_URL; }, get sbKey(){ return SB_KEY; },
   pubId: () => S.pubId, pub: curPub, admin: ehAdmin, salvar: (filename, data) => S.dl.save({filename, data})}) : null;
 const CAMPOS_PUBLICOS = ["modulo","nome","dominio","deducao","tetoOcupacao","premioGeo","premioSeg","formatos","segmentos","inventario","marca","cpmValidado","pageviewsMes"];
@@ -383,14 +384,15 @@ function render(){
   aplicarMarca(gate ? (S.marcaPublica || null) : (S.view==="publisher" && S.draft && S.draftFor===S.pubId ? S.draft : curPub()));
   renderHeader();
   const mod = moduloDe(gate ? S.marcaPublica : curPub());
-  const vistas = mod==="analise" ? (pr==="admin" ? ["analise","publisher","usuarios"] : ["analise"]) : (pr==="admin" ? ["planejar","salvos","publisher","usuarios"] : ["planejar","salvos"]);
+  const vistas = mod==="social" ? (pr==="admin" ? ["social","publisher","usuarios"] : ["social"]) : mod==="analise" ? (pr==="admin" ? ["analise","publisher","usuarios"] : ["analise"]) : (pr==="admin" ? ["planejar","salvos","publisher","usuarios"] : ["planejar","salvos"]);
   if(!gate && !vistas.includes(S.view)) S.view = vistas[0];
-  for(const v of ["planejar","salvos","analise","publisher","usuarios"]){ $("#view-"+v).hidden = gate || S.view!==v; const tb = $("#tab-"+v); tb.hidden = !vistas.includes(v); tb.setAttribute("aria-selected", S.view===v ? "true":"false"); }
+  for(const v of ["planejar","salvos","analise","social","publisher","usuarios"]){ $("#view-"+v).hidden = gate || S.view!==v; const tb = $("#tab-"+v); tb.hidden = !vistas.includes(v); tb.setAttribute("aria-selected", S.view===v ? "true":"false"); }
   $("#view-acesso").hidden = !gate; $("#tabs").hidden = gate;
   if(gate){ renderAcesso(); return; }
   if(S.view==="planejar") renderResult();
   if(S.view==="salvos") renderSalvos();
   if(S.view==="analise" && AN) AN.render($("#view-analise"));
+  if(S.view==="social" && SL) SL.render($("#view-social"));
   if(S.view==="publisher") renderPublisher();
   if(S.view==="usuarios") renderUsuarios();
 }
@@ -401,7 +403,7 @@ function renderHeader(){
   $("#pub-static").hidden = pr!=="publisher" || !pub; if(pub) $("#pub-static").textContent = pub.nome;
   const modH = moduloDe(["admin","publisher"].includes(pr) ? pub : S.marcaPublica);
   $("#app-titulo").textContent = NOME_MODULO[modH]; document.title = "SmarTree · " + NOME_MODULO[modH];
-  $("#brand-sub").textContent = modH==="analise" ? (pub && ["admin","publisher"].includes(pr) ? `Receita por bloco de anúncio · ${pub.nome}` : "Receita por bloco de anúncio · dados do GAM") : pr==="publisher" && pub ? `Propostas comerciais · ${pub.nome}` : "Formatos, praças e segmentos · inventário do GAM";
+  $("#brand-sub").textContent = modH==="social" ? (pub && ["admin","publisher"].includes(pr) ? `Instagram, TikTok, Facebook e hashtags · ${pub.nome}` : "Instagram, TikTok, Facebook e hashtags") : modH==="analise" ? (pub && ["admin","publisher"].includes(pr) ? `Receita por bloco de anúncio · ${pub.nome}` : "Receita por bloco de anúncio · dados do GAM") : pr==="publisher" && pub ? `Propostas comerciais · ${pub.nome}` : "Formatos, praças e segmentos · inventário do GAM";
   $("#previewbar").hidden = !(S.role==="admin" && S.preview);
   if(S.role==="admin" && S.preview) $("#preview-txt").textContent = `Visualizando como um usuário de ${pub ? pub.nome : "publisher"} vê o sistema.`;
   const uc = $("#userchip");
@@ -1155,6 +1157,10 @@ function syncDraft(){
   if(S.draft && !S.draft.auto) S.draft.auto = AUTO_PADRAO();
 }
 function passos(d){
+  if(moduloDe(d)==="social"){ const m = d.marca||{}, so = d.social||{}, nr = ["facebook","instagram","tiktok"].filter(k=>String(so[k]||"").trim()).length; return [
+    {ok: !!(d.nome && d.dominio), t:"Dados do publisher", s: d.dominio ? esc(d.dominio) : "nome e domínio"},
+    {ok: !!(m.logoUrl || m.logoAsset), t:"Identidade visual", s: (m.logoUrl || m.logoAsset) ? "logo e cor definidos" : "envie o logo e escolha a cor"},
+    {ok: nr>0, t:"Redes e hashtags", s: nr ? `${nr} rede${nr>1?"s":""} · ${(so.hashtags||[]).length} hashtag${(so.hashtags||[]).length===1?"":"s"}` : "informe os perfis abaixo"}]; }
   if(moduloDe(d)==="analise"){ const m = d.marca||{}; return [
     {ok: !!(d.nome && d.dominio), t:"Dados do publisher", s: d.dominio ? esc(d.dominio) : "nome e domínio"},
     {ok: !!(m.logoUrl || m.logoAsset), t:"Identidade visual", s: (m.logoUrl || m.logoAsset) ? "logo e cor definidos" : "envie o logo e escolha a cor"},
@@ -1249,7 +1255,7 @@ function renderPublisher(){
       <h3>Novo publisher</h3>
       <p class="note">O cadastro começa com os formatos padrão (display, formatos diferenciados e vídeo) e os CPMs de referência. Depois você ajusta e importa o relatório do GAM.</p>
       <div class="fields"><label>Nome<input type="text" id="np-nome" placeholder="Ex.: MarketUP"></label><label>Domínio<input type="text" id="np-dom" placeholder="ex.: marketup.com.br"></label>
-        <label>Módulo<select class="in" id="np-mod"><option value="planejador">Planejador de propostas</option><option value="analise">Análise de receita</option></select></label></div>
+        <label>Módulo<select class="in" id="np-mod"><option value="planejador">Planejador de propostas</option><option value="analise">Análise de receita</option><option value="social">Social listening</option></select></label></div>
       <p class="note">O código do publisher vira o endereço de acesso: o nome "Oeste Esportes" gera <b>oeste-esportes</b>. Para um endereço diferente, informe o código abaixo.</p>
       <div class="fields"><label>Código (opcional)<input type="text" id="np-id" placeholder="ex.: oesteesportes" pattern="[a-z0-9-]+"></label></div>
       <div class="status bad" id="np-msg"></div>
@@ -1297,7 +1303,7 @@ function renderPublisher(){
     <div class="panel section"><h3>Dados do publisher</h3>
       <div class="fields">
         <label>Nome<input type="text" id="pd-nome" data-k="nome" value="${esc(d.nome)}" ${dis}></label>
-        <label>Módulo<select class="in" id="pd-mod" data-k="modulo" ${dis}><option value="planejador"${moduloDe(d)==="planejador"?" selected":""}>Planejador de propostas</option><option value="analise"${moduloDe(d)==="analise"?" selected":""}>Análise de receita</option></select><span class="hint">O que os usuários deste publisher veem ao entrar.</span></label>
+        <label>Módulo<select class="in" id="pd-mod" data-k="modulo" ${dis}><option value="planejador"${moduloDe(d)==="planejador"?" selected":""}>Planejador de propostas</option><option value="analise"${moduloDe(d)==="analise"?" selected":""}>Análise de receita</option><option value="social"${moduloDe(d)==="social"?" selected":""}>Social listening</option></select><span class="hint">O que os usuários deste publisher veem ao entrar.</span></label>
         <label>Endereço de acesso<input type="text" value="${esc(enderecoDoPublisher(S.pubId).replace(/\/$/,""))}" readonly aria-label="Endereço de acesso deste publisher"><span class="hint">Subdomínio com o mesmo nome do código do publisher (${esc(S.pubId||"")}).</span></label>
         <label>Domínio<input type="text" id="pd-dom" data-k="dominio" value="${esc(d.dominio)}" ${dis} placeholder="ex.: marketup.com.br"></label>
         <label>Contato comercial<input type="text" id="pd-contato" data-k="contato" value="${esc(d.contato)}" ${dis}></label>
@@ -1350,10 +1356,11 @@ function renderPublisher(){
     </div>
     ${S.dirty && !ro ? `<div class="savebar"><span class="note">Alterações não salvas</span><button class="btn" id="btn-descartar">Descartar</button><button class="btn primary" id="btn-salvar-pub">Salvar publisher</button></div>` : ""}
   </div>`;
-  if(moduloDe(d)==="analise"){
+  if(moduloDe(d)!=="planejador"){
     box.querySelectorAll("[data-plan]").forEach(el => el.remove());
     const marca = [...box.querySelectorAll(".panel.section h3")].find(h => h.textContent==="Identidade visual");
-    if(AN && marca && S.draftFor===S.pubId && moduloDe(curPub())==="analise"){ const cfg = document.createElement("div"); cfg.id = "an-config"; marca.closest(".panel").after(cfg); AN.renderConfig(cfg); }
+    const M = moduloDe(d)==="analise" ? AN : SL;
+    if(M && marca && S.draftFor===S.pubId && (moduloDe(d)==="social" || moduloDe(curPub())==="analise")){ const cfg = document.createElement("div"); cfg.id = moduloDe(d)==="analise" ? "an-config" : "sl-config"; marca.closest(".panel").after(cfg); M.renderConfig(cfg); }
   }
   const on = (id, fn) => { const el = $(id); if(el) el.onclick = fn; };
   on("#btn-novo-pub", () => { S.creating = true; renderPublisher(); });
@@ -1412,7 +1419,7 @@ async function criarPublisher(){
   let id = cod || slug(nome); if(!cod && S.publishers[id]) id += "-" + Date.now().toString(36).slice(-4);
   try{
     await S.db.collection("publishers").doc(id).set(novoPublisher(nome, dom, mod));
-    S.pubId = id; lsSet("pp:pub", id); S.creating = false; S.dirty = false; S.draftFor = null; S.pubMsg = mod==="analise" ? "Publisher criado. Envie o logo, escolha a cor e importe a base na aba Análise de receita." : "Publisher criado. Revise os formatos e importe o relatório do GAM.";
+    S.pubId = id; lsSet("pp:pub", id); S.creating = false; S.dirty = false; S.draftFor = null; S.pubMsg = mod==="social" ? "Publisher criado. Envie o logo, escolha a cor e informe os perfis e as hashtags abaixo." : mod==="analise" ? "Publisher criado. Envie o logo, escolha a cor e importe a base na aba Análise de receita." : "Publisher criado. Revise os formatos e importe o relatório do GAM.";
     render();
   } catch(e){ msg.textContent = "Não foi possível criar agora. Só administradores cadastram publishers."; }
 }
@@ -1621,7 +1628,7 @@ document.addEventListener("change", e => {
   if(t.id==="f-verba"){ const v = parseMoney(t.value); t.value = v ? BRL.format(v) : ""; return; }
   if(t.id==="pub-select"){
     if(t.value==="__novo"){ S.creating = true; S.view = "publisher"; render(); return; }
-    S.pubId = t.value; lsSet("pp:pub", S.pubId); if(AN) AN.limpar(); S.mix = {}; S.cpm = {}; S.segs = new Set(); S.modoSeg = "todos"; S.fmtsSel = null; S.imp = null; S.dirty = false; S.creating = false; S.pubMsg = ""; S.saveMsg = "";
+    S.pubId = t.value; lsSet("pp:pub", S.pubId); if(AN) AN.limpar(); if(SL) SL.limpar(); S.mix = {}; S.cpm = {}; S.segs = new Set(); S.modoSeg = "todos"; S.fmtsSel = null; S.imp = null; S.dirty = false; S.creating = false; S.pubMsg = ""; S.saveMsg = "";
     renderMix(); atualizarHints(); render(); return;
   }
   if(t.dataset.trocapub){

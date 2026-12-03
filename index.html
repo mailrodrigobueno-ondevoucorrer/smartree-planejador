@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="css/app.css?v=20261203k">
+<link rel="stylesheet" href="css/app.css?v=20261203l">
 </head>
 <body>
 <div class="previewbar" id="previewbar" hidden><div class="wrap"><span id="preview-txt"></span><button class="btn" id="btn-preview-sair" style="margin-left:auto">Voltar ao admin</button></div></div>
@@ -26,6 +26,7 @@
     <button id="tab-planejar" role="tab" aria-selected="true" data-view="planejar">Nova proposta</button>
     <button id="tab-salvos" role="tab" aria-selected="false" data-view="salvos">Propostas salvas<span class="count" id="saved-count"></span></button>
     <button id="tab-analise" role="tab" aria-selected="false" data-view="analise">Análise de receita</button>
+    <button id="tab-social" role="tab" aria-selected="false" data-view="social">Social listening</button>
     <button id="tab-publisher" role="tab" aria-selected="false" data-view="publisher">Configurar publisher</button>
     <button id="tab-usuarios" role="tab" aria-selected="false" data-view="usuarios">Usuários</button>
   </nav>
@@ -108,6 +109,7 @@
   </section>
 
   <section id="view-analise" hidden></section>
+  <section id="view-social" hidden></section>
   <section id="view-publisher" hidden></section>
   <section id="view-usuarios" hidden></section>
   <section id="view-acesso" hidden></section>
@@ -256,13 +258,14 @@ function chamar(metodo, caminho, corpo) {
 }
 </script>
 
-<script src="config.js?v=20261203k"></script>
+<script src="config.js?v=20261203l"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.88.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="js/analise.js?v=20261203k"></script>
-<script src="js/app.js?v=20261203k"></script>
+<script src="js/analise.js?v=20261203l"></script>
+<script src="js/social.js?v=20261203l"></script>
+<script src="js/app.js?v=20261203l"></script>
 </body>
 </html>

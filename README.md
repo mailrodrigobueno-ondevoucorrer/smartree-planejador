@@ -3,6 +3,7 @@
 Plataforma para publishers, com a marca de cada publisher no sistema e nos arquivos exportados. Cada publisher usa um dos módulos:
 
 - **Planejador de Propostas:** propostas comerciais a partir do inventário do Google Ad Manager (GAM), com Excel e PowerPoint.
+- **Social Listening (protótipo):** perfis do publisher no Instagram, TikTok e Facebook e hashtags monitoradas: seguidores, publicações, posts com mais engajamento, melhor dia para publicar e volume das hashtags. Por enquanto com dados de exemplo; a coleta real depende da fonte de dados escolhida.
 - **Análise de Receita:** receita, impressões, viewability e preenchimento por bloco de anúncio ao longo do tempo, comparação por dia da semana, situação de cada bloco e sugestão de piso (regra de preço).
 
 ## O que a aplicação faz

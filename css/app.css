@@ -232,3 +232,14 @@ table.an-tab td.note{min-width:170px}
 .an-disp{display:flex;flex-direction:column;gap:4px}
 .an-disp .an-rot{min-width:0}
 table.an-tab td.an-best{font-weight:700;color:var(--ok)}
+/* Social listening (js/social.js) */
+.sl-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:middle;flex:none}
+.sl-tags{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sl-tag{display:inline-flex;align-items:center;gap:6px}
+.sl-x{border:0;background:transparent;cursor:pointer;font-size:15px;line-height:1;color:inherit;padding:0 2px}
+.sl-add{display:flex;gap:8px;flex-wrap:wrap;max-width:520px}.sl-add input{flex:1 1 240px;min-width:0}
+.sl-aviso{margin:0}
+td.sl-leg,span.sl-leg{max-width:360px;white-space:normal;color:var(--fg)}
+.sl-sub{font-size:15px;margin-top:6px}
+td.sl-rede{white-space:nowrap}
+table.sl-top td:first-child{min-width:0}
