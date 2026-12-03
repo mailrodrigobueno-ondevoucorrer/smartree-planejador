@@ -54,7 +54,7 @@ const PADROES = {
   vapct:[/%.*visive/, /% viewable/, /taxa de visib/, /viewable impressions rate/, /viewability/, /visibilidade/],
   vis:[/impressoes visiveis/, /viewable impressions/],
   mens:[/impressoes mensuraveis/, /measurable impressions/],
-  device:[/categoria do dispositivo/, /device category/, /^dispositivo$/, /^device$/, /tipo de dispositivo/],
+  device:[/categoria d[eo] dispositivo/, /device category/, /^dispositivos?$/, /^devices?$/, /tipo de dispositivo/, /device type/, /dispositivo(?!.*\bid\b)/, /device(?!.*\bid\b)/],
   clk:[/^total de cliques$/, /^total clicks$/, /^cliques$/, /^clicks$/, /cliques(?!.*(taxa|ctr))/, /clicks(?!.*(rate|ctr))/]
 };
 const CAMPOS = [["data","Data"],["bloco","Bloco (unidade de anúncio)"],["imps","Impressões"],["receita","Receita"],["req","Solicitações de anúncio"],["unf","Impressões não preenchidas"],["fill","Taxa de preenchimento"],["vis","Impressões visíveis (Active View)"],["mens","Impressões mensuráveis (Active View)"],["vapct","% visíveis (Active View)"],["clk","Cliques"],["device","Categoria do dispositivo"]];
