@@ -265,6 +265,22 @@ function agendar() {
 `;
 }
 
+/* ---------- nuvem de palavras das legendas ---------- */
+const PARADAS = new Set(("a o e é de da do das dos em no na nos nas um uma uns umas para pra pro por com sem que se ao aos à às ou mas mais menos como quando onde qual quais quem "+
+  "seu sua seus suas meu minha nosso nossa voce voces vc ele ela eles elas eu nos isso isto esse essa este esta aquele aquela aqui ali la ja nao sim tambem ate sobre entre depois antes "+
+  "muito muita muitos muitas todo toda todos todas cada outro outra so sao ser foi era tem ter vai vao ha esta estao fazer faz feito pode podem tudo nada bem bom boa dia hoje agora "+
+  "ontem amanha semana link bio aqui vem veja confira clique acesse saiba siga marque comenta comente compartilhe the and for you with your this that are www com br http https").split(/\s+/));
+function nuvem(posts, max){
+  const conta = new Map();
+  for(const p of posts){
+    const txt = String(p.legenda||"").toLowerCase().replace(/https?:\/\/\S+/g," ").replace(/[@#][\p{L}\p{N}_.]+/gu," ");
+    const vistas = new Map();
+    for(const orig of txt.split(/[^\p{L}\p{N}]+/u)){ const w = norm(orig); if(w.length >= 4 && !/^\d+$/.test(w) && !PARADAS.has(w) && !vistas.has(w)) vistas.set(w, orig); }
+    for(const [w, orig] of vistas){ const c = conta.get(w) || {n:0, forma:orig}; c.n++; conta.set(w, c); }
+  }
+  return [...conta.entries()].filter(([,c]) => c.n >= 2).sort((a,b)=>b[1].n-a[1].n || a[0].localeCompare(b[0])).slice(0, max).map(([,c])=>({w:c.forma, n:c.n}));
+}
+
 /* ---------- cálculos ---------- */
 const engPost = p => p.curt + p.coment + p.compart;
 const taxaPost = p => p.seg ? engPost(p)/p.seg : 0;
@@ -451,9 +467,27 @@ function render(box){
     ${D.hashtags[tagSel].top.map(p=>`<tr><td><b>${esc(p.perfil)}</b> <span class="sl-leg">${p.link && /^https:\/\//.test(p.link) ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.legenda || "(sem legenda)")}</a>` : esc(p.legenda)}</span></td><td class="sl-rede"><i class="sl-dot" style="background:${REDES[p.rede].cor}"></i>${REDES[p.rede].nome}</td><td>${fmtD(p.dia)}</td><td class="num">${num(p.eng)}</td></tr>`).join("")}
     </tbody></table></div></div>`;
 
+  /* nuvem de palavras: legendas das publicações de maior engajamento */
+  const nTop = Math.min(30, Math.max(10, Math.round(todosPosts.length*0.2)));
+  const melhores = [...todosPosts].sort((a,b)=>engPost(b)-engPost(a)).slice(0, nTop);
+  const palavras = nuvem(melhores, 10);
+  let nuvemHtml = "";
+  if(palavras.length){
+    const mx = palavras[0].n, mn = palavras[palavras.length-1].n;
+    const tam = n => mx===mn ? 30 : Math.round(16 + (n-mn)/(mx-mn)*36);
+    // maior no centro, as outras alternando dos lados
+    const ordem = []; palavras.forEach((x,i) => i%2 ? ordem.push(x) : ordem.unshift(x));
+    nuvemHtml = `<div class="panel section"><h3>O que as melhores legendas dizem</h3>
+      <p class="note">As ${palavras.length} palavras que mais se repetem nas legendas das ${melhores.length} publicações de maior engajamento do período${P.rede!=="todas" ? " no " + REDES[P.rede].nome : ""}. O tamanho mostra em quantas dessas publicações a palavra aparece.</p>
+      <div class="sl-nuvem" role="list">${ordem.map(x=>`<span role="listitem" class="sl-palavra" style="font-size:${tam(x.n)}px;opacity:${(0.55 + 0.45*(mx===mn?1:(x.n-mn)/(mx-mn))).toFixed(2)}" title="${esc(x.w)}: em ${x.n} de ${melhores.length} publicações">${esc(x.w)}</span>`).join("")}</div>
+      <p class="sl-leg-nuvem">${palavras.map(x=>`<b>${esc(x.w)}</b> ${x.n}`).join(" · ")}</p></div>`;
+  } else if(todosPosts.length) {
+    nuvemHtml = `<div class="panel section"><h3>O que as melhores legendas dizem</h3><p class="note">Ainda não há palavras repetidas em pelo menos duas das melhores publicações do período.</p></div>`;
+  }
+
   box.innerHTML = `<div class="an">${head}${aviso}${filtros}${kpis}${porRede}
     <div class="panel section"><h3>Engajamento por dia</h3><div class="an-chart"><canvas id="sl-ch-eng" aria-label="Engajamento por dia"></canvas></div></div>
-    ${semana}${tabTop}</div>`;
+    ${semana}${tabTop}${nuvemHtml}</div>`;
 
   /* gráficos */
   const labels = D.dias.slice(j0, j1+1).map(fmtDc);
