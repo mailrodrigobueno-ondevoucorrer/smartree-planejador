@@ -23,7 +23,10 @@ const REDES = {
   tiktok:{nome:"TikTok", cor:"#0B8A7A", campo:"tiktok", tipos:["Vídeo"]},
   facebook:{nome:"Facebook", cor:"#1F5FBF", campo:"facebook", tipos:["Vídeo","Foto","Link"]}
 };
-const SOCIAL_PADRAO = () => ({facebook:"", instagram:"", tiktok:"", hashtags:[]});
+const SOCIAL_PADRAO = () => ({facebook:"", instagram:"", tiktok:"", hashtags:[], concorrentes:[]});
+const MAX_CONC = 5;
+const FAIXAS = [["Madrugada","0h–6h",0,5],["Manhã","6h–12h",6,11],["Tarde","12h–18h",12,17],["Noite","18h–24h",18,23]];
+const faixaDe = h => h==null ? null : FAIXAS.findIndex(f => h>=f[2] && h<=f[3]);
 const limparArroba = v => String(v||"").trim().replace(/^https?:\/\/(www\.)?(instagram\.com|tiktok\.com)\/@?/i,"").replace(/^@+/,"").replace(/[/?#].*$/,"");
 const nomePerfil = (rede, v) => rede==="facebook" ? String(v||"").replace(/^https?:\/\/(www\.|m\.)?facebook\.com\//i,"").replace(/[/?#].*$/,"") : "@" + limparArroba(v);
 const linkPerfil = (rede, v) => rede==="facebook" ? (/^https?:\/\//i.test(v) ? v : "https://www.facebook.com/" + v) : rede==="instagram" ? "https://www.instagram.com/" + limparArroba(v) + "/" : "https://www.tiktok.com/@" + limparArroba(v);
@@ -56,7 +59,8 @@ function gerarExemplo(cfg){
         const curt = Math.round(f*taxa*mult*0.85), coment = Math.round(curt*(0.02 + rnd()*0.05)), compart = Math.round(curt*(rk==="facebook" ? 0.12 : 0.05)*rnd());
         const views = tipo==="Reels"||tipo==="Vídeo" ? Math.round(curt*(rk==="tiktok" ? 14 : 9)*(0.7 + rnd()*0.6)) : null;
         const usa = tags.filter(() => rnd() < 0.35);
-        posts.push({rede:rk, dia, ds, tipo, legenda: LEGENDAS[Math.floor(rnd()*LEGENDAS.length)] + (usa.length ? " " + usa.join(" ") : ""), tags:usa, curt, coment, compart, views, seg: Math.round(f), id: rk + "-" + j + "-" + p});
+        const hora = [7,9,11,12,13,17,18,19,20,21,22][Math.floor(rnd()*11)];
+        posts.push({rede:rk, dia, ds, hora, tipo, legenda: LEGENDAS[Math.floor(rnd()*LEGENDAS.length)] + (usa.length ? " " + usa.join(" ") : ""), tags:usa, curt, coment, compart, views, seg: Math.round(f), id: rk + "-" + j + "-" + p});
         totalPosts++;
       }
     });
@@ -95,7 +99,7 @@ function aplicarReais(D, real, cfg){
     const posts = Object.values(R.posts||{}).filter(p => p && p.dia).map(p => {
       const leg = String(p.legenda||""), ln = norm(leg);
       const j = D.dias.indexOf(p.dia), segDia = j>=0 && seg[j]!=null ? seg[j] : atual;
-      return {rede:rk, dia:p.dia, ds:new Date(p.dia + "T12:00:00Z").getUTCDay(), tipo: TIPO_IG[p.tipo] || p.tipo || "Post", legenda: leg, tags: tags.filter(t => ln.includes(t)),
+      return {rede:rk, dia:p.dia, ds:new Date(p.dia + "T12:00:00Z").getUTCDay(), hora: p.hora!=null && p.hora!=="" ? +p.hora : null, tipo: TIPO_IG[p.tipo] || p.tipo || "Post", legenda: leg, tags: tags.filter(t => ln.includes(t)),
         curt:+p.curt||0, coment:+p.coment||0, compart:+p.compart||0, views: p.views!=null ? +p.views : null, seg: segDia, link: p.link, id: p.id};
     });
     D.redes[rk] = {perfil: cfg[REDES[rk].campo] || (R.perfil && R.perfil.username), seg, segReal: D.dias.map(dia => fotos[dia] && fotos[dia].seg!=null ? +fotos[dia].seg : null), posts, totalPosts: (R.perfil && +R.perfil.publicacoes) || posts.length, real:true};
@@ -127,7 +131,7 @@ async function gerarInteg(pid){
   if(r.error) throw r.error;
   await carregarInteg(pid);
 }
-function scriptMeta(pub, pid, token, handle, hora, tags){
+function scriptMeta(pub, pid, token, handle, hora, tags, conc){
   const lit = v => JSON.stringify(String(v ?? ""));
   return `/**
  * SmarTree · Social Listening · coleta diária do Instagram (API oficial da Meta, Business Discovery)
@@ -135,6 +139,8 @@ function scriptMeta(pub, pid, token, handle, hora, tags){
  *
  * Busca os dados públicos do perfil profissional @${handle} (seguidores, número de publicações e as
  * publicações recentes com curtidas e comentários) e envia para a SmarTree.
+ *
+ * Também consulta os concorrentes cadastrados (perfis profissionais e públicos), pela mesma API.
  *
  * Funções (rode nesta ordem na primeira vez):
  *   salvarTokenMeta()   cole o token da Meta na linha indicada e rode uma vez
@@ -152,6 +158,7 @@ const CONFIG = {
   codigoIntegracao: ${lit(token)},
   versaoApi: 'v23.0',          // versão da API da Meta; atualize se a Meta avisar que expirou
   paginas: 3,                  // até 3 x 50 publicações por coleta
+  concorrentes: ${JSON.stringify((conc||[]).map(limparArroba).filter(Boolean))},   // perfis profissionais comparados na aba
   hashtags: ${JSON.stringify((tags||[]).map(t => String(t).replace(/^#/,"")))}   // busca por hashtag no Instagram (até 30 diferentes por semana)
 };
 
@@ -175,19 +182,39 @@ function coletarInstagram() {
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('META_TOKEN')) throw new Error('Rode salvarTokenMeta() primeiro.');
   if (!props.getProperty('IG_ID')) descobrirConta();
-  const igId = props.getProperty('IG_ID');
+  const r = buscarPerfil(CONFIG.instagram);
+  const hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
+  rpc('social_importar', { p_publisher: CONFIG.publisher, p_token: CONFIG.codigoIntegracao, p_rede: 'instagram', p_dia: hoje, p_perfil: r.perfil, p_posts: r.posts });
+  Logger.log('@' + r.perfil.username + ': ' + r.perfil.seguidores + ' seguidores, ' + r.posts.length + ' publicações enviadas.');
+  (CONFIG.concorrentes || []).forEach(function (c) {
+    try {
+      const rc = buscarPerfil(c);
+      rpc('social_concorrente', { p_publisher: CONFIG.publisher, p_token: CONFIG.codigoIntegracao, p_handle: c, p_dia: hoje, p_perfil: rc.perfil, p_posts: rc.posts });
+      Logger.log('Concorrente @' + rc.perfil.username + ': ' + rc.perfil.seguidores + ' seguidores, ' + rc.posts.length + ' publicações enviadas.');
+    } catch (e) { Logger.log('Concorrente @' + c + ' não coletado: ' + e.message); }
+  });
+  if (CONFIG.hashtags.length) {
+    try { coletarHashtags(); }
+    catch (e) { Logger.log('Hashtags não coletadas: ' + e.message); }
+  }
+}
+
+/** Perfil profissional e público pelo @: seguidores, total de publicações e publicações recentes (com data e hora). */
+function buscarPerfil(handle) {
+  const igId = PropertiesService.getScriptProperties().getProperty('IG_ID');
   const campos = 'id,caption,like_count,comments_count,media_type,media_product_type,timestamp,permalink';
   let perfil = null, posts = [], depois = '';
   for (let p = 0; p < CONFIG.paginas; p++) {
     const media = 'media' + (depois ? '.after(' + depois + ')' : '') + '.limit(50){' + campos + '}';
-    const r = meta(igId, 'business_discovery.username(' + CONFIG.instagram + '){username,name,followers_count,media_count,' + media + '}', '');
+    const r = meta(igId, 'business_discovery.username(' + handle + '){username,name,followers_count,media_count,' + media + '}', '');
     const bd = r.business_discovery;
-    if (!bd) throw new Error('A Meta não devolveu dados de @' + CONFIG.instagram + '. O perfil precisa ser profissional (comercial ou criador) e público.');
+    if (!bd) throw new Error('A Meta não devolveu dados de @' + handle + '. O perfil precisa ser profissional (comercial ou criador) e público.');
     if (!perfil) perfil = { username: bd.username, nome: bd.name || '', seguidores: bd.followers_count, publicacoes: bd.media_count };
     const lista = (bd.media && bd.media.data) || [];
     lista.forEach(function (m) {
+      const quando = new Date(m.timestamp);
       posts.push({
-        id: m.id, dia: Utilities.formatDate(new Date(m.timestamp), 'America/Sao_Paulo', 'yyyy-MM-dd'),
+        id: m.id, dia: Utilities.formatDate(quando, 'America/Sao_Paulo', 'yyyy-MM-dd'), hora: Number(Utilities.formatDate(quando, 'America/Sao_Paulo', 'H')),
         tipo: m.media_product_type === 'REELS' ? 'REELS' : m.media_type, legenda: String(m.caption || '').slice(0, 400),
         curt: m.like_count == null ? null : m.like_count, coment: m.comments_count == null ? null : m.comments_count, link: m.permalink
       });
@@ -195,18 +222,17 @@ function coletarInstagram() {
     depois = bd.media && bd.media.paging && bd.media.paging.cursors && bd.media.paging.cursors.after;
     if (!depois || !lista.length) break;
   }
-  const hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
-  const resp = UrlFetchApp.fetch(CONFIG.supabaseUrl + '/rest/v1/rpc/social_importar', {
+  return { perfil: perfil, posts: posts };
+}
+
+function rpc(funcao, dados) {
+  const resp = UrlFetchApp.fetch(CONFIG.supabaseUrl + '/rest/v1/rpc/' + funcao, {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { apikey: CONFIG.chavePublica, Authorization: 'Bearer ' + CONFIG.chavePublica },
-    payload: JSON.stringify({ p_publisher: CONFIG.publisher, p_token: CONFIG.codigoIntegracao, p_rede: 'instagram', p_dia: hoje, p_perfil: perfil, p_posts: posts })
+    payload: JSON.stringify(dados)
   });
   if (resp.getResponseCode() >= 300) throw new Error('A SmarTree recusou os dados (' + resp.getResponseCode() + '): ' + resp.getContentText().slice(0, 300));
-  Logger.log('@' + perfil.username + ': ' + perfil.seguidores + ' seguidores, ' + posts.length + ' publicações enviadas.');
-  if (CONFIG.hashtags.length) {
-    try { coletarHashtags(); }
-    catch (e) { Logger.log('Hashtags não coletadas: ' + e.message); }
-  }
+  return JSON.parse(resp.getContentText() || '{}');
 }
 
 /** Busca as publicações recentes e as mais populares de cada hashtag (API de busca por hashtag da Meta). */
@@ -324,6 +350,11 @@ function renderConfig(box){
         <label>TikTok<input type="text" id="sl-tiktok" data-sl="tiktok" value="${esc(c.tiktok)}" ${dis} placeholder="@perfil"></label>
       </div>
     </div>
+    <div class="panel section"><h3>Concorrentes no Instagram</h3>
+      <p class="note">Até ${MAX_CONC} perfis profissionais e públicos para comparar com ${esc(d.nome)}: seguidores, frequência, engajamento e formatos. Depois de alterar, copie o script da coleta de novo.</p>
+      <div class="sl-tags">${(c.concorrentes||[]).length ? c.concorrentes.map((t,i)=>`<span class="chip accent sl-tag">@${esc(limparArroba(t))}${ro?"":`<button class="sl-x" data-slrmc="${i}" aria-label="Remover @${esc(limparArroba(t))}">×</button>`}</span>`).join("") : `<span class="note">Nenhum concorrente cadastrado.</span>`}</div>
+      ${ro || (c.concorrentes||[]).length >= MAX_CONC ? "" : `<div class="sl-add"><input type="text" id="sl-novoc" placeholder="@perfil (separe vários por vírgula)"><button class="btn sm" id="sl-addc">Adicionar</button></div>`}
+    </div>
     <div class="panel section"><h3>Hashtags monitoradas</h3>
       <p class="note">As hashtags ficam guardadas, mas o quadro de hashtags está fora da aba: a busca por hashtag do Instagram depende da aprovação do recurso "Instagram Public Content Access" pela Meta.</p>
       <div class="sl-tags">${tags.length ? tags.map((t,i)=>`<span class="chip accent sl-tag">${esc(normTag(t))}${ro?"":`<button class="sl-x" data-slrm="${i}" aria-label="Remover ${esc(normTag(t))}">×</button>`}</span>`).join("") : `<span class="note">Nenhuma hashtag cadastrada.</span>`}</div>
@@ -335,6 +366,11 @@ function renderConfig(box){
   const add = () => { const el = document.getElementById("sl-nova"); const novas = el.value.split(/[,\s]+/).map(normTag).filter(t=>t.length>1);
     if(!novas.length) return; const s = d.social = {...SOCIAL_PADRAO(), ...(d.social||{})}; s.hashtags = [...new Set([...(s.hashtags||[]).map(normTag), ...novas])]; st.novaTag = ""; ctx.sujo(); renderConfig(box); };
   const b = document.getElementById("sl-addtag"); if(b) b.onclick = add;
+  const addC = () => { const el = document.getElementById("sl-novoc"); const novos = el.value.split(/[,\s]+/).map(limparArroba).filter(Boolean);
+    if(!novos.length) return; const s = d.social = {...SOCIAL_PADRAO(), ...(d.social||{})}; s.concorrentes = [...new Set([...(s.concorrentes||[]).map(limparArroba), ...novos])].slice(0, MAX_CONC); ctx.sujo(); renderConfig(box); };
+  const bc = document.getElementById("sl-addc"); if(bc) bc.onclick = addC;
+  const nc = document.getElementById("sl-novoc"); if(nc) nc.onkeydown = e => { if(e.key==="Enter"){ e.preventDefault(); addC(); } };
+  box.querySelectorAll("[data-slrmc]").forEach(el => el.onclick = () => { d.social.concorrentes.splice(+el.dataset.slrmc, 1); ctx.sujo(); renderConfig(box); });
   const n = document.getElementById("sl-nova"); if(n){ n.onkeydown = e => { if(e.key==="Enter"){ e.preventDefault(); add(); } }; n.oninput = () => { st.novaTag = n.value; }; }
   box.querySelectorAll("[data-slrm]").forEach(el => el.onclick = () => { const s = d.social; s.hashtags.splice(+el.dataset.slrm, 1); ctx.sujo(); renderConfig(box); });
   const pid = ctx.pubId();
@@ -364,7 +400,7 @@ function painelColeta(d, ro){
       <li><b>Script:</b> em script.google.com › Novo projeto, cole o script abaixo, coloque o token na função <b>salvarTokenMeta</b> e rode-a. Depois rode <b>coletarInstagram</b> (autorize o acesso) e confira aqui o status "Dados reais". Por fim, rode <b>agendar</b>.</li>
             <li>Quando o token vencer, a coleta para e o script avisa: gere outro (passos 4 e 5) e rode salvarTokenMeta de novo.</li></ol></details>
     <div class="codehead"><b>Código.gs</b><button class="btn sm" id="sl-copiar">Copiar script</button></div>
-    <pre class="code" id="sl-code">${esc(scriptMeta(pub, pid, g.row.token, handle, 6, []))}</pre>
+    <pre class="code" id="sl-code">${esc(scriptMeta(pub, pid, g.row.token, handle, 6, [], (d.social||{}).concorrentes))}</pre>
     <p class="note">O script contém o código de integração deste publisher (o mesmo de outras coletas dele). Se ele vazar, gere um novo código e troque os scripts.</p>`;
   return `<div class="panel section"><h3>Fonte dos dados</h3>
     <div class="sl-fontes"><div><b>Instagram</b> ${status("instagram")}</div><div><b>Facebook</b> ${status("facebook")}</div><div><b>TikTok</b> ${status("tiktok")}</div></div>
@@ -430,17 +466,86 @@ function render(box){
   /* dia da semana: taxa média de engajamento por dia, por rede */
   const semRede = rk => { const ps = res[rk].posts, m = {}, c = {}; for(const p of ps){ m[p.ds] = (m[p.ds]||0) + taxaPost(p); c[p.ds] = (c[p.ds]||0)+1; } const g = ps.length ? ps.reduce((s,p)=>s+taxaPost(p),0)/ps.length : 0; return ORDEM_SEM.map(ds => c[ds] ? {v:m[ds]/c[ds], d: g ? (m[ds]/c[ds])/g - 1 : null, n:c[ds]} : null); };
   const celula = x => { if(!x) return `<td class="num">—</td>`; const a = x.d==null ? 0 : Math.min(1, Math.abs(x.d)/0.3); const bg = (x.d||0)>=0 ? `rgb(46 125 79 / ${(a*0.55).toFixed(2)})` : `rgb(194 65 12 / ${(a*0.5).toFixed(2)})`; return `<td class="num an-heat" style="background:${bg}">${pct(x.v,2)}<small>${var_(x.d)} · ${x.n} posts</small></td>`; };
-  const semana = `<div class="panel section"><h3>Melhor dia para publicar</h3>
+  const semana = () => `<div class="panel section"><h3>Melhor dia e horário para publicar</h3>
     <div class="tablebox"><table class="an-tab an-heattab"><thead><tr><th>Rede</th>${ORDEM_SEM.map(ds=>`<th class="num">${DSEM_C[ds]}</th>`).join("")}</tr></thead><tbody>
     ${redesSel.map(rk=>`<tr><td class="sl-rede"><i class="sl-dot" style="background:${REDES[rk].cor}"></i>${REDES[rk].nome}</td>${semRede(rk).map(celula).join("")}</tr>`).join("")}</tbody></table></div>
-    <p class="note">Taxa média de engajamento das publicações feitas em cada dia da semana e a diferença para a média da rede. Verde: acima; laranja: abaixo.</p></div>`;
+    <p class="note">Taxa média de engajamento das publicações feitas em cada dia da semana e a diferença para a média da rede. Verde: acima; laranja: abaixo.</p>${horario}</div>`;
 
   /* top publicações */
   const todosPosts = redesSel.flatMap(rk => res[rk].posts);
+
+  /* 1 · desempenho por formato */
+  const grupos = {};
+  for(const p of todosPosts){ const k = p.rede + "|" + p.tipo; const g = grupos[k] || (grupos[k] = {rede:p.rede, tipo:p.tipo, n:0, eng:0, taxa:0, curt:0, coment:0}); g.n++; g.eng += engPost(p); g.taxa += taxaPost(p); g.curt += p.curt; g.coment += p.coment; }
+  const forms = Object.values(grupos).map(g => ({...g, engM: g.eng/g.n, taxaM: g.taxa/g.n, curtM: g.curt/g.n, comentM: g.coment/g.n})).sort((a,b)=>b.taxaM-a.taxaM);
+  const taxaGeral = todosPosts.length ? todosPosts.reduce((s,p)=>s+taxaPost(p),0)/todosPosts.length : null;
+  const fConf = forms.filter(f => f.n >= 3), fBest = fConf[0], fPior = fConf.length > 1 ? fConf[fConf.length-1] : null;
+  const nomeF = f => f.tipo + (redesSel.length > 1 ? " (" + REDES[f.rede].nome + ")" : "");
+  const formato = !forms.length ? "" : `<div class="panel section"><h3>Desempenho por formato</h3>
+    ${fBest && taxaGeral ? `<p class="an-leitura"><b>${esc(nomeF(fBest))}</b> é o formato com maior taxa de engajamento (${pct(fBest.taxaM,2)}, ${var_(fBest.taxaM/taxaGeral-1)} sobre a média)${fPior ? `; <b>${esc(nomeF(fPior))}</b> é o de menor (${pct(fPior.taxaM,2)})` : ""}.</p>` : ""}
+    <div class="tablebox"><table class="an-tab"><thead><tr><th>Formato</th><th>Rede</th><th class="num">Publicações</th><th class="num">% das publicações</th><th class="num">Engajamento médio</th><th class="num">Curtidas médias</th><th class="num">Comentários médios</th><th class="num">Taxa de engajamento</th></tr></thead><tbody>
+    ${forms.map(f=>`<tr><td><b>${esc(f.tipo)}</b></td><td class="sl-rede"><i class="sl-dot" style="background:${REDES[f.rede].cor}"></i>${REDES[f.rede].nome}</td><td class="num">${num(f.n)}</td><td class="num">${pct(f.n/todosPosts.length,0)}</td><td class="num">${num(f.engM)}</td><td class="num">${num(f.curtM)}</td><td class="num">${num(f.comentM)}</td><td class="num${fBest && f===fBest?" an-best":""}">${pct(f.taxaM,2)}</td></tr>`).join("")}
+    </tbody></table></div><p class="note">Ordenado pela taxa de engajamento (engajamento ÷ seguidores). Formatos com menos de 3 publicações no período não entram na leitura.</p></div>`;
+
+  /* 2 · melhor horário: dia da semana × faixa do dia */
+  const comHora = todosPosts.filter(p => p.hora!=null);
+  let horario = "";
+  if(comHora.length){
+    const cel = {}; for(const p of comHora){ const k = faixaDe(p.hora) + "|" + p.ds; const c = cel[k] || (cel[k] = {n:0, t:0}); c.n++; c.t += taxaPost(p); }
+    const mH = comHora.reduce((s,p)=>s+taxaPost(p),0)/comHora.length;
+    const cands = Object.entries(cel).filter(([,c]) => c.n >= 2).map(([k,c]) => ({fx:+k.split("|")[0], ds:+k.split("|")[1], v:c.t/c.n, n:c.n})).sort((a,b)=>b.v-a.v);
+    const melhorH = cands[0];
+    const celH = c => { if(!c) return `<td class="num">—</td>`; const v = c.t/c.n, d = mH ? v/mH-1 : 0, a = Math.min(1, Math.abs(d)/0.3); const bg = d>=0 ? `rgb(46 125 79 / ${(a*0.55).toFixed(2)})` : `rgb(194 65 12 / ${(a*0.5).toFixed(2)})`; return `<td class="num an-heat" style="background:${bg}">${pct(v,2)}<small>${var_(d)} · ${c.n} post${c.n>1?"s":""}</small></td>`; };
+    horario = `<h3 class="sl-sub">Dia e horário</h3>
+      ${melhorH ? `<p class="an-leitura">A melhor combinação é <b>${DSEM[melhorH.ds].toLowerCase()} de ${FAIXAS[melhorH.fx][0].toLowerCase()}</b> (${FAIXAS[melhorH.fx][1]}): ${pct(melhorH.v,2)} de taxa média, ${var_(melhorH.v/mH-1)} sobre a média, em ${melhorH.n} publicações.</p>` : ""}
+      <div class="tablebox"><table class="an-tab an-heattab"><thead><tr><th>Faixa</th>${ORDEM_SEM.map(ds=>`<th class="num">${DSEM_C[ds]}</th>`).join("")}</tr></thead><tbody>
+      ${FAIXAS.map((f,i)=>`<tr><td><b>${f[0]}</b> <span class="note">${f[1]}</span></td>${ORDEM_SEM.map(ds=>celH(cel[i+"|"+ds])).join("")}</tr>`).join("")}</tbody></table></div>
+      <p class="note">Taxa média de engajamento das publicações por dia da semana e faixa de horário (horário de Brasília). Só combinações com 2 publicações ou mais entram na leitura.${comHora.length < todosPosts.length ? ` ${todosPosts.length-comHora.length} publicações coletadas antes do registro de horário ficaram de fora.` : ""}</p>`;
+  } else if(todosPosts.length){
+    horario = `<h3 class="sl-sub">Dia e horário</h3><p class="note">O horário das publicações passa a ser registrado na próxima coleta. Copie o script novo em Configurar publisher › Fonte dos dados.</p>`;
+  }
+
+  /* 9 · concorrentes (Instagram) */
+  const concs = (cfg.concorrentes||[]).map(limparArroba).filter(Boolean);
+  let concorrentes = "";
+  if(concs.length && (P.rede==="todas" || P.rede==="instagram")){
+    const RC = (reais[pid] && reais[pid].dados && reais[pid].dados.concorrentes) || {};
+    const ini = D.dias[j0], fim = D.dias[j1], semanas = n/7;
+    const medir = (nome, perfil, postsBrutos, cliente) => {
+      const ps = postsBrutos.filter(p => p.dia >= ini && p.dia <= fim);
+      const seg = perfil && +perfil.seguidores || null;
+      const eng = ps.reduce((s,p)=>s+(+p.curt||0)+(+p.coment||0)+(+p.compart||0),0);
+      const tipos = {}; for(const p of ps){ const t = TIPO_IG[p.tipo] || p.tipo || "Post"; tipos[t] = (tipos[t]||0)+1; }
+      const fav = Object.entries(tipos).sort((a,b)=>b[1]-a[1])[0];
+      const melhor = [...ps].sort((a,b)=>((+b.curt||0)+(+b.coment||0))-((+a.curt||0)+(+a.coment||0)))[0];
+      return {nome, cliente, seg, n:ps.length, porSemana: ps.length/semanas, engM: ps.length ? eng/ps.length : null, taxa: ps.length && seg ? eng/ps.length/seg : null, fav: fav ? `${fav[0]} (${pct(fav[1]/ps.length,0)})` : "—", melhor, ok:true};
+    };
+    const linhasC = [];
+    if(res.instagram) linhasC.push(medir("@" + limparArroba(cfg.instagram), {seguidores: res.instagram.seg}, D.redes.instagram.posts, true));
+    for(const h of concs){ const C = RC[h.toLowerCase()]; linhasC.push(C ? medir("@" + h, C.perfil, Object.values(C.posts||{}), false) : {nome:"@" + h, ok:false}); }
+    const okC = linhasC.filter(x => x.ok && x.taxa!=null).sort((a,b)=>b.taxa-a.taxa);
+    const posCli = okC.findIndex(x => x.cliente);
+    const lider = okC[0];
+    const bestC = f => { const v = linhasC.filter(x=>x.ok && f(x)!=null); return v.length > 1 ? v.reduce((m,x)=>f(x)>f(m)?x:m) : null; };
+    const bS = bestC(x=>x.seg), bF = bestC(x=>x.porSemana), bE = bestC(x=>x.engM), bT = bestC(x=>x.taxa);
+    const hl = (x, b) => b && b===x ? " an-best" : "";
+    concorrentes = `<div class="panel section"><h3>Comparação com concorrentes · Instagram</h3>
+      ${okC.length > 1 && posCli >= 0 ? `<p class="an-leitura">${lider.cliente ? `<b>${esc(lider.nome)}</b> lidera em taxa de engajamento entre os ${okC.length} perfis (${pct(lider.taxa,2)}).` : `<b>${esc(lider.nome)}</b> tem a maior taxa de engajamento (${pct(lider.taxa,2)}); <b>${esc(linhasC[0].nome)}</b> está em ${posCli+1}º de ${okC.length} (${pct(okC[posCli].taxa,2)}).`} ${bF ? `Quem mais publica é <b>${esc(bF.nome)}</b>, com ${num(bF.porSemana)} posts por semana.` : ""}</p>` : ""}
+      <div class="tablebox"><table class="an-tab"><thead><tr><th>Perfil</th><th class="num">Seguidores</th><th class="num">Publicações no período</th><th class="num">Posts por semana</th><th class="num">Engajamento por post</th><th class="num">Taxa de engajamento</th><th>Formato mais usado</th><th>Publicação de maior engajamento</th></tr></thead><tbody>
+      ${linhasC.map(x => !x.ok ? `<tr><td><a href="${esc(linkPerfil("instagram", x.nome))}" target="_blank" rel="noopener">${esc(x.nome)}</a></td><td colspan="7" class="note">Aguardando a primeira coleta (copie o script novo e rode coletarInstagram).</td></tr>` :
+        `<tr${x.cliente?' class="sel"':""}><td><a href="${esc(linkPerfil("instagram", x.nome))}" target="_blank" rel="noopener">${esc(x.nome)}</a>${x.cliente?` <span class="chip accent sl-mini">cliente</span>`:""}</td><td class="num${hl(x,bS)}">${num(x.seg)}</td><td class="num">${num(x.n)}</td><td class="num${hl(x,bF)}">${(x.porSemana||0).toLocaleString("pt-BR",{maximumFractionDigits:1})}</td><td class="num${hl(x,bE)}">${num(x.engM)}</td><td class="num${hl(x,bT)}">${pct(x.taxa,2)}</td><td>${esc(x.fav)}</td>
+        <td class="sl-leg">${x.melhor ? (x.melhor.link && /^https:\/\//.test(x.melhor.link) ? `<a href="${esc(x.melhor.link)}" target="_blank" rel="noopener">${esc(String(x.melhor.legenda||"(sem legenda)").slice(0,90))}</a>` : esc(String(x.melhor.legenda||"").slice(0,90))) + ` <span class="note">${num((+x.melhor.curt||0)+(+x.melhor.coment||0))}</span>` : "—"}</td></tr>`).join("")}
+      </tbody></table></div><p class="note">Dados públicos dos perfis profissionais pela API da Meta, no período escolhido. Em destaque, o melhor em cada indicador.</p></div>`;
+  }
   const ordens = {eng:["Engajamento", engPost], curt:["Curtidas", p=>p.curt], coment:["Comentários", p=>p.coment], taxa:["Taxa", taxaPost]};
   const ord = ordens[P.ordem] ? P.ordem : "eng";
-  const top = [...todosPosts].sort((a,b)=>ordens[ord][1](b)-ordens[ord][1](a)).slice(0, 10);
-  const tabTop = `<div class="panel section"><h3>Publicações com mais engajamento</h3>
+  const piores = P.lado==="piores";
+  const limiteNovo = D.dias[Math.max(0, j1-2)];   // posts dos últimos 2 dias ainda estão acumulando curtidas
+  const baseLista = piores ? todosPosts.filter(p => p.dia < limiteNovo) : todosPosts;
+  const top = [...baseLista].sort((a,b)=> piores ? ordens[ord][1](a)-ordens[ord][1](b) : ordens[ord][1](b)-ordens[ord][1](a)).slice(0, 10);
+  const tabTop = `<div class="panel section"><h3>${piores ? "Publicações com menos engajamento" : "Publicações com mais engajamento"}</h3>
+    <div class="an-dsem" role="group" aria-label="Mostrar"><span class="an-rot">Mostrar</span><button class="btn sm" data-sllado="melhores" aria-pressed="${!piores}">Melhores</button><button class="btn sm" data-sllado="piores" aria-pressed="${piores}">Piores</button></div>
+    ${piores ? `<p class="note">As 10 publicações com menor resultado no período, sem contar as dos últimos 2 dias, que ainda estão recebendo curtidas e comentários. Compare com as melhores para ver o que evitar: formato, horário, tema da legenda.</p>` : ""}
     <div class="an-dsem" role="group" aria-label="Ordenar por"><span class="an-rot">Ordenar</span>${Object.entries(ordens).map(([k,[t]])=>`<button class="btn sm" data-slordem="${k}" aria-pressed="${k===ord}">${t}</button>`).join("")}</div>
     <div class="tablebox"><table class="an-tab sl-top"><thead><tr><th>#</th><th>Rede</th><th>Data</th><th>Tipo</th><th>Publicação</th><th class="num">Curtidas</th><th class="num">Comentários</th><th class="num">Compart.</th><th class="num">Visualizações</th><th class="num">Engajamento</th><th class="num">Taxa</th></tr></thead><tbody>
     ${top.map((p,i)=>`<tr><td>${i+1}</td><td class="sl-rede"><i class="sl-dot" style="background:${REDES[p.rede].cor}"></i>${REDES[p.rede].nome}</td><td>${fmtD(p.dia)} <span class="note">${DSEM_C[p.ds]}</span></td><td>${esc(p.tipo)}</td><td class="sl-leg">${p.link && /^https:\/\//.test(p.link) ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.legenda || "(sem legenda)")}</a>` : esc(p.legenda)}</td><td class="num">${num(p.curt)}</td><td class="num">${num(p.coment)}</td><td class="num">${num(p.compart)}</td><td class="num">${p.views!=null?num(p.views):"—"}</td><td class="num"><b>${num(engPost(p))}</b></td><td class="num">${pct(taxaPost(p),2)}</td></tr>`).join("")}
@@ -487,7 +592,7 @@ function render(box){
 
   box.innerHTML = `<div class="an">${head}${aviso}${filtros}${kpis}${porRede}
     <div class="panel section"><h3>Engajamento por dia</h3><div class="an-chart"><canvas id="sl-ch-eng" aria-label="Engajamento por dia"></canvas></div></div>
-    ${semana}${nuvemHtml}${tabTop}</div>`;
+    ${formato}${concorrentes}${semana()}${nuvemHtml}${tabTop}</div>`;
 
   /* gráficos */
   const labels = D.dias.slice(j0, j1+1).map(fmtDc);
@@ -499,6 +604,7 @@ function render(box){
 
   box.querySelectorAll("[data-slp]").forEach(el => el.onchange = () => { P[el.dataset.slp] = el.value; salvar(); });
   box.querySelectorAll("[data-slrede]").forEach(el => el.onclick = () => { P.rede = el.dataset.slrede; salvar(); });
+  box.querySelectorAll("[data-sllado]").forEach(el => el.onclick = () => { P.lado = el.dataset.sllado; salvar(); });
   box.querySelectorAll("[data-slordem]").forEach(el => el.onclick = () => { P.ordem = el.dataset.slordem; salvar(); });
   box.querySelectorAll("[data-sltag]").forEach(el => el.onclick = () => { P.tag = el.dataset.sltag; salvar(); });
 }

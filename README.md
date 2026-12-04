@@ -3,7 +3,7 @@
 Plataforma para publishers, com a marca de cada publisher no sistema e nos arquivos exportados. Cada publisher usa um dos módulos:
 
 - **Planejador de Propostas:** propostas comerciais a partir do inventário do Google Ad Manager (GAM), com Excel e PowerPoint.
-- **Social Listening (protótipo):** perfis do publisher no Instagram, TikTok e Facebook e hashtags monitoradas: seguidores, publicações, posts com mais engajamento, melhor dia para publicar e volume das hashtags. O Instagram já tem coleta real pela API oficial da Meta (Business Discovery, perfis profissionais e públicos), por um script do Google gerado em Configurar publisher; rode [`supabase/migracoes/007_social.sql`](supabase/migracoes/007_social.sql). Facebook e TikTok seguem com dados de exemplo.
+- **Social Listening (protótipo):** perfis do publisher no Instagram, TikTok e Facebook e hashtags monitoradas: seguidores, publicações, posts com mais engajamento, melhor dia para publicar e volume das hashtags. O Instagram já tem coleta real pela API oficial da Meta (Business Discovery, perfis profissionais e públicos), por um script do Google gerado em Configurar publisher; rode [`supabase/migracoes/007_social.sql`](supabase/migracoes/007_social.sql). Concorrentes no Instagram usam a mesma consulta ([`supabase/migracoes/009_social_concorrentes.sql`](supabase/migracoes/009_social_concorrentes.sql)). Facebook e TikTok seguem com dados de exemplo.
 - **Análise de Receita:** receita, impressões, viewability e preenchimento por bloco de anúncio ao longo do tempo, comparação por dia da semana, situação de cada bloco e sugestão de piso (regra de preço).
 
 ## O que a aplicação faz
