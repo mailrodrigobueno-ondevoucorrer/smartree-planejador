@@ -203,6 +203,7 @@ function meta(caminho, campos, extra) {
   const j = JSON.parse(resp.getContentText() || '{}');
   if (j.error) {
     if (j.error.code === 190) throw new Error('O token da Meta expirou ou foi revogado. Gere um novo (passos 4 e 5 do roteiro) e rode salvarTokenMeta() de novo.');
+    if (j.error.code === 10 || j.error.code === 200) throw new Error('A Meta recusou por falta de permissão no token (' + j.error.message + '). Gere o token de novo com instagram_basic, instagram_manage_insights, pages_show_list, pages_read_engagement e business_management (e ads_read se a página foi ligada pelo Meta Business), estenda e rode salvarTokenMeta.');
     throw new Error('Erro da Meta (' + j.error.code + '): ' + j.error.message);
   }
   return j;
@@ -294,7 +295,7 @@ function painelColeta(d, ro){
       <li><b>Instagram da SmarTree:</b> crie o perfil e mude para conta profissional (Configurações › Tipo de conta e ferramentas › Mudar para conta profissional › Empresa).</li>
       <li><b>Página do Facebook da SmarTree:</b> crie a página e ligue o Instagram a ela (na página: Configurações › Contas vinculadas › Instagram).</li>
       <li><b>App da Meta:</b> em developers.facebook.com › Meus apps › Criar app, crie um app da SmarTree e adicione o produto <b>Instagram</b> (API com login do Facebook). O app pode ficar em modo de desenvolvimento: a consulta é feita pela conta da própria SmarTree.</li>
-      <li><b>Token:</b> no Explorador da Graph API (developers.facebook.com/tools/explorer), escolha o app, peça um token de usuário com as permissões <b>instagram_basic</b>, <b>pages_show_list</b>, <b>pages_read_engagement</b> e <b>business_management</b>, e autorize a página e o Instagram da SmarTree.</li>
+      <li><b>Token:</b> no Explorador da Graph API (developers.facebook.com/tools/explorer), escolha o app, peça um token de usuário com as permissões <b>instagram_basic</b>, <b>instagram_manage_insights</b>, <b>pages_show_list</b>, <b>pages_read_engagement</b> e <b>business_management</b> (se a página foi ligada pelo Meta Business, inclua também <b>ads_read</b>), e autorize a página e o Instagram da SmarTree.</li>
       <li><b>Token de longa duração:</b> no Depurador de token de acesso (developers.facebook.com/tools/debug/accesstoken), cole o token e clique em <b>Estender token de acesso</b>. Ele vale cerca de 60 dias.</li>
       <li><b>Script:</b> em script.google.com › Novo projeto, cole o script abaixo, coloque o token na função <b>salvarTokenMeta</b> e rode-a. Depois rode <b>coletarInstagram</b> (autorize o acesso) e confira aqui o status "Dados reais". Por fim, rode <b>agendar</b>.</li>
       <li>Quando o token vencer, a coleta para e o script avisa: gere outro (passos 4 e 5) e rode salvarTokenMeta de novo.</li></ol></details>
