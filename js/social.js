@@ -72,15 +72,160 @@ function gerarExemplo(cfg){
   return out;
 }
 
+/* ---------- dados reais (tabela social_bases, gravada pela coleta diária) ---------- */
+const reais = {};   // pubId → {status, dados, msg}
+async function carregarReais(pid, forcar){
+  if(reais[pid] && !forcar && reais[pid].status!=="erro") return reais[pid];
+  reais[pid] = {status:"carregando"};
+  if(!ctx.sb){ reais[pid] = {status:"ok", dados:null}; return reais[pid]; }
+  const r = await ctx.sb.from("social_bases").select("dados,atualizado_em").eq("publisher_id", pid).maybeSingle();
+  reais[pid] = r.error ? {status: /social_bases/.test(r.error.message||"") ? "sem-tabela" : "erro", dados:null} : {status:"ok", dados: r.data && r.data.dados};
+  return reais[pid];
+}
+const TIPO_IG = {REELS:"Reels", CAROUSEL_ALBUM:"Carrossel", IMAGE:"Imagem", VIDEO:"Vídeo", FEED:"Imagem", STORY:"Story"};
+function aplicarReais(D, real, cfg){
+  D.reais = {};
+  if(!real || !real.redes) return D;
+  const tags = (cfg.hashtags||[]).map(normTag);
+  for(const [rk, R] of Object.entries(real.redes)){
+    if(!REDES[rk] || !R || !R.fotos) continue;
+    const fotos = R.fotos; let ult = null;
+    const seg = D.dias.map(dia => { if(fotos[dia] && fotos[dia].seg!=null) ult = +fotos[dia].seg; return ult; });
+    const atual = (R.perfil && +R.perfil.seguidores) || ult || null;
+    const posts = Object.values(R.posts||{}).filter(p => p && p.dia).map(p => {
+      const leg = String(p.legenda||""), ln = norm(leg);
+      const j = D.dias.indexOf(p.dia), segDia = j>=0 && seg[j]!=null ? seg[j] : atual;
+      return {rede:rk, dia:p.dia, ds:new Date(p.dia + "T12:00:00Z").getUTCDay(), tipo: TIPO_IG[p.tipo] || p.tipo || "Post", legenda: leg, tags: tags.filter(t => ln.includes(t)),
+        curt:+p.curt||0, coment:+p.coment||0, compart:+p.compart||0, views: p.views!=null ? +p.views : null, seg: segDia, link: p.link, id: p.id};
+    });
+    D.redes[rk] = {perfil: cfg[REDES[rk].campo] || (R.perfil && R.perfil.username), seg, segReal: D.dias.map(dia => fotos[dia] && fotos[dia].seg!=null ? +fotos[dia].seg : null), posts, totalPosts: (R.perfil && +R.perfil.publicacoes) || posts.length, real:true};
+    D.reais[rk] = R.coletadoEm;
+  }
+  return D;
+}
+
+/* ---------- coleta automática: integração e script do Google ---------- */
+const integ = {};
+const novoToken = () => { const a = new Uint8Array(24); crypto.getRandomValues(a); return [...a].map(x=>x.toString(16).padStart(2,"0")).join(""); };
+async function carregarInteg(pid){
+  integ[pid] = {status:"carregando"};
+  const r = await ctx.sb.from("integracoes").select("publisher_id,token,config").eq("publisher_id", pid).maybeSingle();
+  integ[pid] = r.error ? {status:"erro", msg: /integracoes/.test(r.error.message||"") ? "Rode as migrações 005 e 007 no Supabase para ligar a coleta." : "Não foi possível carregar a integração agora."} : {status:"ok", row:r.data||null};
+  return integ[pid];
+}
+async function gerarInteg(pid){
+  const atual = integ[pid] && integ[pid].row;
+  const r = await ctx.sb.from("integracoes").upsert({publisher_id:pid, token:(atual && atual.token) || novoToken(), config:(atual && atual.config) || {}, atualizado_em:new Date().toISOString()});
+  if(r.error) throw r.error;
+  await carregarInteg(pid);
+}
+function scriptMeta(pub, pid, token, handle, hora){
+  const lit = v => JSON.stringify(String(v ?? ""));
+  return `/**
+ * SmarTree · Social Listening · coleta diária do Instagram (API oficial da Meta, Business Discovery)
+ * Publisher: ${pub.nome} · perfil acompanhado: @${handle}
+ *
+ * Busca os dados públicos do perfil profissional @${handle} (seguidores, número de publicações e as
+ * publicações recentes com curtidas e comentários) e envia para a SmarTree.
+ *
+ * Funções (rode nesta ordem na primeira vez):
+ *   salvarTokenMeta()   cole o token da Meta na linha indicada e rode uma vez
+ *   coletarInstagram()  faz a coleta agora
+ *   agendar()           cria a coleta automática todo dia às ${hora}h
+ *
+ * O token da Meta fica guardado só nas propriedades deste script. O código de integração abaixo
+ * permite gravar dados só deste publisher. Não compartilhe.
+ */
+const CONFIG = {
+  publisher: ${lit(pid)},
+  instagram: ${lit(handle)},
+  supabaseUrl: ${lit(ctx.sbUrl)},
+  chavePublica: ${lit(ctx.sbKey)},
+  codigoIntegracao: ${lit(token)},
+  versaoApi: 'v23.0',          // versão da API da Meta; atualize se a Meta avisar que expirou
+  paginas: 3                   // até 3 x 50 publicações por coleta
+};
+
+function salvarTokenMeta() {
+  const token = 'COLE_AQUI_O_TOKEN_DA_META';
+  if (token.indexOf('COLE_AQUI') === 0) throw new Error('Cole o token da Meta na linha acima antes de rodar.');
+  PropertiesService.getScriptProperties().setProperty('META_TOKEN', token.trim());
+  descobrirConta();
+}
+
+/** Encontra a conta do Instagram da SmarTree ligada à página do Facebook do token. */
+function descobrirConta() {
+  const r = meta('me/accounts', 'name,instagram_business_account{id,username}', '&limit=50');
+  const pagina = (r.data || []).filter(function (p) { return p.instagram_business_account; })[0];
+  if (!pagina) throw new Error('Nenhuma página do Facebook com Instagram profissional ligado foi encontrada para este token. Confira o passo 2 do roteiro e as permissões do token.');
+  PropertiesService.getScriptProperties().setProperty('IG_ID', pagina.instagram_business_account.id);
+  Logger.log('Conta usada para consultar: @' + pagina.instagram_business_account.username + ' (página ' + pagina.name + ')');
+}
+
+function coletarInstagram() {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('META_TOKEN')) throw new Error('Rode salvarTokenMeta() primeiro.');
+  if (!props.getProperty('IG_ID')) descobrirConta();
+  const igId = props.getProperty('IG_ID');
+  const campos = 'id,caption,like_count,comments_count,media_type,media_product_type,timestamp,permalink';
+  let perfil = null, posts = [], depois = '';
+  for (let p = 0; p < CONFIG.paginas; p++) {
+    const media = 'media' + (depois ? '.after(' + depois + ')' : '') + '.limit(50){' + campos + '}';
+    const r = meta(igId, 'business_discovery.username(' + CONFIG.instagram + '){username,name,followers_count,media_count,' + media + '}', '');
+    const bd = r.business_discovery;
+    if (!bd) throw new Error('A Meta não devolveu dados de @' + CONFIG.instagram + '. O perfil precisa ser profissional (comercial ou criador) e público.');
+    if (!perfil) perfil = { username: bd.username, nome: bd.name || '', seguidores: bd.followers_count, publicacoes: bd.media_count };
+    const lista = (bd.media && bd.media.data) || [];
+    lista.forEach(function (m) {
+      posts.push({
+        id: m.id, dia: Utilities.formatDate(new Date(m.timestamp), 'America/Sao_Paulo', 'yyyy-MM-dd'),
+        tipo: m.media_product_type === 'REELS' ? 'REELS' : m.media_type, legenda: String(m.caption || '').slice(0, 400),
+        curt: m.like_count == null ? null : m.like_count, coment: m.comments_count == null ? null : m.comments_count, link: m.permalink
+      });
+    });
+    depois = bd.media && bd.media.paging && bd.media.paging.cursors && bd.media.paging.cursors.after;
+    if (!depois || !lista.length) break;
+  }
+  const hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
+  const resp = UrlFetchApp.fetch(CONFIG.supabaseUrl + '/rest/v1/rpc/social_importar', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { apikey: CONFIG.chavePublica, Authorization: 'Bearer ' + CONFIG.chavePublica },
+    payload: JSON.stringify({ p_publisher: CONFIG.publisher, p_token: CONFIG.codigoIntegracao, p_rede: 'instagram', p_dia: hoje, p_perfil: perfil, p_posts: posts })
+  });
+  if (resp.getResponseCode() >= 300) throw new Error('A SmarTree recusou os dados (' + resp.getResponseCode() + '): ' + resp.getContentText().slice(0, 300));
+  Logger.log('@' + perfil.username + ': ' + perfil.seguidores + ' seguidores, ' + posts.length + ' publicações enviadas.');
+}
+
+function meta(caminho, campos, extra) {
+  const token = PropertiesService.getScriptProperties().getProperty('META_TOKEN');
+  const url = 'https://graph.facebook.com/' + CONFIG.versaoApi + '/' + caminho + '?fields=' + encodeURIComponent(campos) + (extra || '') + '&access_token=' + encodeURIComponent(token);
+  const resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  const j = JSON.parse(resp.getContentText() || '{}');
+  if (j.error) {
+    if (j.error.code === 190) throw new Error('O token da Meta expirou ou foi revogado. Gere um novo (passos 4 e 5 do roteiro) e rode salvarTokenMeta() de novo.');
+    throw new Error('Erro da Meta (' + j.error.code + '): ' + j.error.message);
+  }
+  return j;
+}
+
+/** Rode uma vez para criar a coleta automática (todo dia às ${hora}h). */
+function agendar() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('coletarInstagram').timeBased().everyDays(1).atHour(${hora}).create();
+}
+`;
+}
+
 /* ---------- cálculos ---------- */
 const engPost = p => p.curt + p.coment + p.compart;
 const taxaPost = p => p.seg ? engPost(p)/p.seg : 0;
 function resumoRede(D, rk, j0, j1){
   const r = D.redes[rk]; if(!r) return null;
   const ini = D.dias[j0], fim = D.dias[j1], posts = r.posts.filter(p => p.dia >= ini && p.dia <= fim);
-  const seg = r.seg[j1], segIni = r.seg[j0];
+  let seg = null, segIni = null; for(let j=j0;j<=j1;j++){ const v = r.seg[j]; if(v!=null){ if(segIni==null) segIni = v; seg = v; } }
   const eng = posts.reduce((s,p)=>s+engPost(p),0), taxa = posts.length ? posts.reduce((s,p)=>s+taxaPost(p),0)/posts.length : null;
-  return {rk, perfil:r.perfil, seg, ganho: seg - segIni, cresc: segIni ? seg/segIni - 1 : null, posts, nPosts: posts.length, totalPosts: r.totalPosts, eng, engMedio: posts.length ? eng/posts.length : null, taxa,
+  const temHist = segIni!=null && seg!=null && (r.segReal || r.seg).slice(j0, j1+1).filter(v=>v!=null).length > 1;
+  return {rk, perfil:r.perfil, real: !!r.real, seg, ganho: temHist ? seg - segIni : null, cresc: temHist && segIni ? seg/segIni - 1 : null, posts, nPosts: posts.length, totalPosts: r.totalPosts, eng, engMedio: posts.length ? eng/posts.length : null, taxa,
     curt: posts.reduce((s,p)=>s+p.curt,0), coment: posts.reduce((s,p)=>s+p.coment,0), views: posts.reduce((s,p)=>s+(p.views||0),0)};
 }
 
@@ -119,13 +264,7 @@ function renderConfig(box){
       <div class="sl-tags">${tags.length ? tags.map((t,i)=>`<span class="chip accent sl-tag">${esc(normTag(t))}${ro?"":`<button class="sl-x" data-slrm="${i}" aria-label="Remover ${esc(normTag(t))}">×</button>`}</span>`).join("") : `<span class="note">Nenhuma hashtag cadastrada.</span>`}</div>
       ${ro?"":`<div class="sl-add"><input type="text" id="sl-nova" placeholder="#hashtag (separe várias por vírgula)" value="${esc(st.novaTag)}"><button class="btn sm" id="sl-addtag">Adicionar</button></div>`}
     </div>
-    <div class="panel section"><h3>Fonte dos dados</h3>
-      <div class="kv"><span class="chip warn">Protótipo</span><span>Enquanto a coleta não estiver ligada, a aba Social listening mostra <b>dados de exemplo</b> gerados a partir destes perfis.</span></div>
-      <details class="howto"><summary>Como os dados reais podem ser coletados</summary><ul class="an-crit">
-        <li><b>Instagram:</b> a API oficial da Meta traz seguidores, número de posts, curtidas e comentários de contas comerciais e de criador, e busca posts por hashtag (com limite de hashtags diferentes por semana). Exige um app da Meta aprovado e uma conta comercial do Instagram ligada a ele.</li>
-        <li><b>Facebook:</b> dados de páginas públicas pela API da Meta, com o recurso de acesso a conteúdo público de páginas, que passa por revisão da Meta.</li>
-        <li><b>TikTok:</b> a API oficial dá acesso aos dados do próprio perfil quando o dono autoriza; para perfis de terceiros e hashtags, a API de pesquisa é restrita. A alternativa é um provedor de dados de redes sociais contratado.</li>
-        <li>Depois de escolhida a fonte, a coleta roda todo dia e grava a base, como a atualização automática do GAM.</li></ul></details>
+    ${painelColeta(d, ro)}
     </div></div>`;
   box.querySelectorAll("[data-sl]").forEach(el => el.oninput = () => { const s = d.social = {...SOCIAL_PADRAO(), ...(d.social||{})}; s[el.dataset.sl] = el.value.trim(); ctx.sujo(); });
   const add = () => { const el = document.getElementById("sl-nova"); const novas = el.value.split(/[,\s]+/).map(normTag).filter(t=>t.length>1);
@@ -133,6 +272,40 @@ function renderConfig(box){
   const b = document.getElementById("sl-addtag"); if(b) b.onclick = add;
   const n = document.getElementById("sl-nova"); if(n){ n.onkeydown = e => { if(e.key==="Enter"){ e.preventDefault(); add(); } }; n.oninput = () => { st.novaTag = n.value; }; }
   box.querySelectorAll("[data-slrm]").forEach(el => el.onclick = () => { const s = d.social; s.hashtags.splice(+el.dataset.slrm, 1); ctx.sujo(); renderConfig(box); });
+  const pid = ctx.pubId();
+  const g = document.getElementById("sl-gerar"); if(g) g.onclick = async () => { g.disabled = true; try{ await gerarInteg(pid); }catch(e){ integ[pid] = {status:"erro", msg:"Não foi possível gerar o código agora. Só administradores configuram a coleta."}; } renderConfig(box); };
+  const cp = document.getElementById("sl-copiar"); if(cp) cp.onclick = async () => { const t = document.getElementById("sl-code").textContent;
+    try{ await navigator.clipboard.writeText(t); cp.textContent = "Copiado"; }catch(e){ const r = document.createRange(); r.selectNodeContents(document.getElementById("sl-code")); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); cp.textContent = "Selecionado: use Ctrl+C"; } };
+}
+function painelColeta(d, ro){
+  const pid = ctx.pubId(), pub = ctx.pub();
+  if(!pub || ro) return "";
+  if(!integ[pid]){ carregarInteg(pid).then(() => { if(st.modo==="config" && st.box && document.body.contains(st.box)) renderConfig(st.box); }); }
+  if(!reais[pid]){ carregarReais(pid).then(() => { if(st.modo==="config" && st.box && document.body.contains(st.box)) renderConfig(st.box); }); }
+  const g = integ[pid], R = reais[pid] && reais[pid].dados && reais[pid].dados.redes, ig = R && R.instagram;
+  const handle = limparArroba((pub.social||{}).instagram);
+  const status = rk => R && R[rk] ? `<span class="chip ok">Dados reais</span><span class="note">última coleta ${new Date(R[rk].coletadoEm).toLocaleString("pt-BR",{dateStyle:"short", timeStyle:"short"})}</span>` : `<span class="chip warn">Dados de exemplo</span>`;
+  let corpo;
+  if(!g || g.status==="carregando") corpo = `<p class="note">Carregando…</p>`;
+  else if(g.status==="erro") corpo = `<div class="status bad">${esc(g.msg)}</div>`;
+  else if(!handle) corpo = `<p class="note">Informe o @ do Instagram acima e salve o publisher para gerar o script da coleta.</p>`;
+  else if(!g.row) corpo = `<button class="btn primary" id="sl-gerar">Gerar código de integração e script</button>`;
+  else corpo = `<details class="howto" ${ig?"":"open"}><summary>Roteiro: ligar a coleta do Instagram (uma vez)</summary><ol class="passos">
+      <li><b>Instagram da SmarTree:</b> crie o perfil e mude para conta profissional (Configurações › Tipo de conta e ferramentas › Mudar para conta profissional › Empresa).</li>
+      <li><b>Página do Facebook da SmarTree:</b> crie a página e ligue o Instagram a ela (na página: Configurações › Contas vinculadas › Instagram).</li>
+      <li><b>App da Meta:</b> em developers.facebook.com › Meus apps › Criar app, crie um app da SmarTree e adicione o produto <b>Instagram</b> (API com login do Facebook). O app pode ficar em modo de desenvolvimento: a consulta é feita pela conta da própria SmarTree.</li>
+      <li><b>Token:</b> no Explorador da Graph API (developers.facebook.com/tools/explorer), escolha o app, peça um token de usuário com as permissões <b>instagram_basic</b>, <b>pages_show_list</b>, <b>pages_read_engagement</b> e <b>business_management</b>, e autorize a página e o Instagram da SmarTree.</li>
+      <li><b>Token de longa duração:</b> no Depurador de token de acesso (developers.facebook.com/tools/debug/accesstoken), cole o token e clique em <b>Estender token de acesso</b>. Ele vale cerca de 60 dias.</li>
+      <li><b>Script:</b> em script.google.com › Novo projeto, cole o script abaixo, coloque o token na função <b>salvarTokenMeta</b> e rode-a. Depois rode <b>coletarInstagram</b> (autorize o acesso) e confira aqui o status "Dados reais". Por fim, rode <b>agendar</b>.</li>
+      <li>Quando o token vencer, a coleta para e o script avisa: gere outro (passos 4 e 5) e rode salvarTokenMeta de novo.</li></ol></details>
+    <div class="codehead"><b>Código.gs</b><button class="btn sm" id="sl-copiar">Copiar script</button></div>
+    <pre class="code" id="sl-code">${esc(scriptMeta(pub, pid, g.row.token, handle, 6))}</pre>
+    <p class="note">O script contém o código de integração deste publisher (o mesmo de outras coletas dele). Se ele vazar, gere um novo código e troque os scripts.</p>`;
+  return `<div class="panel section"><h3>Fonte dos dados</h3>
+    <div class="sl-fontes"><div><b>Instagram</b> ${status("instagram")}</div><div><b>Facebook</b> ${status("facebook")}</div><div><b>TikTok</b> ${status("tiktok")}</div></div>
+    <h3 class="sl-sub">Coleta do Instagram (API oficial da Meta)</h3>
+    <p class="note">Só com o @ de um perfil profissional e público, a Meta devolve seguidores, número de publicações e as publicações recentes com curtidas e comentários. O histórico de seguidores começa no dia da primeira coleta. Facebook e TikTok continuam com dados de exemplo até a fonte deles ser definida.</p>
+    ${corpo}</div>`;
 }
 
 /* ---------- aba Social listening ---------- */
@@ -148,13 +321,14 @@ function render(box){
     box.innerHTML = `<div class="an">${head}<div class="panel empty">Nenhum perfil cadastrado. ${ctx.admin() ? `Informe a página do Facebook, o Instagram, o TikTok e as hashtags em <b>Configurar publisher</b>. <button class="btn sm primary" data-view="publisher">Ir para a configuração</button>` : "A equipe SmarTree ainda está configurando os perfis."}</div></div>`;
     return;
   }
-  const D = gerarExemplo(cfg), P = prefs(pid), salvar = () => { lsSet("sl:"+pid, JSON.stringify(P)); render(box); };
+  if(!reais[pid] || reais[pid].status==="carregando"){ if(!reais[pid]) carregarReais(pid).then(() => { if(ctx.pubId()===pid && st.modo==="social") render(box); }); box.innerHTML = `<div class="an">${head}<div class="panel empty">Carregando…</div></div>`; return; }
+  const D = aplicarReais(gerarExemplo(cfg), reais[pid].dados, cfg), P = prefs(pid), salvar = () => { lsSet("sl:"+pid, JSON.stringify(P)); render(box); };
   const n = Math.min(D.dias.length, +P.periodo||30), j1 = D.dias.length-1, j0 = j1-n+1, a0 = j0-n, a1 = j0-1;
   if(P.rede!=="todas" && !ativas.includes(P.rede)) P.rede = "todas";
   const redesSel = P.rede==="todas" ? ativas : [P.rede];
   const res = Object.fromEntries(ativas.map(rk => [rk, resumoRede(D, rk, j0, j1)]));
   const resAnt = a0 >= 0 ? Object.fromEntries(ativas.map(rk => [rk, resumoRede(D, rk, a0, a1)])) : {};
-  const tot = redesSel.reduce((s,rk)=>({seg:s.seg+res[rk].seg, ganho:s.ganho+res[rk].ganho, posts:s.posts+res[rk].nPosts, eng:s.eng+res[rk].eng}), {seg:0, ganho:0, posts:0, eng:0});
+  const tot = redesSel.reduce((s,rk)=>({seg:s.seg+(res[rk].seg||0), ganho: s.ganho==null || res[rk].ganho==null ? null : s.ganho+res[rk].ganho, posts:s.posts+res[rk].nPosts, eng:s.eng+res[rk].eng}), {seg:0, ganho:0, posts:0, eng:0});
   const totAnt = redesSel.every(rk=>resAnt[rk]) ? redesSel.reduce((s,rk)=>({posts:s.posts+resAnt[rk].nPosts, eng:s.eng+resAnt[rk].eng}), {posts:0, eng:0}) : null;
   const delta = (a, b) => a && b!=null ? `<span class="an-delta ${b/a-1>=0?"up":"down"}">${var_(b/a-1)} vs período anterior</span>` : "";
 
@@ -163,11 +337,13 @@ function render(box){
     <label>Período<select class="in" data-slp="periodo">${opt("7","Últimos 7 dias")}${opt("30","Últimos 30 dias")}${opt("60","Últimos 60 dias")}</select></label>
     <div class="an-disp"><span class="an-rot">Rede</span><div class="an-dsem" role="group" aria-label="Rede">${[["todas","Todas"], ...ativas.map(rk=>[rk, REDES[rk].nome])].map(([k,t])=>`<button class="btn sm" data-slrede="${k}" aria-pressed="${k===P.rede}">${k!=="todas"?`<i class="sl-dot" style="background:${REDES[k].cor}"></i>`:""}${t}</button>`).join("")}</div></div>
     <span class="note">${fmtD(D.dias[j0])} a ${fmtD(D.dias[j1])} · ${n} dias</span></div>`;
-  const aviso = `<div class="sysmsg sl-aviso"><b>Protótipo com dados de exemplo.</b> Os números abaixo são simulados a partir dos perfis cadastrados, para validar a interface. A coleta real entra quando a fonte de dados for escolhida.</div>`;
+  const comReais = ativas.filter(rk => D.reais[rk]), exemplo = ativas.filter(rk => !D.reais[rk]);
+  const aviso = !comReais.length ? `<div class="sysmsg sl-aviso"><b>Protótipo com dados de exemplo.</b> Os números abaixo são simulados a partir dos perfis cadastrados, para validar a interface. A coleta real entra quando a fonte de dados for ligada.</div>`
+    : `<div class="sysmsg sl-aviso ${exemplo.length?"":"ok"}"><b>${comReais.map(rk=>REDES[rk].nome).join(", ")}: dados reais</b> (última coleta ${new Date(D.reais[comReais[0]]).toLocaleString("pt-BR",{dateStyle:"short", timeStyle:"short"})}).${exemplo.length ? ` ${exemplo.map(rk=>REDES[rk].nome).join(" e ")}: <b>dados de exemplo</b>, até a fonte ser ligada.` : ""}</div>`;
 
   const card = (k, v, d) => `<div class="card"><span class="k">${k}</span><span class="v">${v}</span>${d||""}</div>`;
   const kpis = `<div class="cards an-kpis">
-    ${card("Seguidores", comp(tot.seg), `<span class="an-delta ${tot.ganho>=0?"up":"down"}">${tot.ganho>=0?"+":""}${num(tot.ganho)} no período</span>`)}
+    ${card("Seguidores", comp(tot.seg), tot.ganho==null ? `<span class="note">o crescimento aparece a partir da 2ª coleta</span>` : `<span class="an-delta ${tot.ganho>=0?"up":"down"}">${tot.ganho>=0?"+":""}${num(tot.ganho)} no período</span>`)}
     ${card("Publicações no período", num(tot.posts), totAnt ? delta(totAnt.posts, tot.posts) : "")}
     ${card("Engajamento total", comp(tot.eng), totAnt ? delta(totAnt.eng, tot.eng) : "")}
     ${card("Engajamento por publicação", comp(tot.posts ? tot.eng/tot.posts : null), "")}
@@ -182,7 +358,7 @@ function render(box){
   const best = (x, b) => b && b.rk===x.rk ? " an-best" : "";
   const porRede = `<div class="panel section"><h3>Desempenho por rede</h3>${frases.length ? `<p class="an-leitura">${frases.join("; ")}.</p>` : ""}
     <div class="tablebox"><table class="an-tab"><thead><tr><th>Rede</th><th>Perfil</th><th class="num">Seguidores</th><th class="num">Crescimento</th><th class="num">Publicações (total)</th><th class="num">Publicações no período</th><th class="num">Curtidas</th><th class="num">Comentários</th><th class="num">Engajamento por post</th><th class="num">Taxa de engajamento</th></tr></thead><tbody>
-    ${lin.map(x=>`<tr${x.rk===P.rede?' class="sel"':""}><td><button class="linkbtn" data-slrede="${x.rk}"><i class="sl-dot" style="background:${REDES[x.rk].cor}"></i>${REDES[x.rk].nome}</button></td><td><a href="${esc(linkPerfil(x.rk, x.perfil))}" target="_blank" rel="noopener">${esc(nomePerfil(x.rk, x.perfil))}</a></td><td class="num">${num(x.seg)}</td><td class="num${best(x,bC)}">${var_(x.cresc)}</td><td class="num">${num(x.totalPosts)}</td><td class="num">${num(x.nPosts)}</td><td class="num">${num(x.curt)}</td><td class="num">${num(x.coment)}</td><td class="num${best(x,bE)}">${num(x.engMedio)}</td><td class="num${best(x,bT)}">${pct(x.taxa,2)}</td></tr>`).join("")}
+    ${lin.map(x=>`<tr${x.rk===P.rede?' class="sel"':""}><td><button class="linkbtn" data-slrede="${x.rk}"><i class="sl-dot" style="background:${REDES[x.rk].cor}"></i>${REDES[x.rk].nome}</button></td><td><a href="${esc(linkPerfil(x.rk, x.perfil))}" target="_blank" rel="noopener">${esc(nomePerfil(x.rk, x.perfil))}</a> <span class="chip ${x.real?"ok":"warn"} sl-mini">${x.real?"real":"exemplo"}</span></td><td class="num">${num(x.seg)}</td><td class="num${best(x,bC)}">${var_(x.cresc)}</td><td class="num">${num(x.totalPosts)}</td><td class="num">${num(x.nPosts)}</td><td class="num">${num(x.curt)}</td><td class="num">${num(x.coment)}</td><td class="num${best(x,bE)}">${num(x.engMedio)}</td><td class="num${best(x,bT)}">${pct(x.taxa,2)}</td></tr>`).join("")}
     </tbody></table></div><p class="note">Em destaque, a melhor rede em cada indicador. Clique numa rede para filtrar a página.</p></div>`;
 
   /* dia da semana: taxa média de engajamento por dia, por rede */
@@ -201,7 +377,7 @@ function render(box){
   const tabTop = `<div class="panel section"><h3>Publicações com mais engajamento</h3>
     <div class="an-dsem" role="group" aria-label="Ordenar por"><span class="an-rot">Ordenar</span>${Object.entries(ordens).map(([k,[t]])=>`<button class="btn sm" data-slordem="${k}" aria-pressed="${k===ord}">${t}</button>`).join("")}</div>
     <div class="tablebox"><table class="an-tab sl-top"><thead><tr><th>#</th><th>Rede</th><th>Data</th><th>Tipo</th><th>Publicação</th><th class="num">Curtidas</th><th class="num">Comentários</th><th class="num">Compart.</th><th class="num">Visualizações</th><th class="num">Engajamento</th><th class="num">Taxa</th></tr></thead><tbody>
-    ${top.map((p,i)=>`<tr><td>${i+1}</td><td class="sl-rede"><i class="sl-dot" style="background:${REDES[p.rede].cor}"></i>${REDES[p.rede].nome}</td><td>${fmtD(p.dia)} <span class="note">${DSEM_C[p.ds]}</span></td><td>${esc(p.tipo)}</td><td class="sl-leg">${esc(p.legenda)}</td><td class="num">${num(p.curt)}</td><td class="num">${num(p.coment)}</td><td class="num">${num(p.compart)}</td><td class="num">${p.views!=null?num(p.views):"—"}</td><td class="num"><b>${num(engPost(p))}</b></td><td class="num">${pct(taxaPost(p),2)}</td></tr>`).join("")}
+    ${top.map((p,i)=>`<tr><td>${i+1}</td><td class="sl-rede"><i class="sl-dot" style="background:${REDES[p.rede].cor}"></i>${REDES[p.rede].nome}</td><td>${fmtD(p.dia)} <span class="note">${DSEM_C[p.ds]}</span></td><td>${esc(p.tipo)}</td><td class="sl-leg">${p.link && /^https:\/\//.test(p.link) ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.legenda || "(sem legenda)")}</a>` : esc(p.legenda)}</td><td class="num">${num(p.curt)}</td><td class="num">${num(p.coment)}</td><td class="num">${num(p.compart)}</td><td class="num">${p.views!=null?num(p.views):"—"}</td><td class="num"><b>${num(engPost(p))}</b></td><td class="num">${pct(taxaPost(p),2)}</td></tr>`).join("")}
     </tbody></table></div></div>`;
 
   /* hashtags */
@@ -230,7 +406,7 @@ function render(box){
 
   /* gráficos */
   const labels = D.dias.slice(j0, j1+1).map(fmtDc);
-  grafico("sl-ch-seg", {type:"line", data:{labels, datasets: redesSel.map(rk => { const s = D.redes[rk].seg, b = s[j0]; return {label:REDES[rk].nome, data:s.slice(j0, j1+1).map(v=>b ? v/b-1 : null), borderColor:REDES[rk].cor, backgroundColor:REDES[rk].cor, borderWidth:2, pointRadius:0, pointHoverRadius:4}; })},
+  grafico("sl-ch-seg", {type:"line", data:{labels, datasets: redesSel.map(rk => { const s = D.redes[rk].seg, b = s.slice(j0, j1+1).find(v=>v!=null); return {label:REDES[rk].nome, data:s.slice(j0, j1+1).map(v=>b ? v/b-1 : null), borderColor:REDES[rk].cor, backgroundColor:REDES[rk].cor, borderWidth:2, pointRadius:0, pointHoverRadius:4}; })},
     options:{plugins:{tooltip:{callbacks:{label: it => `${it.dataset.label}: ${var_(it.parsed.y)}`}}}, scales:{y:{ticks:{callback: v => (v*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%"}}}}});
   grafico("sl-ch-eng", {type:"bar", data:{labels, datasets: redesSel.map(rk => ({label:REDES[rk].nome, data: D.dias.slice(j0, j1+1).map(dia => res[rk].posts.filter(p=>p.dia===dia).reduce((s,p)=>s+engPost(p),0)), backgroundColor:REDES[rk].cor, borderRadius:3, borderSkipped:"start"}))},
     options:{scales:{x:{stacked:true, grid:{display:false}}, y:{stacked:true, beginAtZero:true, grid:{color:cor("--line","#E1E9D5")}, ticks:{callback: v => Number(v).toLocaleString("pt-BR",{notation:"compact"})}}}, plugins:{tooltip:{callbacks:{label: it => `${it.dataset.label}: ${num(it.parsed.y)}`}}}}});

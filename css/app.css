@@ -243,3 +243,5 @@ td.sl-leg,span.sl-leg{max-width:360px;white-space:normal;color:var(--fg)}
 .sl-sub{font-size:15px;margin-top:6px}
 td.sl-rede{white-space:nowrap}
 table.sl-top td:first-child{min-width:0}
+.sl-fontes{display:flex;gap:10px 24px;flex-wrap:wrap}.sl-fontes>div{display:flex;gap:8px;align-items:center}
+.chip.sl-mini{font-size:10px;padding:1px 6px;vertical-align:middle}

@@ -81,7 +81,7 @@ const ehAdmin = () => papel()==="admin";
 /* módulo de cada publisher: "planejador" (propostas comerciais) ou "analise" (análise de receita por bloco) */
 const moduloDe = p => ["analise","social"].includes(p && p.modulo) ? p.modulo : "planejador";
 const NOME_MODULO = {planejador:"Planejador de Propostas", analise:"Análise de Receita", social:"Social Listening"};
-const SL = window.SmarTreeSocial ? window.SmarTreeSocial({esc, NUM, norm, pubId: () => S.pubId, pub: curPub, admin: ehAdmin, draft: () => S.draft, sujo: () => marcarSujo()}) : null;
+const SL = window.SmarTreeSocial ? window.SmarTreeSocial({esc, NUM, norm, get sb(){ return sb; }, get sbUrl(){ return SB_URL; }, get sbKey(){ return SB_KEY; }, pubId: () => S.pubId, pub: curPub, admin: ehAdmin, draft: () => S.draft, sujo: () => marcarSujo()}) : null;
 const AN = window.SmarTreeAnalise ? window.SmarTreeAnalise({esc, BRL, NUM, norm, lerArquivo: f => lerArquivo(f), get sb(){ return sb; }, get sbUrl(){ return SB_URL; }, get sbKey(){ return SB_KEY; },
   pubId: () => S.pubId, pub: curPub, admin: ehAdmin, salvar: (filename, data) => S.dl.save({filename, data})}) : null;
 const CAMPOS_PUBLICOS = ["modulo","nome","dominio","deducao","tetoOcupacao","premioGeo","premioSeg","formatos","segmentos","inventario","marca","cpmValidado","pageviewsMes"];
