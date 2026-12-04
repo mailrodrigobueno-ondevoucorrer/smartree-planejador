@@ -696,7 +696,8 @@ function render(box){
   /* sazonalidade por bloco: métrica escolhida em cada dia da semana, comparada à do próprio bloco no período */
   const metH = ["receita","fill","va","ecpm"].includes(P.metHeat) && (P.metHeat!=="va"||X.temV) && (P.metHeat!=="fill"||X.temQ) ? P.metHeat : "receita";
   const MH = METRICAS[metH], escala = {receita:0.3, ecpm:0.2, va:0.1, fill:0.1}[metH];
-  const topB = ordemBlocos.filter(o=>agg(X,[o.b],w.j0,w.j1).dias).slice(0, 15).map(o=>o.b);
+  const noSel = new Set(sel);
+  const topB = ordemBlocos.filter(o=>noSel.has(o.b) && agg(X,[o.b],w.j0,w.j1).dias).slice(0, 15).map(o=>o.b);
   const semBloco = bl => {
     // receita: média por dia; taxas e eCPM: calculados sobre a soma dos dias (ponderados pelo volume)
     const porDs = {}, n = {}; for(let j=w.j0;j<=w.j1;j++){ const a = agg(X, bl, j, j); if(!a.dias) continue; const ds = X.dsem[j]; porDs[ds] = porDs[ds] ? somaAgg(porDs[ds], a) : a; n[ds] = (n[ds]||0)+1; }
@@ -710,19 +711,20 @@ function render(box){
   const heatOpc = [["receita","Receita"],["fill","Preenchimento"],["va","Viewability"],["ecpm","eCPM"]].filter(([k]) => (k!=="va"||X.temV) && (k!=="fill"||X.temQ));
   const heat = `<div class="an-dsem" role="group" aria-label="Métrica da sazonalidade"><span class="an-rot">Métrica</span>${heatOpc.map(([k,t])=>`<button class="btn sm" data-anheat="${k}" aria-pressed="${k===metH}">${t}</button>`).join("")}</div>
     <div class="tablebox"><table class="an-tab an-heattab"><thead><tr><th>Bloco</th>${ORDEM_SEM.map(ds=>`<th class="num">${DSEM_C[ds]}</th>`).join("")}</tr></thead><tbody>
-    <tr class="tot"><td>Todos os blocos</td>${semBloco(todos).map(celula).join("")}</tr>
+    <tr class="tot"><td>${todosSel ? "Todos os blocos" : "Blocos selecionados"}</td>${semBloco(sel).map(celula).join("")}</tr>
     ${topB.map(b=>`<tr><td>${esc(X.nomes[b])}</td>${semBloco([b]).map(celula).join("")}</tr>`).join("")}</tbody></table></div>
-    <p class="note">${metH==="receita" ? "Receita média de cada dia da semana" : esc(MH.nome) + " de cada dia da semana"} e, abaixo, a diferença para ${metH==="receita" ? "a média diária" : "o resultado"} do próprio bloco no período. Verde: acima; laranja: abaixo. ${X.B>15?`Mostrando os 15 blocos de maior receita.`:""}</p>`;
+    <p class="note">${metH==="receita" ? "Receita média de cada dia da semana" : esc(MH.nome) + " de cada dia da semana"} e, abaixo, a diferença para ${metH==="receita" ? "a média diária" : "o resultado"} do próprio bloco no período. Verde: acima; laranja: abaixo. ${sel.length>15?`Mostrando os 15 blocos de maior receita${todosSel?"":" da seleção"}.`:""}</p>`;
 
   /* desempenho */
-  const D = desempenho(X, w);
+  const DT = desempenho(X, w), totSel = todosSel ? DT.tot : agg(X, sel, w.j0, w.j1);
+  const D = todosSel ? DT : {...DT, tot: totSel, linhas: DT.linhas.filter(l=>noSel.has(l.b)).map(l=>({...l, shareR: totSel.r ? l.a.r/totSel.r : 0}))};
   const cont = k => D.linhas.filter(l=>l.status===k).length;
   const recDesc = D.linhas.filter(l=>l.status==="descarte").reduce((s,l)=>s+l.a.r,0);
   const tabDes = `<div class="tablebox"><table class="an-tab"><thead><tr><th>Bloco</th><th class="num">Receita</th><th class="num">% da receita</th><th class="num">Impressões</th><th class="num">eCPM</th><th class="num">Viewability</th><th class="num">Preench.</th><th class="num">Receita/dia: últ. 4 sem.</th><th>Situação</th></tr></thead><tbody>
     ${D.linhas.map(l=>`<tr><td><button class="linkbtn" data-anbloco="${esc(X.blocos[l.b])}">${esc(l.nome)}</button></td><td class="num">${brl(l.a.r)}</td><td class="num">${pct(l.shareR)}</td><td class="num">${num(l.a.i)}</td><td class="num">${brl(l.ecpm)}</td><td class="num ${l.va!=null&&l.va<CRIT.vaBaixa?"neg":""}">${pct(l.va,0)}</td><td class="num ${l.fill!=null&&l.fill<CRIT.fillBaixo?"neg":""}">${pct(l.fill,0)}</td><td class="num ${l.tend>0.02?"pos":l.tend<-0.02?"neg":""}">${var_(l.tend)}</td>
       <td><span class="chip ${STATUS[l.status][0]}">${STATUS[l.status][1]}</span>${l.motivos.length?`<span class="an-motivos">${l.motivos.map(m=>esc(m.t)).join(" · ")}</span>`:""}</td></tr>`).join("")}
   </tbody></table></div>`;
-  const resumoDes = `<div class="kv"><span class="chip ok">Manter: ${cont("manter")}</span><span class="chip">Acompanhar: ${cont("atencao")}</span><span class="chip warn">Otimizar: ${cont("otimizar")}</span><span class="chip bad">Avaliar descarte: ${cont("descarte")}</span>${cont("descarte")?`<span class="note">Os blocos para avaliar descarte somam ${brl(recDesc)} (${pct(D.tot.r?recDesc/D.tot.r:0)} da receita do período).</span>`:""}</div>`;
+  const resumoDes = `<div class="kv"><span class="chip ok">Manter: ${cont("manter")}</span><span class="chip">Acompanhar: ${cont("atencao")}</span><span class="chip warn">Otimizar: ${cont("otimizar")}</span><span class="chip bad">Avaliar descarte: ${cont("descarte")}</span>${cont("descarte")?`<span class="note">Os blocos para avaliar descarte somam ${brl(recDesc)} (${pct(D.tot.r?recDesc/D.tot.r:0)} da receita ${todosSel ? "do período" : "da seleção"}).</span>`:""}</div>`;
 
   /* regras de preço */
   const E = ESTRAT[P.estrat] ? P.estrat : "equilibrada";
@@ -743,7 +745,7 @@ function render(box){
       <div class="an-chart"><canvas id="an-ch-sem" aria-label="${esc(M.nome)} de cada ${DSEM[+P.dsem]} do período"></canvas></div>
       ${tabSem}</div>
     <div class="panel section"><h3>Sazonalidade por bloco</h3>${heat}</div>
-    <div class="panel section"><h3>Desempenho dos blocos</h3>${resumoDes}${tabDes}
+    <div class="panel section"><h3>Desempenho dos blocos${todosSel ? "" : " selecionados"}</h3>${resumoDes}${tabDes}${todosSel ? "" : `<p class="note">% da receita: participação dentro dos blocos selecionados. A situação de cada bloco continua comparada com todos os blocos do site.</p>`}
       <details class="howto"><summary>Critérios da situação</summary><ul class="an-crit">
         <li><b>Viewability</b> abaixo de ${pct(CRIT.vaBaixa,0)} pesa mais; abaixo de ${pct(CRIT.vaAtencao,0)} pede atenção. Compradores pagam menos por impressões pouco vistas.</li>
         <li><b>Preenchimento</b> abaixo de ${pct(CRIT.fillBaixo,0)}: o bloco gera solicitações que não viram receita.</li>
@@ -764,6 +766,7 @@ function render(box){
         <button class="btn sm" id="an-prem-padrao">Voltar às premissas padrão</button></details>
       ${tabPiso}
       ${pisos.some(x=>x.p.insuf) ? `<p class="note">${pisos.filter(x=>x.p.insuf).length} bloco(s) sem entrega suficiente nas últimas 8 semanas (mínimo de 14 dias) ficaram de fora.</p>` : ""}
+      ${todosSel ? "" : `<p class="note">Estimativa calculada só com os ${idxSel.length} blocos selecionados.</p>`}
       <p class="note">*Dias abaixo do piso: em quantos dias das últimas 8 semanas o eCPM médio do bloco ficou abaixo do piso sugerido. A previsão usa os mesmos dias da semana das últimas 6 semanas (mais peso para os recentes) e a tendência das últimas 8 semanas. O piso vem da distribuição do eCPM diário de cada bloco, na mesma moeda e base de receita da planilha.</p>
       <p class="note">O relatório diário mostra o preço médio, não cada lance do leilão. Por isso o piso é um ponto de partida: aplique como regra de preço unificada no GAM em um teste A/B de duas semanas, importe os novos dados e compare receita e preenchimento antes de estender para todo o tráfego.</p></div>
   </div>`;
@@ -872,7 +875,7 @@ async function exportar(pub, R){
 
   const w4 = wb.addWorksheet("Base diária", {views:[{showGridLines:false, state:"frozen", ySplit:4}]}); cab(w4, "Base diária por bloco");
   w4.addRow(["Data","Dia da semana","Bloco","Impressões","Receita","eCPM","Solicitações","Preenchimento","Visíveis","Mensuráveis","Viewability","Cliques"]); head(w4);
-  for(let j=w.j0;j<=w.j1;j++) for(let b=0;b<X.B;b++){ const o = X.M[b][j]; if(!o) continue;
+  const selX = new Set(R.sel || []); for(let j=w.j0;j<=w.j1;j++) for(let b=0;b<X.B;b++){ const o = X.M[b][j]; if(!o || (selX.size && !selX.has(b))) continue;
     w4.addRow([dataDe(X.dias[j]), DSEM[X.dsem[j]], X.nomes[b], o.i, o.r, o.i ? o.r/o.i*1000 : null, o.q, o.q ? Math.min(1,o.i/o.q) : null, o.v, o.m, o.m ? o.v/o.m : null, o.c]); }
   fmtCols(w4, ["dd/mm/yyyy", null, null, INT, MONEY, MONEY, INT, PC, INT, INT, PC, INT]); w4.columns.forEach((c,i)=>c.width = [12,14,42,14,14,10,14,14,14,14,12,10][i]);
   w4.autoFilter = {from:{row:4, column:1}, to:{row:4, column:12}};
