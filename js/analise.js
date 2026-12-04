@@ -39,7 +39,7 @@ const METRICAS = {
 /* ---------- estado ---------- */
 const cache = {};           // pubId → {status, base, idx, erro}
 const st = {imp:null, msg:"", confirmaApagar:false, charts:[]};
-const prefs = pid => { try{ return {periodo:"90", bloco:"__todos", metrica:"receita", dsem:1, estrat:"equilibrada", ...JSON.parse(lsGet("an:"+pid)||"{}")}; }catch(e){ return {periodo:"90", bloco:"__todos", metrica:"receita", dsem:1, estrat:"equilibrada"}; } };
+const prefs = pid => { try{ return {periodo:"90", blocos:[], metrica:"receita", dsem:1, estrat:"equilibrada", ...JSON.parse(lsGet("an:"+pid)||"{}")}; }catch(e){ return {periodo:"90", blocos:[], metrica:"receita", dsem:1, estrat:"equilibrada"}; } };
 const salvarPrefs = (pid, p) => lsSet("an:"+pid, JSON.stringify(p));
 
 /* ---------- leitura da planilha ---------- */
@@ -604,10 +604,14 @@ function render(box){
   if(!P.disp || (P.disp!=="todos" && !XT.disps.includes(P.disp))) P.disp = "todos";
   c.Xs = c.Xs || {};
   const X = P.disp==="todos" ? XT : (c.Xs[P.disp] || (c.Xs[P.disp] = indexar(c.base, P.disp)) || XT);
-  // bloco escolhido pelo nome (o índice muda de um dispositivo para outro)
-  const bSel = P.bloco==="__todos" ? -1 : X.blocos.indexOf(P.bloco);
-  if(bSel < 0) P.bloco = "__todos";
-  const w = janela(X, P), todos = [...Array(X.B).keys()], sel = bSel < 0 ? todos : [bSel];
+  // blocos escolhidos pelo nome (o índice muda de um dispositivo para outro); vazio = todos
+  if(!Array.isArray(P.blocos)) P.blocos = P.bloco && P.bloco!=="__todos" ? [P.bloco] : [];
+  delete P.bloco;
+  const idxSel = P.blocos.map(n => X.blocos.indexOf(n)).filter(b => b >= 0);
+  const todosSel = !idxSel.length || idxSel.length===X.B;
+  const w = janela(X, P), todos = [...Array(X.B).keys()], sel = todosSel ? todos : idxSel;
+  const nomesSel = todosSel ? null : new Set(idxSel.map(b => X.blocos[b]));
+  const rotuloSel = todosSel ? "Todos os blocos" : idxSel.length===1 ? X.nomes[idxSel[0]] : `${idxSel.length} blocos selecionados`;
   const cur = agg(X, sel, w.j0, w.j1), ant = w.ant ? agg(X, sel, w.ant.j0, w.ant.j1) : null;
   const vsAnt = (f) => { if(!ant || ant.dias < w.n*0.5) return ""; const a = f(ant), b = f(cur); if(a==null || b==null || !a) return ""; const v = b/a-1; return `<span class="an-delta ${v>=0?"up":"down"}">${var_(v)} vs período anterior</span>`; };
   const card = (k, v, d) => `<div class="card"><span class="k">${k}</span><span class="v">${v}</span>${d||""}</div>`;
@@ -622,8 +626,8 @@ function render(box){
   /* desempenho por dispositivo (no período e bloco escolhidos, sempre com todos os dispositivos) */
   let porDisp = "";
   if(XT.disps.length){
-    const ini = X.dias[w.j0], fim = X.dias[w.j1], nomeB = bSel < 0 ? null : X.blocos[bSel], acc = {};
-    for(const l of XT.L){ if(l[0] < ini || l[0] > fim || (nomeB && l[1]!==nomeB)) continue; const k = l[8] || "nd";
+    const ini = X.dias[w.j0], fim = X.dias[w.j1], acc = {};
+    for(const l of XT.L){ if(l[0] < ini || l[0] > fim || (nomesSel && !nomesSel.has(l[1]))) continue; const k = l[8] || "nd";
       const a = acc[k] || (acc[k] = {i:0, r:0, q:0, v:0, m:0, c:0, dias:1, qok:false, vok:false}); a.i += l[2]||0; a.r += l[3]||0;
       if(l[4]!=null){ a.q += l[4]; a.qok = true; } if(l[6]!=null){ a.v += l[5]||0; a.m += l[6]; a.vok = true; } }
     const lin = Object.entries(acc).filter(([k])=>k!=="nd").map(([k,a]) => ({k, a, ecpm: METRICAS.ecpm.de(a), va: a.vok ? METRICAS.va.de(a) : null, fill: a.qok ? METRICAS.fill.de(a) : null})).sort((x,y)=>y.a.r-x.a.r);
@@ -649,10 +653,16 @@ function render(box){
   const filtros = `<div class="panel an-filtros">
     <label>Período<select class="in" data-anp="periodo">${opt("30","Últimos 30 dias",P.periodo)}${opt("60","Últimos 60 dias",P.periodo)}${opt("90","Últimos 90 dias",P.periodo)}${opt("180","Últimos 180 dias",P.periodo)}${opt("tudo","Toda a base",P.periodo)}${opt("pers","Personalizado (até 180 dias)",P.periodo)}</select></label>
     ${P.periodo==="pers" ? `<label>De<input type="date" data-anp="ini" value="${X.dias[w.j0]}" min="${X.dias[0]}" max="${X.dias[X.dias.length-1]}"></label><label>Até<input type="date" data-anp="fim" value="${X.dias[w.j1]}" min="${X.dias[0]}" max="${X.dias[X.dias.length-1]}"></label>` : ""}
-    <label>Bloco de anúncio<select class="in" data-anp="bloco">${opt("__todos","Todos os blocos",P.bloco)}${ordemBlocos.map(o=>opt(X.blocos[o.b], X.nomes[o.b], P.bloco)).join("")}</select></label>
+    <div class="an-msel-w"><span class="an-rot">Blocos de anúncio</span><details class="an-msel" id="an-msel"><summary class="in">${esc(rotuloSel)}</summary>
+      <div class="an-msel-pop">
+        <input type="search" class="in" id="an-msel-busca" placeholder="Buscar bloco (ex.: nome da seção)" aria-label="Buscar bloco">
+        <div class="an-msel-acoes"><button type="button" class="linkbtn" id="an-msel-marcar">Marcar os da busca</button><button type="button" class="linkbtn" id="an-msel-limpar">Limpar</button><span class="note" id="an-msel-cont"></span></div>
+        <div class="an-msel-lista">${ordemBlocos.map(o=>`<label class="an-msel-op" data-nome="${esc(norm(X.nomes[o.b]))}"><input type="checkbox" value="${esc(X.blocos[o.b])}" ${!todosSel && idxSel.includes(o.b) ? "checked" : ""}><span>${esc(X.nomes[o.b])}</span><span class="note">${brl(o.r)}</span></label>`).join("")}</div>
+        <div class="an-msel-fim"><button type="button" class="btn sm" id="an-msel-todos">Todos os blocos</button><button type="button" class="btn sm primary" id="an-msel-aplicar">Aplicar</button></div>
+      </div></details></div>
     ${XT.disps.length ? `<div class="an-disp"><span class="an-rot">Dispositivo</span><div class="an-dsem" role="group" aria-label="Dispositivo">${[["todos","Todos"], ...XT.disps.map(d=>[d, DISP[d]])].map(([k,t])=>`<button class="btn sm" data-andisp="${k}" aria-pressed="${k===P.disp}">${t}</button>`).join("")}</div></div>` : ""}
     ${w.ajuste ? `<span class="status bad" style="flex-basis:100%">${esc(w.ajuste)}</span>` : ""}
-    <span class="note">${fmtD(X.dias[w.j0])} a ${fmtD(X.dias[w.j1])} · ${w.n} dias${P.bloco==="__todos" ? ` · ${X.B} blocos` : ""}${P.disp!=="todos" ? ` · ${esc(DISP[P.disp])}` : ""}</span>
+    <span class="note">${fmtD(X.dias[w.j0])} a ${fmtD(X.dias[w.j1])} · ${w.n} dias${todosSel ? ` · ${X.B} blocos` : ` · ${idxSel.length} de ${X.B} blocos`}${P.disp!=="todos" ? ` · ${esc(DISP[P.disp])}` : ""}</span>
   </div>`;
   /* cada gráfico tem a própria escolha de métrica: receita, preenchimento, viewability, eCPM (e impressões na linha do tempo) */
   const metOk = k => METRICAS[k] && (k!=="va"||X.temV) && (k!=="fill"||X.temQ);
@@ -681,7 +691,7 @@ function render(box){
   const tabSem = `<div class="tablebox"><table class="an-tab"><thead><tr><th>Dia</th><th class="num">Média no período</th><th class="num">vs média de todos os dias</th><th class="num">Último</th><th class="num">Último vs 4 anteriores</th><th class="num">Tendência por semana</th></tr></thead><tbody>
     ${linhasSem.map(l=>`<tr${l.ds===+P.dsem?' class="sel"':""}><td><button class="linkbtn" data-andsem="${l.ds}">${DSEM[l.ds]}</button></td><td class="num">${M.fmt(l.media)}</td><td class="num ${l.idx>0.02?"pos":l.idx<-0.02?"neg":""}">${var_(l.idx)}</td><td class="num">${l.ult ? `${M.fmt(l.ult.v)} <span class="note">${fmtDc(l.ult.dia)}</span>` : "—"}</td><td class="num ${l.vsM4>0.02?"pos":l.vsM4<-0.02?"neg":""}">${var_(l.vsM4)}</td><td class="num ${l.tend>0.005?"pos":l.tend<-0.005?"neg":""}">${var_(l.tend)}</td></tr>`).join("")}
   </tbody></table></div>`;
-  const leitura = melhor.length >= 2 ? `<p class="an-leitura">${esc(M.nome)} ${bSel<0?"de todos os blocos":"de "+esc(X.nomes[bSel])}${P.disp!=="todos" ? " no "+esc(DISP[P.disp]) : ""}: o dia mais forte é <b>${DSEM[melhor[0].ds].toLowerCase()}</b> (${var_(melhor[0].idx)} sobre a média) e o mais fraco é <b>${DSEM[melhor[melhor.length-1].ds].toLowerCase()}</b> (${var_(melhor[melhor.length-1].idx)}).</p>` : "";
+  const leitura = melhor.length >= 2 ? `<p class="an-leitura">${esc(M.nome)} ${todosSel ? "de todos os blocos" : idxSel.length===1 ? "de "+esc(X.nomes[idxSel[0]]) : `dos ${idxSel.length} blocos selecionados`}${P.disp!=="todos" ? " no "+esc(DISP[P.disp]) : ""}: o dia mais forte é <b>${DSEM[melhor[0].ds].toLowerCase()}</b> (${var_(melhor[0].idx)} sobre a média) e o mais fraco é <b>${DSEM[melhor[melhor.length-1].ds].toLowerCase()}</b> (${var_(melhor[melhor.length-1].idx)}).</p>` : "";
 
   /* sazonalidade por bloco: métrica escolhida em cada dia da semana, comparada à do próprio bloco no período */
   const metH = ["receita","fill","va","ecpm"].includes(P.metHeat) && (P.metHeat!=="va"||X.temV) && (P.metHeat!=="fill"||X.temQ) ? P.metHeat : "receita";
@@ -811,7 +821,23 @@ function ligar(box, pid, c, dados){
   on("an-prem-padrao", () => { if(P.prem) delete P.prem[dados.E]; salvar(); });
   box.querySelectorAll("[data-anestrat]").forEach(el => el.onclick = () => { P.estrat = el.dataset.anestrat; salvar(); });
   box.querySelectorAll("[data-andisp]").forEach(el => el.onclick = () => { P.disp = el.dataset.andisp; salvar(); });
-  box.querySelectorAll("[data-anbloco]").forEach(el => el.onclick = () => { P.bloco = el.dataset.anbloco; salvarPrefs(pid, P); render(box); window.scrollTo({top:0, behavior:"smooth"}); });
+  box.querySelectorAll("[data-anbloco]").forEach(el => el.onclick = () => { P.blocos = [el.dataset.anbloco]; salvarPrefs(pid, P); render(box); window.scrollTo({top:0, behavior:"smooth"}); });
+  /* seleção de vários blocos: marca, busca e aplica de uma vez */
+  const ms = $("#an-msel");
+  if(ms){
+    const ops = [...ms.querySelectorAll(".an-msel-op")], cks = () => ops.map(o => o.querySelector("input"));
+    const conta = () => { const n = cks().filter(c=>c.checked).length; $("#an-msel-cont").textContent = n ? `${n} marcado${n>1?"s":""}` : "nenhum marcado = todos"; };
+    const busca = $("#an-msel-busca");
+    busca.oninput = () => { const q = norm(busca.value); ops.forEach(o => o.hidden = !!q && !o.dataset.nome.includes(q)); };
+    ms.addEventListener("change", e => { if(e.target.type==="checkbox") conta(); });
+    on("an-msel-marcar", () => { ops.filter(o=>!o.hidden).forEach(o => o.querySelector("input").checked = true); conta(); });
+    on("an-msel-limpar", () => { cks().forEach(c => c.checked = false); conta(); });
+    on("an-msel-todos", () => { P.blocos = []; salvar(); });
+    on("an-msel-aplicar", () => { P.blocos = cks().filter(c=>c.checked).map(c=>c.value); salvar(); });
+    ms.addEventListener("toggle", () => { if(ms.open){ conta(); busca.focus(); } });
+    if(!st.mselFora){ st.mselFora = true; document.addEventListener("click", e => { const m = document.getElementById("an-msel"); if(m && m.open && !m.contains(e.target)) m.open = false; }); }
+    ms.addEventListener("keydown", e => { if(e.key==="Escape"){ ms.open = false; ms.querySelector("summary").focus(); } if(e.key==="Enter" && e.target===busca){ e.preventDefault(); $("#an-msel-marcar").click(); } });
+  }
   on("an-xlsx", () => exportar(ctx.pub(), dados).catch(() => { st.msg = "Não foi possível gerar o Excel agora."; render(box); }));
 }
 
@@ -822,7 +848,7 @@ async function exportar(pub, R){
   const acc = (cor("--accent","#2E7D4F").replace("#","").toUpperCase()), ink = "FF1A1A1A";
   const head = ws => { const r = ws.getRow(ws.lastRow ? ws.lastRow.number : 1); r.font = {bold:true, color:{argb:"FFFFFFFF"}}; r.fill = {type:"pattern", pattern:"solid", fgColor:{argb:"FF"+acc}}; r.alignment = {vertical:"middle"}; r.height = 20; };
   const MONEY = '"R$" #,##0.00', INT = '#,##0', PC = '0.0%';
-  const cab = (ws, titulo) => { ws.addRow([titulo]).font = {bold:true, size:14, color:{argb:ink}}; ws.addRow([`${pub.nome} · ${fmtD(X.dias[w.j0])} a ${fmtD(X.dias[w.j1])}${R.P && R.P.disp!=="todos" ? " · " + DISP[R.P.disp] : ""}`]).font = {color:{argb:"FF5E6857"}}; ws.addRow([]); };
+  const cab = (ws, titulo) => { ws.addRow([titulo]).font = {bold:true, size:14, color:{argb:ink}}; ws.addRow([`${pub.nome} · ${fmtD(X.dias[w.j0])} a ${fmtD(X.dias[w.j1])}${R.P && R.P.disp!=="todos" ? " · " + DISP[R.P.disp] : ""}${R.sel && R.sel.length < X.B ? " · blocos: " + R.sel.map(b=>X.nomes[b]).join(", ") : ""}`]).font = {color:{argb:"FF5E6857"}}; ws.addRow([]); };
   const fmtCols = (ws, fmts) => fmts.forEach((f,i) => { if(f) ws.getColumn(i+1).numFmt = f; });
 
   const w1 = wb.addWorksheet("Blocos", {views:[{showGridLines:false, state:"frozen", ySplit:4}]}); cab(w1, "Desempenho dos blocos");
