@@ -100,7 +100,7 @@ function aplicarReais(D, real, cfg){
       const leg = String(p.legenda||""), ln = norm(leg);
       const j = D.dias.indexOf(p.dia), segDia = j>=0 && seg[j]!=null ? seg[j] : atual;
       return {rede:rk, dia:p.dia, ds:new Date(p.dia + "T12:00:00Z").getUTCDay(), hora: p.hora!=null && p.hora!=="" ? +p.hora : null, tipo: TIPO_IG[p.tipo] || p.tipo || "Post", legenda: leg, tags: tags.filter(t => ln.includes(t)),
-        curt:+p.curt||0, coment:+p.coment||0, compart:+p.compart||0, views: p.views!=null ? +p.views : null, seg: segDia, link: p.link, id: p.id};
+        curt:+p.curt||0, coment:+p.coment||0, compart:+p.compart||0, views: p.views!=null ? +p.views : null, seg: segDia, link: p.link, thumb: p.thumb || null, id: p.id};
     });
     D.redes[rk] = {perfil: cfg[REDES[rk].campo] || (R.perfil && R.perfil.username), seg, segReal: D.dias.map(dia => fotos[dia] && fotos[dia].seg!=null ? +fotos[dia].seg : null), posts, totalPosts: (R.perfil && +R.perfil.publicacoes) || posts.length, real:true};
     D.reais[rk] = R.coletadoEm;
@@ -202,7 +202,7 @@ function coletarInstagram() {
 /** Perfil profissional e público pelo @: seguidores, total de publicações e publicações recentes (com data e hora). */
 function buscarPerfil(handle) {
   const igId = PropertiesService.getScriptProperties().getProperty('IG_ID');
-  const campos = 'id,caption,like_count,comments_count,media_type,media_product_type,timestamp,permalink';
+  const campos = 'id,caption,like_count,comments_count,media_type,media_product_type,timestamp,permalink,media_url,thumbnail_url';
   let perfil = null, posts = [], depois = '';
   for (let p = 0; p < CONFIG.paginas; p++) {
     const media = 'media' + (depois ? '.after(' + depois + ')' : '') + '.limit(50){' + campos + '}';
@@ -216,7 +216,8 @@ function buscarPerfil(handle) {
       posts.push({
         id: m.id, dia: Utilities.formatDate(quando, 'America/Sao_Paulo', 'yyyy-MM-dd'), hora: Number(Utilities.formatDate(quando, 'America/Sao_Paulo', 'H')),
         tipo: m.media_product_type === 'REELS' ? 'REELS' : m.media_type, legenda: String(m.caption || '').slice(0, 400),
-        curt: m.like_count == null ? null : m.like_count, coment: m.comments_count == null ? null : m.comments_count, link: m.permalink
+        curt: m.like_count == null ? null : m.like_count, coment: m.comments_count == null ? null : m.comments_count, link: m.permalink,
+        thumb: m.thumbnail_url || m.media_url || null
       });
     });
     depois = bd.media && bd.media.paging && bd.media.paging.cursors && bd.media.paging.cursors.after;
@@ -290,6 +291,14 @@ function agendar() {
 }
 `;
 }
+
+/* miniatura da publicação: imagem do Instagram (o endereço da Meta expira em alguns dias e é renovado a cada coleta) */
+const thumbHtml = p => {
+  const ok = p.thumb && /^https:\/\//.test(p.thumb);
+  const ph = `<span class="sl-thumb sl-ph" style="--c:${REDES[p.rede].cor}">${esc(String(p.tipo||"").slice(0,1))}</span>`;
+  const img = ok ? `<img class="sl-thumb" src="${esc(p.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'sl-thumb sl-ph',textContent:'${esc(String(p.tipo||"").slice(0,1))}'}))">` : ph;
+  return p.link && /^https:\/\//.test(p.link) ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" aria-label="Abrir publicação">${img}</a>` : img;
+};
 
 /* ---------- nuvem de palavras das legendas ---------- */
 const PARADAS = new Set(("a o e é de da do das dos em no na nos nas um uma uns umas para pra pro por com sem que se ao aos à às ou mas mais menos como quando onde qual quais quem "+
@@ -481,7 +490,9 @@ function render(box){
   const taxaGeral = todosPosts.length ? todosPosts.reduce((s,p)=>s+taxaPost(p),0)/todosPosts.length : null;
   const fConf = forms.filter(f => f.n >= 3), fBest = fConf[0], fPior = fConf.length > 1 ? fConf[fConf.length-1] : null;
   const nomeF = f => f.tipo + (redesSel.length > 1 ? " (" + REDES[f.rede].nome + ")" : "");
+  const cardsF = forms.slice(0, 6).map(f => `<div class="card sl-fcard${fBest && f===fBest ? " sl-fbest" : ""}"><span class="k"><i class="sl-dot" style="background:${REDES[f.rede].cor}"></i>${esc(nomeF(f))}</span><span class="v">${pct(f.taxaM,2)}</span><span class="note">taxa de engajamento · ${num(f.n)} publicações · ${num(f.engM)} interações por post</span>${taxaGeral ? `<span class="an-delta ${f.taxaM>=taxaGeral?"up":"down"}">${var_(f.taxaM/taxaGeral-1)} vs média</span>` : ""}</div>`).join("");
   const formato = !forms.length ? "" : `<div class="panel section"><h3>Desempenho por formato</h3>
+    <div class="cards an-kpis sl-fcards">${cardsF}</div>
     ${fBest && taxaGeral ? `<p class="an-leitura"><b>${esc(nomeF(fBest))}</b> é o formato com maior taxa de engajamento (${pct(fBest.taxaM,2)}, ${var_(fBest.taxaM/taxaGeral-1)} sobre a média)${fPior ? `; <b>${esc(nomeF(fPior))}</b> é o de menor (${pct(fPior.taxaM,2)})` : ""}.</p>` : ""}
     <div class="tablebox"><table class="an-tab"><thead><tr><th>Formato</th><th>Rede</th><th class="num">Publicações</th><th class="num">% das publicações</th><th class="num">Engajamento médio</th><th class="num">Curtidas médias</th><th class="num">Comentários médios</th><th class="num">Taxa de engajamento</th></tr></thead><tbody>
     ${forms.map(f=>`<tr><td><b>${esc(f.tipo)}</b></td><td class="sl-rede"><i class="sl-dot" style="background:${REDES[f.rede].cor}"></i>${REDES[f.rede].nome}</td><td class="num">${num(f.n)}</td><td class="num">${pct(f.n/todosPosts.length,0)}</td><td class="num">${num(f.engM)}</td><td class="num">${num(f.curtM)}</td><td class="num">${num(f.comentM)}</td><td class="num${fBest && f===fBest?" an-best":""}">${pct(f.taxaM,2)}</td></tr>`).join("")}
@@ -547,8 +558,8 @@ function render(box){
     <div class="an-dsem" role="group" aria-label="Mostrar"><span class="an-rot">Mostrar</span><button class="btn sm" data-sllado="melhores" aria-pressed="${!piores}">Melhores</button><button class="btn sm" data-sllado="piores" aria-pressed="${piores}">Piores</button></div>
     ${piores ? `<p class="note">As 10 publicações com menor resultado no período, sem contar as dos últimos 2 dias, que ainda estão recebendo curtidas e comentários. Compare com as melhores para ver o que evitar: formato, horário, tema da legenda.</p>` : ""}
     <div class="an-dsem" role="group" aria-label="Ordenar por"><span class="an-rot">Ordenar</span>${Object.entries(ordens).map(([k,[t]])=>`<button class="btn sm" data-slordem="${k}" aria-pressed="${k===ord}">${t}</button>`).join("")}</div>
-    <div class="tablebox"><table class="an-tab sl-top"><thead><tr><th>#</th><th>Rede</th><th>Data</th><th>Tipo</th><th>Publicação</th><th class="num">Curtidas</th><th class="num">Comentários</th><th class="num">Compart.</th><th class="num">Visualizações</th><th class="num">Engajamento</th><th class="num">Taxa</th></tr></thead><tbody>
-    ${top.map((p,i)=>`<tr><td>${i+1}</td><td class="sl-rede"><i class="sl-dot" style="background:${REDES[p.rede].cor}"></i>${REDES[p.rede].nome}</td><td>${fmtD(p.dia)} <span class="note">${DSEM_C[p.ds]}</span></td><td>${esc(p.tipo)}</td><td class="sl-leg">${p.link && /^https:\/\//.test(p.link) ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.legenda || "(sem legenda)")}</a>` : esc(p.legenda)}</td><td class="num">${num(p.curt)}</td><td class="num">${num(p.coment)}</td><td class="num">${num(p.compart)}</td><td class="num">${p.views!=null?num(p.views):"—"}</td><td class="num"><b>${num(engPost(p))}</b></td><td class="num">${pct(taxaPost(p),2)}</td></tr>`).join("")}
+    <div class="tablebox"><table class="an-tab sl-top"><thead><tr><th>#</th><th>Imagem</th><th>Data</th><th>Tipo</th><th>Publicação</th><th class="num">Curtidas</th><th class="num">Comentários</th><th class="num">Compart.</th><th class="num">Visualizações</th><th class="num">Engajamento</th><th class="num">Taxa</th></tr></thead><tbody>
+    ${top.map((p,i)=>`<tr><td>${i+1}</td><td>${thumbHtml(p)}</td><td>${fmtD(p.dia)} <span class="note">${DSEM_C[p.ds]}</span></td><td class="sl-rede"><i class="sl-dot" style="background:${REDES[p.rede].cor}" title="${REDES[p.rede].nome}"></i>${esc(p.tipo)}</td><td class="sl-leg">${p.link && /^https:\/\//.test(p.link) ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.legenda || "(sem legenda)")}</a>` : esc(p.legenda)}</td><td class="num">${num(p.curt)}</td><td class="num">${num(p.coment)}</td><td class="num">${num(p.compart)}</td><td class="num">${p.views!=null?num(p.views):"—"}</td><td class="num"><b>${num(engPost(p))}</b></td><td class="num">${pct(taxaPost(p),2)}</td></tr>`).join("")}
     </tbody></table></div></div>`;
 
   /* hashtags */
