@@ -451,13 +451,12 @@ function render(box){
     </tbody></table></div></div>`;
 
   box.innerHTML = `<div class="an">${head}${aviso}${filtros}${kpis}${porRede}
-    <div class="panel section"><h3>Crescimento de seguidores</h3><div class="an-chart"><canvas id="sl-ch-seg" aria-label="Crescimento de seguidores por rede"></canvas></div><p class="note">Variação acumulada desde o início do período, para comparar redes de tamanhos diferentes.</p></div>
     <div class="panel section"><h3>Engajamento por dia</h3><div class="an-chart"><canvas id="sl-ch-eng" aria-label="Engajamento por dia"></canvas></div></div>
     ${semana}${tabTop}</div>`;
 
   /* gráficos */
   const labels = D.dias.slice(j0, j1+1).map(fmtDc);
-  grafico("sl-ch-seg", {type:"line", data:{labels, datasets: redesSel.map(rk => { const s = D.redes[rk].seg, b = s.slice(j0, j1+1).find(v=>v!=null); return {label:REDES[rk].nome, data:s.slice(j0, j1+1).map(v=>b ? v/b-1 : null), borderColor:REDES[rk].cor, backgroundColor:REDES[rk].cor, borderWidth:2, pointRadius:0, pointHoverRadius:4}; })},
+  if(false) grafico("sl-ch-seg", {type:"line", data:{labels, datasets: redesSel.map(rk => { const s = D.redes[rk].seg, b = s.slice(j0, j1+1).find(v=>v!=null); return {label:REDES[rk].nome, data:s.slice(j0, j1+1).map(v=>b ? v/b-1 : null), borderColor:REDES[rk].cor, backgroundColor:REDES[rk].cor, borderWidth:2, pointRadius:0, pointHoverRadius:4}; })},
     options:{plugins:{tooltip:{callbacks:{label: it => `${it.dataset.label}: ${var_(it.parsed.y)}`}}}, scales:{y:{ticks:{callback: v => (v*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%"}}}}});
   grafico("sl-ch-eng", {type:"bar", data:{labels, datasets: redesSel.map(rk => ({label:REDES[rk].nome, data: D.dias.slice(j0, j1+1).map(dia => res[rk].posts.filter(p=>p.dia===dia).reduce((s,p)=>s+engPost(p),0)), backgroundColor:REDES[rk].cor, borderRadius:3, borderSkipped:"start"}))},
     options:{scales:{x:{stacked:true, grid:{display:false}}, y:{stacked:true, beginAtZero:true, grid:{color:cor("--line","#E1E9D5")}, ticks:{callback: v => Number(v).toLocaleString("pt-BR",{notation:"compact"})}}}, plugins:{tooltip:{callbacks:{label: it => `${it.dataset.label}: ${num(it.parsed.y)}`}}}}});
