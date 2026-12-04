@@ -388,6 +388,7 @@ function render(box){
     <span class="note">${fmtD(D.dias[j0])} a ${fmtD(D.dias[j1])} · ${n} dias</span></div>`;
   const comReais = ativas.filter(rk => D.reais[rk]), exemplo = ativas.filter(rk => !D.reais[rk]);
   const aviso = !comReais.length ? `<div class="sysmsg sl-aviso"><b>Protótipo com dados de exemplo.</b> Os números abaixo são simulados a partir dos perfis cadastrados, para validar a interface. A coleta real entra quando a fonte de dados for ligada.</div>`
+    : !exemplo.length ? ""
     : `<div class="sysmsg sl-aviso ${exemplo.length?"":"ok"}"><b>${comReais.map(rk=>REDES[rk].nome).join(", ")}: dados reais</b> (última coleta ${new Date(D.reais[comReais[0]]).toLocaleString("pt-BR",{dateStyle:"short", timeStyle:"short"})}).${exemplo.length ? ` ${exemplo.map(rk=>REDES[rk].nome).join(" e ")}: <b>dados de exemplo</b>, até a fonte ser ligada.` : ""}</div>`;
 
   const card = (k, v, d) => `<div class="card"><span class="k">${k}</span><span class="v">${v}</span>${d||""}</div>`;
