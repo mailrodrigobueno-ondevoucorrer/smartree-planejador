@@ -309,7 +309,7 @@ function renderConfig(box){
       </div>
     </div>
     <div class="panel section"><h3>Hashtags monitoradas</h3>
-      <p class="note">Assuntos acompanhados em todas as redes: volume de publicações, engajamento e os posts de maior alcance com cada hashtag.</p>
+      <p class="note">As hashtags ficam guardadas, mas o quadro de hashtags está fora da aba: a busca por hashtag do Instagram depende da aprovação do recurso "Instagram Public Content Access" pela Meta.</p>
       <div class="sl-tags">${tags.length ? tags.map((t,i)=>`<span class="chip accent sl-tag">${esc(normTag(t))}${ro?"":`<button class="sl-x" data-slrm="${i}" aria-label="Remover ${esc(normTag(t))}">×</button>`}</span>`).join("") : `<span class="note">Nenhuma hashtag cadastrada.</span>`}</div>
       ${ro?"":`<div class="sl-add"><input type="text" id="sl-nova" placeholder="#hashtag (separe várias por vírgula)" value="${esc(st.novaTag)}"><button class="btn sm" id="sl-addtag">Adicionar</button></div>`}
     </div>
@@ -346,10 +346,9 @@ function painelColeta(d, ro){
       <li><b>Token:</b> no Explorador da Graph API (developers.facebook.com/tools/explorer), escolha o app, peça um token de usuário com as permissões <b>instagram_basic</b>, <b>instagram_manage_insights</b>, <b>pages_show_list</b>, <b>pages_read_engagement</b> e <b>business_management</b> (se a página foi ligada pelo Meta Business, inclua também <b>ads_read</b>), e autorize a página e o Instagram da SmarTree.</li>
       <li><b>Token de longa duração:</b> no Depurador de token de acesso (developers.facebook.com/tools/debug/accesstoken), cole o token e clique em <b>Estender token de acesso</b>. Ele vale cerca de 60 dias.</li>
       <li><b>Script:</b> em script.google.com › Novo projeto, cole o script abaixo, coloque o token na função <b>salvarTokenMeta</b> e rode-a. Depois rode <b>coletarInstagram</b> (autorize o acesso) e confira aqui o status "Dados reais". Por fim, rode <b>agendar</b>.</li>
-      <li><b>Hashtags:</b> a coleta também tenta a busca por hashtag do Instagram. Se a Meta não liberar para o app, o registro mostra "Hashtags não coletadas" e o restante da coleta continua normalmente. Ao mudar as hashtags, copie o script de novo.</li>
-      <li>Quando o token vencer, a coleta para e o script avisa: gere outro (passos 4 e 5) e rode salvarTokenMeta de novo.</li></ol></details>
+            <li>Quando o token vencer, a coleta para e o script avisa: gere outro (passos 4 e 5) e rode salvarTokenMeta de novo.</li></ol></details>
     <div class="codehead"><b>Código.gs</b><button class="btn sm" id="sl-copiar">Copiar script</button></div>
-    <pre class="code" id="sl-code">${esc(scriptMeta(pub, pid, g.row.token, handle, 6, (d.social||{}).hashtags))}</pre>
+    <pre class="code" id="sl-code">${esc(scriptMeta(pub, pid, g.row.token, handle, 6, []))}</pre>
     <p class="note">O script contém o código de integração deste publisher (o mesmo de outras coletas dele). Se ele vazar, gere um novo código e troque os scripts.</p>`;
   return `<div class="panel section"><h3>Fonte dos dados</h3>
     <div class="sl-fontes"><div><b>Instagram</b> ${status("instagram")}</div><div><b>Facebook</b> ${status("facebook")}</div><div><b>TikTok</b> ${status("tiktok")}</div></div>
@@ -454,7 +453,7 @@ function render(box){
   box.innerHTML = `<div class="an">${head}${aviso}${filtros}${kpis}${porRede}
     <div class="panel section"><h3>Crescimento de seguidores</h3><div class="an-chart"><canvas id="sl-ch-seg" aria-label="Crescimento de seguidores por rede"></canvas></div><p class="note">Variação acumulada desde o início do período, para comparar redes de tamanhos diferentes.</p></div>
     <div class="panel section"><h3>Engajamento por dia</h3><div class="an-chart"><canvas id="sl-ch-eng" aria-label="Engajamento por dia"></canvas></div></div>
-    ${semana}${tabTop}${hashtags}</div>`;
+    ${semana}${tabTop}</div>`;
 
   /* gráficos */
   const labels = D.dias.slice(j0, j1+1).map(fmtDc);
@@ -462,7 +461,7 @@ function render(box){
     options:{plugins:{tooltip:{callbacks:{label: it => `${it.dataset.label}: ${var_(it.parsed.y)}`}}}, scales:{y:{ticks:{callback: v => (v*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%"}}}}});
   grafico("sl-ch-eng", {type:"bar", data:{labels, datasets: redesSel.map(rk => ({label:REDES[rk].nome, data: D.dias.slice(j0, j1+1).map(dia => res[rk].posts.filter(p=>p.dia===dia).reduce((s,p)=>s+engPost(p),0)), backgroundColor:REDES[rk].cor, borderRadius:3, borderSkipped:"start"}))},
     options:{scales:{x:{stacked:true, grid:{display:false}}, y:{stacked:true, beginAtZero:true, grid:{color:cor("--line","#E1E9D5")}, ticks:{callback: v => Number(v).toLocaleString("pt-BR",{notation:"compact"})}}}, plugins:{tooltip:{callbacks:{label: it => `${it.dataset.label}: ${num(it.parsed.y)}`}}}}});
-  if(tags.length){ const h = D.hashtags[tagSel]; grafico("sl-ch-tag", {type:"line", data:{labels, datasets:[{label:tagSel, data:h.vol.slice(j0, j1+1), borderColor:cor("--accent-strong","#1F6B45"), backgroundColor:cor("--accent-strong","#1F6B45"), borderWidth:2, pointRadius:0, pointHoverRadius:4}]}, options:{plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}}}}); }
+  if(false && tags.length){ const h = D.hashtags[tagSel]; grafico("sl-ch-tag", {type:"line", data:{labels, datasets:[{label:tagSel, data:h.vol.slice(j0, j1+1), borderColor:cor("--accent-strong","#1F6B45"), backgroundColor:cor("--accent-strong","#1F6B45"), borderWidth:2, pointRadius:0, pointHoverRadius:4}]}, options:{plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}}}}); }
 
   box.querySelectorAll("[data-slp]").forEach(el => el.onchange = () => { P[el.dataset.slp] = el.value; salvar(); });
   box.querySelectorAll("[data-slrede]").forEach(el => el.onclick = () => { P.rede = el.dataset.slrede; salvar(); });
