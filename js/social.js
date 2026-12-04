@@ -101,6 +101,14 @@ function aplicarReais(D, real, cfg){
     D.redes[rk] = {perfil: cfg[REDES[rk].campo] || (R.perfil && R.perfil.username), seg, segReal: D.dias.map(dia => fotos[dia] && fotos[dia].seg!=null ? +fotos[dia].seg : null), posts, totalPosts: (R.perfil && +R.perfil.publicacoes) || posts.length, real:true};
     D.reais[rk] = R.coletadoEm;
   }
+  // hashtags com dados reais: publicações recentes encontradas por dia e as de maior engajamento
+  for(const [t, H] of Object.entries(real.hashtags||{})){
+    if(!D.hashtags[t] || !H || !H.dias) continue;
+    const vol = D.dias.map(dia => H.dias[dia] ? +H.dias[dia].recentes||0 : null);
+    const eng = D.dias.map(dia => H.dias[dia] && +H.dias[dia].recentes ? (+H.dias[dia].engRecentes||0)/(+H.dias[dia].recentes) : null);
+    const top = Object.values(H.posts||{}).map(p => ({perfil:"Publicação pública", rede:"instagram", dia:p.dia, legenda:String(p.legenda||""), eng:(+p.curt||0)+(+p.coment||0), link:p.link})).filter(p=>p.dia).sort((a,b)=>b.eng-a.eng).slice(0, 6);
+    D.hashtags[t] = {vol, eng, top, real:true, coletadoEm:H.coletadoEm};
+  }
   return D;
 }
 
@@ -119,7 +127,7 @@ async function gerarInteg(pid){
   if(r.error) throw r.error;
   await carregarInteg(pid);
 }
-function scriptMeta(pub, pid, token, handle, hora){
+function scriptMeta(pub, pid, token, handle, hora, tags){
   const lit = v => JSON.stringify(String(v ?? ""));
   return `/**
  * SmarTree · Social Listening · coleta diária do Instagram (API oficial da Meta, Business Discovery)
@@ -143,7 +151,8 @@ const CONFIG = {
   chavePublica: ${lit(ctx.sbKey)},
   codigoIntegracao: ${lit(token)},
   versaoApi: 'v23.0',          // versão da API da Meta; atualize se a Meta avisar que expirou
-  paginas: 3                   // até 3 x 50 publicações por coleta
+  paginas: 3,                  // até 3 x 50 publicações por coleta
+  hashtags: ${JSON.stringify((tags||[]).map(t => String(t).replace(/^#/,"")))}   // busca por hashtag no Instagram (até 30 diferentes por semana)
 };
 
 function salvarTokenMeta() {
@@ -194,6 +203,45 @@ function coletarInstagram() {
   });
   if (resp.getResponseCode() >= 300) throw new Error('A SmarTree recusou os dados (' + resp.getResponseCode() + '): ' + resp.getContentText().slice(0, 300));
   Logger.log('@' + perfil.username + ': ' + perfil.seguidores + ' seguidores, ' + posts.length + ' publicações enviadas.');
+  if (CONFIG.hashtags.length) {
+    try { coletarHashtags(); }
+    catch (e) { Logger.log('Hashtags não coletadas: ' + e.message); }
+  }
+}
+
+/** Busca as publicações recentes e as mais populares de cada hashtag (API de busca por hashtag da Meta). */
+function coletarHashtags() {
+  const props = PropertiesService.getScriptProperties(), igId = props.getProperty('IG_ID');
+  const campos = 'id,caption,like_count,comments_count,media_type,timestamp,permalink';
+  const envio = {};
+  CONFIG.hashtags.forEach(function (tag) {
+    const chave = 'TAG_' + tag.toLowerCase();
+    let tagId = props.getProperty(chave);
+    if (!tagId) {
+      const r = meta('ig_hashtag_search', 'id', '&user_id=' + igId + '&q=' + encodeURIComponent(tag));
+      tagId = r.data && r.data[0] && r.data[0].id;
+      if (!tagId) { Logger.log('#' + tag + ': hashtag não encontrada.'); return; }
+      props.setProperty(chave, tagId);
+    }
+    const recentes = (meta(tagId + '/recent_media', campos, '&user_id=' + igId + '&limit=50').data) || [];
+    const populares = (meta(tagId + '/top_media', campos, '&user_id=' + igId + '&limit=50').data) || [];
+    const mapa = {};
+    recentes.concat(populares).forEach(function (m) {
+      mapa[m.id] = { id: m.id, dia: Utilities.formatDate(new Date(m.timestamp), 'America/Sao_Paulo', 'yyyy-MM-dd'), legenda: String(m.caption || '').slice(0, 300),
+        curt: m.like_count == null ? null : m.like_count, coment: m.comments_count == null ? null : m.comments_count, link: m.permalink };
+    });
+    const engRecentes = recentes.reduce(function (s, m) { return s + (m.like_count || 0) + (m.comments_count || 0); }, 0);
+    envio['#' + tag.toLowerCase()] = { recentes: recentes.length, engRecentes: engRecentes, posts: Object.keys(mapa).map(function (k) { return mapa[k]; }) };
+    Logger.log('#' + tag + ': ' + recentes.length + ' recentes, ' + populares.length + ' populares.');
+  });
+  if (!Object.keys(envio).length) return;
+  const hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
+  const resp = UrlFetchApp.fetch(CONFIG.supabaseUrl + '/rest/v1/rpc/social_hashtags', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { apikey: CONFIG.chavePublica, Authorization: 'Bearer ' + CONFIG.chavePublica },
+    payload: JSON.stringify({ p_publisher: CONFIG.publisher, p_token: CONFIG.codigoIntegracao, p_dia: hoje, p_tags: envio })
+  });
+  if (resp.getResponseCode() >= 300) throw new Error('A SmarTree recusou as hashtags (' + resp.getResponseCode() + '): ' + resp.getContentText().slice(0, 300));
 }
 
 function meta(caminho, campos, extra) {
@@ -203,7 +251,7 @@ function meta(caminho, campos, extra) {
   const j = JSON.parse(resp.getContentText() || '{}');
   if (j.error) {
     if (j.error.code === 190) throw new Error('O token da Meta expirou ou foi revogado. Gere um novo (passos 4 e 5 do roteiro) e rode salvarTokenMeta() de novo.');
-    if (j.error.code === 10 || j.error.code === 200) throw new Error('A Meta recusou por falta de permissão no token (' + j.error.message + '). Gere o token de novo com instagram_basic, instagram_manage_insights, pages_show_list, pages_read_engagement e business_management (e ads_read se a página foi ligada pelo Meta Business), estenda e rode salvarTokenMeta.');
+    if ((j.error.code === 10 || j.error.code === 200) && caminho.indexOf('hashtag') < 0 && caminho.indexOf('_media') < 0) throw new Error('A Meta recusou por falta de permissão no token (' + j.error.message + '). Gere o token de novo com instagram_basic, instagram_manage_insights, pages_show_list, pages_read_engagement e business_management (e ads_read se a página foi ligada pelo Meta Business), estenda e rode salvarTokenMeta.');
     throw new Error('Erro da Meta (' + j.error.code + '): ' + j.error.message);
   }
   return j;
@@ -298,9 +346,10 @@ function painelColeta(d, ro){
       <li><b>Token:</b> no Explorador da Graph API (developers.facebook.com/tools/explorer), escolha o app, peça um token de usuário com as permissões <b>instagram_basic</b>, <b>instagram_manage_insights</b>, <b>pages_show_list</b>, <b>pages_read_engagement</b> e <b>business_management</b> (se a página foi ligada pelo Meta Business, inclua também <b>ads_read</b>), e autorize a página e o Instagram da SmarTree.</li>
       <li><b>Token de longa duração:</b> no Depurador de token de acesso (developers.facebook.com/tools/debug/accesstoken), cole o token e clique em <b>Estender token de acesso</b>. Ele vale cerca de 60 dias.</li>
       <li><b>Script:</b> em script.google.com › Novo projeto, cole o script abaixo, coloque o token na função <b>salvarTokenMeta</b> e rode-a. Depois rode <b>coletarInstagram</b> (autorize o acesso) e confira aqui o status "Dados reais". Por fim, rode <b>agendar</b>.</li>
+      <li><b>Hashtags:</b> a coleta também tenta a busca por hashtag do Instagram. Se a Meta não liberar para o app, o registro mostra "Hashtags não coletadas" e o restante da coleta continua normalmente. Ao mudar as hashtags, copie o script de novo.</li>
       <li>Quando o token vencer, a coleta para e o script avisa: gere outro (passos 4 e 5) e rode salvarTokenMeta de novo.</li></ol></details>
     <div class="codehead"><b>Código.gs</b><button class="btn sm" id="sl-copiar">Copiar script</button></div>
-    <pre class="code" id="sl-code">${esc(scriptMeta(pub, pid, g.row.token, handle, 6))}</pre>
+    <pre class="code" id="sl-code">${esc(scriptMeta(pub, pid, g.row.token, handle, 6, (d.social||{}).hashtags))}</pre>
     <p class="note">O script contém o código de integração deste publisher (o mesmo de outras coletas dele). Se ele vazar, gere um novo código e troque os scripts.</p>`;
   return `<div class="panel section"><h3>Fonte dos dados</h3>
     <div class="sl-fontes"><div><b>Instagram</b> ${status("instagram")}</div><div><b>Facebook</b> ${status("facebook")}</div><div><b>TikTok</b> ${status("tiktok")}</div></div>
@@ -385,12 +434,13 @@ function render(box){
   const tags = Object.keys(D.hashtags);
   if(P.tag && !tags.includes(P.tag)) P.tag = "";
   const tagSel = P.tag || tags[0];
-  const somaJ = (arr, x0, x1) => arr.slice(x0, x1+1).reduce((s,v)=>s+v,0);
+  const somaJ = (arr, x0, x1) => arr.slice(x0, x1+1).reduce((s,v)=>s+(v||0),0);
+  const tagsReais = tags.filter(t => D.hashtags[t].real);
   const linTags = tags.map(t => { const h = D.hashtags[t], vol = somaJ(h.vol, j0, j1), volA = a0>=0 ? somaJ(h.vol, a0, a1) : null, proprios = todosPosts.filter(p=>p.tags.includes(t));
     return {t, vol, var: volA ? vol/volA - 1 : null, eng: vol ? somaJ(h.eng.map((e,i)=>e*h.vol[i]), j0, j1)/vol : null, proprios: proprios.length, engProprio: proprios.length ? proprios.reduce((s,p)=>s+engPost(p),0)/proprios.length : null}; }).sort((a,b)=>b.vol-a.vol);
   const subindo = linTags.filter(x=>x.var!=null).sort((a,b)=>b.var-a.var)[0];
-  const hashtags = !tags.length ? `<div class="panel section"><h3>Hashtags monitoradas</h3><p class="note">Nenhuma hashtag cadastrada. Cadastre em Configurar publisher › Hashtags monitoradas.</p></div>` : `<div class="panel section"><h3>Hashtags monitoradas <span class="chip warn sl-mini">dados de exemplo</span></h3>
-    <p class="note">Volume, engajamento e publicações de outros perfis com as hashtags ainda são simulados. Só a coluna "Posts do publisher com a hashtag" usa as publicações reais das redes já coletadas.</p>
+  const hashtags = !tags.length ? `<div class="panel section"><h3>Hashtags monitoradas</h3><p class="note">Nenhuma hashtag cadastrada. Cadastre em Configurar publisher › Hashtags monitoradas.</p></div>` : `<div class="panel section"><h3>Hashtags monitoradas ${tagsReais.length===tags.length ? `<span class="chip ok sl-mini">Instagram · dados reais</span>` : tagsReais.length ? `<span class="chip ok sl-mini">${tagsReais.length} com dados reais</span>` : `<span class="chip warn sl-mini">dados de exemplo</span>`}</h3>
+    <p class="note">${tagsReais.length ? `Dados reais vêm da busca por hashtag do Instagram: "publicações" é a soma das publicações recentes encontradas a cada coleta diária (a Meta não informa o total de uso de uma hashtag), e a lista mostra as de maior engajamento. ${tagsReais.length<tags.length ? "As demais hashtags ainda estão com dados de exemplo." : ""}` : `Volume, engajamento e publicações de outros perfis com as hashtags ainda são simulados. Só a coluna "Posts do publisher com a hashtag" usa as publicações reais das redes já coletadas.`}</p>
     ${subindo ? `<p class="an-leitura">${subindo.var > 0 ? `<b>${esc(subindo.t)}</b> é a hashtag que mais cresce (${var_(subindo.var)} em publicações sobre o período anterior).` : `Nenhuma hashtag cresceu sobre o período anterior; a que menos caiu foi <b>${esc(subindo.t)}</b> (${var_(subindo.var)}).`} ${linTags[0] ? `<b>${esc(linTags[0].t)}</b> tem o maior volume: ${num(linTags[0].vol)} publicações no período.` : ""}</p>` : ""}
     <div class="tablebox"><table class="an-tab"><thead><tr><th>Hashtag</th><th class="num">Publicações no período</th><th class="num">vs período anterior</th><th class="num">Engajamento médio por post</th><th class="num">Posts do publisher com a hashtag</th><th class="num">Engajamento médio dos posts do publisher</th></tr></thead><tbody>
     ${linTags.map(x=>`<tr${x.t===tagSel?' class="sel"':""}><td><button class="linkbtn" data-sltag="${esc(x.t)}">${esc(x.t)}</button></td><td class="num">${num(x.vol)}</td><td class="num ${x.var>0.02?"pos":x.var<-0.02?"neg":""}">${var_(x.var)}</td><td class="num">${num(x.eng)}</td><td class="num">${num(x.proprios)}</td><td class="num">${num(x.engProprio)}</td></tr>`).join("")}
@@ -398,7 +448,7 @@ function render(box){
     <h3 class="sl-sub">${esc(tagSel)}: publicações por dia</h3>
     <div class="an-chart"><canvas id="sl-ch-tag" aria-label="Publicações por dia com ${esc(tagSel)}"></canvas></div>
     <div class="tablebox"><table class="an-tab"><thead><tr><th>Publicações de maior alcance com ${esc(tagSel)}</th><th>Rede</th><th>Data</th><th class="num">Engajamento</th></tr></thead><tbody>
-    ${D.hashtags[tagSel].top.map(p=>`<tr><td><b>${esc(p.perfil)}</b> <span class="sl-leg">${esc(p.legenda)}</span></td><td class="sl-rede"><i class="sl-dot" style="background:${REDES[p.rede].cor}"></i>${REDES[p.rede].nome}</td><td>${fmtD(p.dia)}</td><td class="num">${num(p.eng)}</td></tr>`).join("")}
+    ${D.hashtags[tagSel].top.map(p=>`<tr><td><b>${esc(p.perfil)}</b> <span class="sl-leg">${p.link && /^https:\/\//.test(p.link) ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.legenda || "(sem legenda)")}</a>` : esc(p.legenda)}</span></td><td class="sl-rede"><i class="sl-dot" style="background:${REDES[p.rede].cor}"></i>${REDES[p.rede].nome}</td><td>${fmtD(p.dia)}</td><td class="num">${num(p.eng)}</td></tr>`).join("")}
     </tbody></table></div></div>`;
 
   box.innerHTML = `<div class="an">${head}${aviso}${filtros}${kpis}${porRede}
