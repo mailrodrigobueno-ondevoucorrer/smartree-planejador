@@ -487,7 +487,7 @@ function render(box){
 
   box.innerHTML = `<div class="an">${head}${aviso}${filtros}${kpis}${porRede}
     <div class="panel section"><h3>Engajamento por dia</h3><div class="an-chart"><canvas id="sl-ch-eng" aria-label="Engajamento por dia"></canvas></div></div>
-    ${semana}${tabTop}${nuvemHtml}</div>`;
+    ${semana}${nuvemHtml}${tabTop}</div>`;
 
   /* gráficos */
   const labels = D.dias.slice(j0, j1+1).map(fmtDc);
