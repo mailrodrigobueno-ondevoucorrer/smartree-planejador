@@ -103,6 +103,19 @@ Cada publisher abre no próprio subdomínio, com o código do publisher: `market
 
 O `config.js` já traz `dominioBase: "smartree.com.br"`: o site reconhece o publisher pelo subdomínio, mostra o logo e as cores dele na tela de login e gera os convites com o endereço certo. Rode uma vez [`supabase/migracoes/003_marca_publica.sql`](supabase/migracoes/003_marca_publica.sql) em projetos criados antes desta função.
 
+## Produto combinado: módulos e perfis
+
+Um cliente pode contratar um, dois ou os três módulos: em **Configurar publisher › Dados do publisher › Módulos contratados**. Cada usuário tem um perfil:
+
+| Perfil | Vê |
+|---|---|
+| Master | Todos os módulos contratados e a aba **Equipe**, onde convida pessoas, define e troca perfis e remove acessos |
+| Comercial | Planejador de propostas |
+| BI | Análise de receita |
+| Marketing | Social listening |
+
+O isolamento vale no banco (funções `pode()` e `meu_perfil()`): um usuário só lê os dados dos módulos do próprio perfil. Rode uma vez [`supabase/migracoes/010_perfis_modulos.sql`](supabase/migracoes/010_perfis_modulos.sql); os usuários atuais viram Master. O admin escolhe o perfil ao convidar em **Usuários** e pode usar **Ver como…** para conferir a visão de cada perfil.
+
 ## Módulo Análise de Receita
 
 Escolha o módulo em **Configurar publisher › Dados do publisher › Módulo** (ou ao criar o publisher). Os usuários desse publisher passam a ver só a aba **Análise de receita**.

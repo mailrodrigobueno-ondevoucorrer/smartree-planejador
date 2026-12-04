@@ -65,7 +65,7 @@ function aplicarMarca(pub){
   txt.textContent = (pub && pub.nome) || "SmarTree";
 }
 const AUTO_PADRAO = () => ({modo:"email", relatorio:"", planilhaUrl:"", aba:"inventario_planejador", frequencia:"semanal", hora:8});
-const novoPublisher = (nome, dominio, modulo) => ({modulo:modulo==="analise"?"analise":"planejador", marca:MARCA_PADRAO(), auto:AUTO_PADRAO(), nome, dominio:dominio||"", networkCode:"", contato:"", deducao:20, tetoOcupacao:30, premioGeo:0, premioSeg:0, chaveSegmento:"", segmentos:[], cpmValidado:false, pageviewsMes:0, formatos:FORMATOS_PADRAO(), ignorar:[], inventario:null, criadoEm:new Date().toISOString()});
+const novoPublisher = (nome, dominio, modulos) => ({modulos: (modulos && modulos.length ? modulos : ["planejador"]), modulo: (modulos && modulos[0]) || "planejador", marca:MARCA_PADRAO(), auto:AUTO_PADRAO(), nome, dominio:dominio||"", networkCode:"", contato:"", deducao:20, tetoOcupacao:30, premioGeo:0, premioSeg:0, chaveSegmento:"", segmentos:[], cpmValidado:false, pageviewsMes:0, formatos:FORMATOS_PADRAO(), ignorar:[], inventario:null, criadoEm:new Date().toISOString()});
 
 /* ---------- estado ---------- */
 const S = {
@@ -80,6 +80,15 @@ const papel = () => S.role==="admin" && S.preview ? "publisher" : S.role;
 const ehAdmin = () => papel()==="admin";
 /* módulo de cada publisher: "planejador" (propostas comerciais) ou "analise" (análise de receita por bloco) */
 const moduloDe = p => ["analise","social"].includes(p && p.modulo) ? p.modulo : "planejador";
+/* produto combinado: o cliente contrata um ou mais módulos; cada usuário tem um perfil */
+const MODULOS = ["planejador","analise","social"];
+const modulosDe = p => { const m = p && Array.isArray(p.modulos) ? MODULOS.filter(x => p.modulos.includes(x)) : []; return m.length ? m : [moduloDe(p)]; };
+const PERFIS = {master:{nome:"Master", mods:MODULOS, txt:"vê todos os módulos contratados e gerencia a equipe"}, comercial:{nome:"Comercial", mods:["planejador"], txt:"propostas comerciais"}, bi:{nome:"BI", mods:["analise"], txt:"análise de receita"}, marketing:{nome:"Marketing", mods:["social"], txt:"social listening"}};
+const VIEWS_MOD = {planejador:["planejar","salvos"], analise:["analise"], social:["social"]};
+const MOD_DA_VIEW = {planejar:"planejador", salvos:"planejador", analise:"analise", social:"social"};
+const meuPerfil = () => S.role==="admin" ? (S.preview ? (S.previewPerfil || "master") : "admin") : (PERFIS[S.perfilAcesso] ? S.perfilAcesso : "master");
+const nomeSistema = p => { const m = modulosDe(p); return m.length > 1 ? "Plataforma SmarTree" : NOME_MODULO[m[0]]; };
+const modsVisiveis = p => { const m = modulosDe(p), pf = meuPerfil(); return pf==="admin" ? m : m.filter(x => PERFIS[pf].mods.includes(x)); };
 const NOME_MODULO = {planejador:"Planejador de Propostas", analise:"Análise de Receita", social:"Social Listening"};
 const SL = window.SmarTreeSocial ? window.SmarTreeSocial({esc, NUM, norm, get sb(){ return sb; }, get sbUrl(){ return SB_URL; }, get sbKey(){ return SB_KEY; }, pubId: () => S.pubId, pub: curPub, admin: ehAdmin, draft: () => S.draft, sujo: () => marcarSujo()}) : null;
 const AN = window.SmarTreeAnalise ? window.SmarTreeAnalise({esc, BRL, NUM, norm, lerArquivo: f => lerArquivo(f), get sb(){ return sb; }, get sbUrl(){ return SB_URL; }, get sbKey(){ return SB_KEY; },
@@ -383,10 +392,12 @@ function render(){
   const pr = papel(), gate = !["admin","publisher"].includes(pr) || !!S.trocaSenha;
   aplicarMarca(gate ? (S.marcaPublica || null) : (S.view==="publisher" && S.draft && S.draftFor===S.pubId ? S.draft : curPub()));
   renderHeader();
-  const mod = moduloDe(gate ? S.marcaPublica : curPub());
-  const vistas = mod==="social" ? (pr==="admin" ? ["social","publisher","usuarios"] : ["social"]) : mod==="analise" ? (pr==="admin" ? ["analise","publisher","usuarios"] : ["analise"]) : (pr==="admin" ? ["planejar","salvos","publisher","usuarios"] : ["planejar","salvos"]);
+  const mods = gate ? [] : modsVisiveis(curPub());
+  const vistas = mods.flatMap(m => VIEWS_MOD[m]).concat(pr==="admin" ? ["publisher","usuarios"] : meuPerfil()==="master" ? ["equipe"] : []);
+  if(!gate && !vistas.length){ for(const v of ["planejar","salvos","analise","social","equipe","publisher","usuarios"]){ $("#view-"+v).hidden = true; $("#tab-"+v).hidden = true; } $("#view-acesso").hidden = false; $("#tabs").hidden = true;
+    $("#view-acesso").innerHTML = `<div class="panel empty">Seu perfil não tem acesso a nenhum dos módulos contratados por ${esc((curPub()||{}).nome||"sua empresa")}. Fale com o responsável (perfil Master) da sua empresa.</div>`; return; }
   if(!gate && !vistas.includes(S.view)) S.view = vistas[0];
-  for(const v of ["planejar","salvos","analise","social","publisher","usuarios"]){ $("#view-"+v).hidden = gate || S.view!==v; const tb = $("#tab-"+v); tb.hidden = !vistas.includes(v); tb.setAttribute("aria-selected", S.view===v ? "true":"false"); }
+  for(const v of ["planejar","salvos","analise","social","equipe","publisher","usuarios"]){ $("#view-"+v).hidden = gate || S.view!==v; const tb = $("#tab-"+v); tb.hidden = !vistas.includes(v); tb.setAttribute("aria-selected", S.view===v ? "true":"false"); }
   $("#view-acesso").hidden = !gate; $("#tabs").hidden = gate;
   if(gate){ renderAcesso(); return; }
   if(S.view==="planejar") renderResult();
@@ -395,21 +406,25 @@ function render(){
   if(S.view==="social" && SL) SL.render($("#view-social"));
   if(S.view==="publisher") renderPublisher();
   if(S.view==="usuarios") renderUsuarios();
+  if(S.view==="equipe") renderEquipe();
 }
 function renderHeader(){
   const pr = papel(), pub = curPub();
   if(S.avisoSenha){ const m = $("#sysmsg"); setTimeout(() => { if(S.avisoSenha){ m.hidden = false; m.textContent = S.avisoSenha; S.avisoSenha = ""; setTimeout(()=>{ m.hidden = true; }, 6000); } }, 0); }
   $("#pubpick").hidden = pr!=="admin";
   $("#pub-static").hidden = pr!=="publisher" || !pub; if(pub) $("#pub-static").textContent = pub.nome;
-  const modH = moduloDe(["admin","publisher"].includes(pr) ? pub : S.marcaPublica);
-  $("#app-titulo").textContent = NOME_MODULO[modH]; document.title = "SmarTree · " + NOME_MODULO[modH];
+  const logado = ["admin","publisher"].includes(pr) && !S.trocaSenha;
+  const modsH = logado ? modsVisiveis(pub) : modulosDe(S.marcaPublica);
+  const modH = logado && MOD_DA_VIEW[S.view] ? MOD_DA_VIEW[S.view] : modsH[0] || "planejador";
+  const tituloH = modsH.length > 1 && !(logado && MOD_DA_VIEW[S.view]) ? "Plataforma SmarTree" : NOME_MODULO[modH];
+  $("#app-titulo").textContent = tituloH; document.title = "SmarTree · " + tituloH;
   $("#brand-sub").textContent = modH==="social" ? (pub && ["admin","publisher"].includes(pr) ? `Instagram, TikTok, Facebook e hashtags · ${pub.nome}` : "Instagram, TikTok, Facebook e hashtags") : modH==="analise" ? (pub && ["admin","publisher"].includes(pr) ? `Receita por bloco de anúncio · ${pub.nome}` : "Receita por bloco de anúncio · dados do GAM") : pr==="publisher" && pub ? `Propostas comerciais · ${pub.nome}` : "Formatos, praças e segmentos · inventário do GAM";
   $("#previewbar").hidden = !(S.role==="admin" && S.preview);
-  if(S.role==="admin" && S.preview) $("#preview-txt").textContent = `Visualizando como um usuário de ${pub ? pub.nome : "publisher"} vê o sistema.`;
+  if(S.role==="admin" && S.preview) $("#preview-txt").textContent = `Visualizando como um usuário ${PERFIS[S.previewPerfil||"master"].nome} de ${pub ? pub.nome : "publisher"} vê o sistema.`;
   const uc = $("#userchip");
   if(S.me && S.me.id){
-    const rot = S.role==="admin" ? "Admin" : S.role==="publisher" ? "Publisher" : "Sem acesso";
-    uc.innerHTML = `<img alt="" id="uc-img" title="${esc((S.me.name||"Você") + " · " + rot)}"><div><b id="uc-nome"></b><span>${esc(rot)}</span></div>${S.role==="admin" && !S.preview && pub ? `<button class="btn sm" id="btn-preview" title="Ver o planejador como um usuário deste publisher">Ver como publisher</button>` : ""}<button class="btn sm" id="btn-senha" title="Definir ou trocar sua senha">Senha</button><button class="btn sm" id="btn-sair">Sair</button>`;
+    const rot = S.role==="admin" ? (S.preview ? "Admin · vendo como " + PERFIS[S.previewPerfil||"master"].nome : "Admin") : S.role==="publisher" ? PERFIS[meuPerfil()].nome : "Sem acesso";
+    uc.innerHTML = `<img alt="" id="uc-img" title="${esc((S.me.name||"Você") + " · " + rot)}"><div><b id="uc-nome"></b><span>${esc(rot)}</span></div>${S.role==="admin" && !S.preview && pub ? `<select class="in sm" id="preview-perfil" title="Ver o sistema como um usuário deste cliente" aria-label="Ver como perfil"><option value="">Ver como…</option>${Object.entries(PERFIS).map(([k,v])=>`<option value="${k}">${v.nome}</option>`).join("")}</select>` : ""}<button class="btn sm" id="btn-senha" title="Definir ou trocar sua senha">Senha</button><button class="btn sm" id="btn-sair">Sair</button>`;
     $("#uc-img").src = S.me.avatarUrl; $("#uc-nome").textContent = S.me.name || "Você";
   } else uc.innerHTML = "";
   if(pr==="admin"){
@@ -457,7 +472,7 @@ function renderAcesso(){
   }
   if(S.role==="login"){
     const modo = S.loginModo || "entrar";
-    const titulo = {entrar: S.marcaPublica ? `Entrar · ${NOME_MODULO[moduloDe(S.marcaPublica)]} da ${S.marcaPublica.nome}` : "Entrar na SmarTree", criar:"Criar conta", esqueci:"Recuperar senha"}[modo];
+    const titulo = {entrar: S.marcaPublica ? `Entrar · ${nomeSistema(S.marcaPublica)} da ${S.marcaPublica.nome}` : "Entrar na SmarTree", criar:"Criar conta", esqueci:"Recuperar senha"}[modo];
     box.innerHTML = `<div class="panel gate">
       <h2>${titulo}</h2>
       ${modo==="criar" ? `<p>Recebeu um convite? Crie sua conta com o <b>mesmo e-mail do convite</b> e você entra direto no seu publisher.</p>` : modo==="esqueci" ? `<p>Informe seu e-mail. Enviamos um link para você criar uma nova senha.</p>` : ""}
@@ -508,7 +523,7 @@ function renderAcesso(){
   }
   const emp = (S.perfil && S.perfil.empresa) || (S.marcaPublica && S.marcaPublica.nome) || "";
   box.innerHTML = `<div class="panel gate">
-    <h2>Você ainda não tem acesso${S.marcaPublica ? ` à ${esc(NOME_MODULO[moduloDe(S.marcaPublica)])} da ${esc(S.marcaPublica.nome)}` : " a um publisher"}</h2>
+    <h2>Você ainda não tem acesso${S.marcaPublica ? ` à ${esc(nomeSistema(S.marcaPublica))} da ${esc(S.marcaPublica.nome)}` : " a um publisher"}</h2>
     <p>Você entrou como <b>${esc((S.me && S.me.email) || "")}</b>. O acesso é liberado pela equipe SmarTree. Informe sua empresa para que ela identifique seu pedido.</p>
     <div class="row"><label>Empresa<input type="text" id="acc-emp" maxlength="80" placeholder="Ex.: MarketUP" value="${esc(emp)}"></label>
       <button class="btn primary" id="btn-pedir">${emp ? "Atualizar pedido" : "Pedir acesso"}</button></div>
@@ -1157,11 +1172,23 @@ function syncDraft(){
   if(S.draft && !S.draft.auto) S.draft.auto = AUTO_PADRAO();
 }
 function passos(d){
-  if(moduloDe(d)==="social"){ const m = d.marca||{}, so = d.social||{}, nr = ["facebook","instagram","tiktok"].filter(k=>String(so[k]||"").trim()).length; return [
+  const ms = modulosDe(d);
+  if(ms.length > 1){
+    const m = d.marca||{}, so = d.social||{}, nr = ["facebook","instagram","tiktok"].filter(k=>String(so[k]||"").trim()).length;
+    const fmts = (d.formatos||[]).filter(f=>f.ativo!==false), inv = d.inventario && d.inventario.fonte==="gam";
+    return [
+      {ok: !!(d.nome && d.dominio), t:"Dados do cliente", s: d.dominio ? esc(d.dominio) : "nome e domínio"},
+      {ok: !!(m.logoUrl || m.logoAsset), t:"Identidade visual", s: (m.logoUrl || m.logoAsset) ? "logo e cor definidos" : "envie o logo e escolha a cor"},
+      ...(ms.includes("planejador") ? [{ok: fmts.length>0 && inv, t:"Planejador", s: !fmts.length ? "formatos a cadastrar" : inv ? `${fmts.length} formatos · inventário do GAM` : "inventário do GAM a importar"}] : []),
+      ...(ms.includes("analise") ? [{ok: true, t:"Análise de receita", s:"base do GAM na seção abaixo"}] : []),
+      ...(ms.includes("social") ? [{ok: nr>0, t:"Social listening", s: nr ? `${nr} rede${nr>1?"s":""} cadastrada${nr>1?"s":""}` : "informe os perfis abaixo"}] : [])
+    ];
+  }
+  if(ms[0]==="social"){ const m = d.marca||{}, so = d.social||{}, nr = ["facebook","instagram","tiktok"].filter(k=>String(so[k]||"").trim()).length; return [
     {ok: !!(d.nome && d.dominio), t:"Dados do publisher", s: d.dominio ? esc(d.dominio) : "nome e domínio"},
     {ok: !!(m.logoUrl || m.logoAsset), t:"Identidade visual", s: (m.logoUrl || m.logoAsset) ? "logo e cor definidos" : "envie o logo e escolha a cor"},
     {ok: nr>0, t:"Redes e hashtags", s: nr ? `${nr} rede${nr>1?"s":""} · ${(so.hashtags||[]).length} hashtag${(so.hashtags||[]).length===1?"":"s"}` : "informe os perfis abaixo"}]; }
-  if(moduloDe(d)==="analise"){ const m = d.marca||{}; return [
+  if(ms[0]==="analise"){ const m = d.marca||{}; return [
     {ok: !!(d.nome && d.dominio), t:"Dados do publisher", s: d.dominio ? esc(d.dominio) : "nome e domínio"},
     {ok: !!(m.logoUrl || m.logoAsset), t:"Identidade visual", s: (m.logoUrl || m.logoAsset) ? "logo e cor definidos" : "envie o logo e escolha a cor"},
     {ok: true, t:"Módulo: análise de receita", s:"a base do GAM é importada na aba Análise de receita"}]; }
@@ -1255,7 +1282,7 @@ function renderPublisher(){
       <h3>Novo publisher</h3>
       <p class="note">O cadastro começa com os formatos padrão (display, formatos diferenciados e vídeo) e os CPMs de referência. Depois você ajusta e importa o relatório do GAM.</p>
       <div class="fields"><label>Nome<input type="text" id="np-nome" placeholder="Ex.: MarketUP"></label><label>Domínio<input type="text" id="np-dom" placeholder="ex.: marketup.com.br"></label>
-        <label>Módulo<select class="in" id="np-mod"><option value="planejador">Planejador de propostas</option><option value="analise">Análise de receita</option><option value="social">Social listening</option></select></label></div>
+        <div class="mod-pick"><span class="mod-rot">Módulos contratados</span><div class="mod-opts">${MODULOS.map((m,i)=>`<label class="mod-opt"><input type="checkbox" class="np-mod" value="${m}" ${i===0?"checked":""}> ${NOME_MODULO[m]}</label>`).join("")}</div></div></div>
       <p class="note">O código do publisher vira o endereço de acesso: o nome "Oeste Esportes" gera <b>oeste-esportes</b>. Para um endereço diferente, informe o código abaixo.</p>
       <div class="fields"><label>Código (opcional)<input type="text" id="np-id" placeholder="ex.: oesteesportes" pattern="[a-z0-9-]+"></label></div>
       <div class="status bad" id="np-msg"></div>
@@ -1303,7 +1330,7 @@ function renderPublisher(){
     <div class="panel section"><h3>Dados do publisher</h3>
       <div class="fields">
         <label>Nome<input type="text" id="pd-nome" data-k="nome" value="${esc(d.nome)}" ${dis}></label>
-        <label>Módulo<select class="in" id="pd-mod" data-k="modulo" ${dis}><option value="planejador"${moduloDe(d)==="planejador"?" selected":""}>Planejador de propostas</option><option value="analise"${moduloDe(d)==="analise"?" selected":""}>Análise de receita</option><option value="social"${moduloDe(d)==="social"?" selected":""}>Social listening</option></select><span class="hint">O que os usuários deste publisher veem ao entrar.</span></label>
+        <div class="mod-pick"><span class="mod-rot">Módulos contratados</span><div class="mod-opts">${MODULOS.map(m=>`<label class="mod-opt"><input type="checkbox" data-modk="${m}" ${modulosDe(d).includes(m)?"checked":""} ${dis}> ${NOME_MODULO[m]}</label>`).join("")}</div><span class="hint">Os usuários veem os módulos contratados que o perfil deles libera.</span></div>
         <label>Endereço de acesso<input type="text" value="${esc(enderecoDoPublisher(S.pubId).replace(/\/$/,""))}" readonly aria-label="Endereço de acesso deste publisher"><span class="hint">Subdomínio com o mesmo nome do código do publisher (${esc(S.pubId||"")}).</span></label>
         <label>Domínio<input type="text" id="pd-dom" data-k="dominio" value="${esc(d.dominio)}" ${dis} placeholder="ex.: marketup.com.br"></label>
         <label>Contato comercial<input type="text" id="pd-contato" data-k="contato" value="${esc(d.contato)}" ${dis}></label>
@@ -1356,11 +1383,18 @@ function renderPublisher(){
     </div>
     ${S.dirty && !ro ? `<div class="savebar"><span class="note">Alterações não salvas</span><button class="btn" id="btn-descartar">Descartar</button><button class="btn primary" id="btn-salvar-pub">Salvar publisher</button></div>` : ""}
   </div>`;
-  if(moduloDe(d)!=="planejador"){
-    box.querySelectorAll("[data-plan]").forEach(el => el.remove());
+  {
+    const ms = modulosDe(d), varios = ms.length > 1;
+    const titulo = txt => { const h = document.createElement("h2"); h.className = "mod-sec"; h.textContent = txt; return h; };
+    if(!ms.includes("planejador")) box.querySelectorAll("[data-plan]").forEach(el => el.remove());
+    else if(varios){ const primeiro = box.querySelector(".panel[data-plan], [data-plan].panel"); if(primeiro) primeiro.before(titulo(NOME_MODULO.planejador)); }
     const marca = [...box.querySelectorAll(".panel.section h3")].find(h => h.textContent==="Identidade visual");
-    const M = moduloDe(d)==="analise" ? AN : SL;
-    if(M && marca && S.draftFor===S.pubId && (moduloDe(d)==="social" || moduloDe(curPub())==="analise")){ const cfg = document.createElement("div"); cfg.id = moduloDe(d)==="analise" ? "an-config" : "sl-config"; marca.closest(".panel").after(cfg); M.renderConfig(cfg); }
+    let ancora = marca && marca.closest(".panel");
+    const inserir = (id, M, nomeMod) => { const cfg = document.createElement("div"); cfg.id = id; if(varios) cfg.appendChild(titulo(nomeMod)); const alvo = document.createElement("div"); cfg.appendChild(alvo); ancora.after(cfg); ancora = cfg; M.renderConfig(alvo); };
+    if(ancora && S.draftFor===S.pubId){
+      if(ms.includes("analise") && AN && modulosDe(curPub()).includes("analise")) inserir("an-config", AN, NOME_MODULO.analise);
+      if(ms.includes("social") && SL) inserir("sl-config", SL, NOME_MODULO.social);
+    }
   }
   const on = (id, fn) => { const el = $(id); if(el) el.onclick = fn; };
   on("#btn-novo-pub", () => { S.creating = true; renderPublisher(); });
@@ -1413,13 +1447,14 @@ function renderPublisherKeepFocus(){
   if(id){ const el = document.getElementById(id); if(el){ el.focus(); try{ if(s!=null) el.setSelectionRange(s,s); }catch(e){} } }
 }
 async function criarPublisher(){
-  const nome = $("#np-nome").value.trim(), dom = $("#np-dom").value.trim(), msg = $("#np-msg"), mod = $("#np-mod").value, cod = norm($("#np-id").value).replace(/[^a-z0-9-]/g,"");
+  const nome = $("#np-nome").value.trim(), dom = $("#np-dom").value.trim(), msg = $("#np-msg"), modsNovos = [...document.querySelectorAll(".np-mod")].filter(x=>x.checked).map(x=>x.value), mod = modsNovos[0], cod = norm($("#np-id").value).replace(/[^a-z0-9-]/g,"");
   if(!nome){ msg.textContent = "Informe o nome do publisher."; return; }
+  if(!modsNovos.length){ msg.textContent = "Escolha pelo menos um módulo."; return; }
   if(cod && S.publishers[cod]){ msg.textContent = "Já existe um publisher com esse código."; return; }
   let id = cod || slug(nome); if(!cod && S.publishers[id]) id += "-" + Date.now().toString(36).slice(-4);
   try{
-    await S.db.collection("publishers").doc(id).set(novoPublisher(nome, dom, mod));
-    S.pubId = id; lsSet("pp:pub", id); S.creating = false; S.dirty = false; S.draftFor = null; S.pubMsg = mod==="social" ? "Publisher criado. Envie o logo, escolha a cor e informe os perfis e as hashtags abaixo." : mod==="analise" ? "Publisher criado. Envie o logo, escolha a cor e importe a base na aba Análise de receita." : "Publisher criado. Revise os formatos e importe o relatório do GAM.";
+    await S.db.collection("publishers").doc(id).set(novoPublisher(nome, dom, modsNovos));
+    S.pubId = id; lsSet("pp:pub", id); S.creating = false; S.dirty = false; S.draftFor = null; S.pubMsg = modsNovos.length > 1 ? "Cliente criado. Envie o logo, escolha a cor e configure cada módulo nas seções abaixo." : mod==="social" ? "Publisher criado. Envie o logo, escolha a cor e informe os perfis e as hashtags abaixo." : mod==="analise" ? "Publisher criado. Envie o logo, escolha a cor e importe a base na aba Análise de receita." : "Publisher criado. Revise os formatos e importe o relatório do GAM.";
     render();
   } catch(e){ msg.textContent = "Não foi possível criar agora. Só administradores cadastram publishers."; }
 }
@@ -1437,7 +1472,8 @@ async function salvarPublisher(okMsg){
   for(const k of ["deducao","tetoOcupacao","premioGeo","premioSeg","pageviewsMes"]) limpo[k] = +limpo[k]||0;
   limpo.auto = {...AUTO_PADRAO(), ...(limpo.auto||{})};
   limpo.marca = {...MARCA_PADRAO(), ...(limpo.marca||{})}; limpo.marca.cor = hexOk(limpo.marca.cor) || "#2E7D4F";
-  limpo.modulo = moduloDe(limpo);
+  if(Array.isArray(limpo.modulos)) limpo.modulos = MODULOS.filter(m => limpo.modulos.includes(m));
+  limpo.modulo = modulosDe(limpo)[0];
   limpo.atualizadoEm = new Date().toISOString();
   try{
     await S.db.collection("publishers").doc(S.pubId).set(limpo); S.dirty = false; S.draftFor = null;
@@ -1450,8 +1486,10 @@ async function salvarPublisher(okMsg){
 
 /* ---------- usuários (admin) ---------- */
 const enderecoSite = pid => enderecoDoPublisher(pid);
-function textoConvite(email, pid, jaTemConta){
-  const pub = (S.publishers[pid]||{}).nome || "seu publisher", sist = NOME_MODULO[moduloDe(S.publishers[pid])];
+function textoConvite(email, pid, jaTemConta, perfil){
+  const P = S.publishers[pid], pub = (P||{}).nome || "seu publisher";
+  const ms = modulosDe(P).filter(m => !perfil || !PERFIS[perfil] || PERFIS[perfil].mods.includes(m));
+  const sist = ms.length > 1 ? "Plataforma SmarTree" : NOME_MODULO[ms[0] || moduloDe(P)];
   return jaTemConta
     ? `Olá! Seu acesso à ${sist} da ${pub} foi liberado.\n\nAcesse ${enderecoSite(pid)} e entre com o e-mail ${email} e a sua senha.`
     : `Olá! Você foi convidado para a ${sist} da ${pub}.\n\n1. Acesse ${enderecoSite(pid)}\n2. Clique em "Primeiro acesso? Criar conta"\n3. Use o e-mail ${email} e crie a sua senha\n\nVocê entra direto na ${sist} da ${pub}.`;
@@ -1491,21 +1529,23 @@ async function renderUsuarios(){
       <form class="fields" id="conv-form" novalidate>
         <label>E-mail do colaborador<input type="email" id="conv-email" autocomplete="off" placeholder="nome@empresa.com.br" value="${esc(S.convEmail||"")}"></label>
         <label>Publisher<select class="in" id="conv-pub">${optsPub(S.convPub || S.pubId)}</select></label>
+        <label>Perfil<select class="in" id="conv-perfil">${Object.entries(PERFIS).map(([k,v])=>`<option value="${k}"${k===(S.convPerfil||"master")?" selected":""}>${v.nome} · ${v.txt}</option>`).join("")}</select></label>
         <label style="justify-content:flex-end"><button class="btn primary" type="submit" id="btn-convidar">Registrar convite</button></label>
       </form>
       ${S.convMsg ? `<div><div class="codehead"><b>Mensagem para enviar</b><button class="btn sm" data-copiarconv="1">Copiar mensagem</button></div><pre class="convmsg" id="conv-texto">${esc(S.convMsg)}</pre></div>` : ""}
-      ${S.convites.length ? `<div><b>Convites aguardando o primeiro acesso</b><div class="tablebox" style="margin-top:8px"><table class="users"><thead><tr><th>E-mail</th><th>Publisher</th><th>Enviado em</th><th class="num">Ações</th></tr></thead><tbody>${S.convites.map(c => `<tr>
-        <td>${esc(c.email)}</td><td>${esc((S.publishers[c.publisher_id]||{}).nome || c.publisher_id)}</td><td>${esc(fmtData(c.criado_em))}</td>
-        <td class="num"><div class="rowact"><button class="btn sm" data-reenviar="${esc(c.email)}" data-pub="${esc(c.publisher_id)}">Copiar mensagem</button>${S.confirmConv===c.email ? `<button class="btn sm danger" data-cancconv="${esc(c.email)}" data-confirm="1">Confirmar cancelamento</button>` : `<button class="btn sm" data-cancconv="${esc(c.email)}">Cancelar convite</button>`}</div></td></tr>`).join("")}</tbody></table></div></div>` : ""}
+      ${S.convites.length ? `<div><b>Convites aguardando o primeiro acesso</b><div class="tablebox" style="margin-top:8px"><table class="users"><thead><tr><th>E-mail</th><th>Publisher</th><th>Perfil</th><th>Enviado em</th><th class="num">Ações</th></tr></thead><tbody>${S.convites.map(c => `<tr>
+        <td>${esc(c.email)}</td><td>${esc((S.publishers[c.publisher_id]||{}).nome || c.publisher_id)}</td><td>${esc((PERFIS[c.perfil]||PERFIS.master).nome)}</td><td>${esc(fmtData(c.criado_em))}</td>
+        <td class="num"><div class="rowact"><button class="btn sm" data-reenviar="${esc(c.email)}" data-pub="${esc(c.publisher_id)}" data-perfil="${esc(c.perfil||"master")}">Copiar mensagem</button>${S.confirmConv===c.email ? `<button class="btn sm danger" data-cancconv="${esc(c.email)}" data-confirm="1">Confirmar cancelamento</button>` : `<button class="btn sm" data-cancconv="${esc(c.email)}">Cancelar convite</button>`}</div></td></tr>`).join("")}</tbody></table></div></div>` : ""}
     </div>
     <div class="panel section"><h3>Pedidos de acesso</h3>
       <p class="note">Quem entra no planejador sem convite pode pedir acesso informando a empresa. Os pedidos aparecem em <b>Aguardando acesso</b>: escolha o publisher e clique em <b>Liberar acesso</b>. Cada usuário lê só o publisher liberado para ele; o banco recusa qualquer outra leitura.</p>
     </div>
     <div class="panel section"><h3>Aguardando acesso</h3><div id="u-pend"><p class="note">Carregando…</p></div></div>
     <div class="panel section"><h3>Usuários com acesso <span class="chip">${lista.length}</span></h3>
-      ${lista.length ? `<div class="tablebox"><table class="users"><thead><tr><th>Pessoa</th><th>Publisher</th><th>Liberado em</th><th class="num">Ações</th></tr></thead><tbody>${lista.map(a => `<tr>
+      ${lista.length ? `<div class="tablebox"><table class="users"><thead><tr><th>Pessoa</th><th>Publisher</th><th>Perfil</th><th>Liberado em</th><th class="num">Ações</th></tr></thead><tbody>${lista.map(a => `<tr>
         <td>${pessoa(pf[a.id], [pf[a.id] && pf[a.id].email, pf[a.id] && pf[a.id].empresa ? "Empresa informada: "+pf[a.id].empresa : ""].filter(Boolean).join(" · "))}</td>
         <td><select class="in" data-trocapub="${esc(a.id)}" style="width:auto" aria-label="Publisher do usuário">${optsPub(a.publisherId)}</select></td>
+        <td><select class="in" data-trocaperfil="${esc(a.id)}" style="width:auto" aria-label="Perfil do usuário">${Object.entries(PERFIS).map(([k,v])=>`<option value="${k}"${k===(a.perfil||"master")?" selected":""}>${v.nome}</option>`).join("")}</select></td>
         <td>${esc(fmtData(a.concedidoEm))}</td>
         <td class="num"><div class="rowact">${S.confirmRm===a.id ? `<button class="btn sm danger" data-rmacesso="${esc(a.id)}" data-confirm="1">Confirmar remoção</button>` : `<button class="btn sm" data-rmacesso="${esc(a.id)}">Remover acesso</button>`}</div></td></tr>`).join("")}</tbody></table></div>`
         : `<p class="note">Nenhum usuário de publisher ainda.</p>`}
@@ -1514,6 +1554,46 @@ async function renderUsuarios(){
   </div>`;
   if(ativo){ const el = document.getElementById(ativo); if(el) el.focus(); }
   renderPendentes();
+}
+/* ---------- Equipe: o Master convida o time e define o perfil de cada pessoa ---------- */
+async function renderEquipe(){
+  const box = $("#view-equipe"), pub = curPub();
+  if(meuPerfil()!=="master" || S.role!=="publisher"){ box.innerHTML = ""; return; }
+  if(!S.equipe){
+    box.innerHTML = `<div class="pubview"><div class="result-head"><h2>Equipe · ${esc(pub.nome)}</h2></div><div class="panel empty">Carregando…</div></div>`;
+    const r = await sb.rpc("equipe_listar");
+    S.equipe = r.error ? {erro: /equipe_listar|function/.test(r.error.message||"") ? "A gestão de equipe ainda não foi ativada. Peça à SmarTree para concluir a configuração." : r.error.message} : r.data;
+  }
+  const E = S.equipe, mods = modulosDe(pub);
+  const perfisDisp = Object.entries(PERFIS).filter(([k,v]) => k==="master" || v.mods.some(m => mods.includes(m)));
+  const optP = sel => perfisDisp.map(([k,v])=>`<option value="${k}"${k===sel?" selected":""}>${v.nome}</option>`).join("");
+  const alcance = k => k==="master" ? "Todos os módulos e a equipe" : PERFIS[k].mods.filter(m=>mods.includes(m)).map(m=>NOME_MODULO[m]).join(", ");
+  box.innerHTML = `<div class="pubview">
+    <div class="result-head"><h2>Equipe · ${esc(pub.nome)}</h2></div>
+    ${S.eqMsg ? `<div class="status ${/^Não/.test(S.eqMsg)?"bad":"ok"}">${esc(S.eqMsg)}</div>` : ""}
+    ${E.erro ? `<div class="panel empty">${esc(E.erro)}</div>` : `
+    <div class="panel section"><h3>Convidar pessoa</h3>
+      <p class="note">Escolha o perfil: cada um vê só os módulos dele. A pessoa recebe a mensagem, cria a senha com o e-mail convidado e entra direto.</p>
+      <form class="fields" id="eq-form" novalidate>
+        <label>E-mail<input type="email" id="eq-email" autocomplete="off" placeholder="nome@empresa.com.br" value="${esc(S.eqEmail||"")}"></label>
+        <label>Perfil<select class="in" id="eq-perfil">${optP(S.eqPerfil || (perfisDisp[1] ? perfisDisp[1][0] : "master"))}</select></label>
+        <label style="justify-content:flex-end"><button class="btn primary" type="submit" id="eq-btn">Convidar</button></label>
+      </form>
+      <div class="eq-perfis">${perfisDisp.map(([k,v])=>`<div><b>${v.nome}</b><span>${esc(alcance(k))}</span></div>`).join("")}</div>
+      ${S.eqTexto ? `<div><div class="codehead"><b>Mensagem para enviar</b><button class="btn sm" data-eqcopiar="1">Copiar mensagem</button></div><pre class="convmsg" id="eq-texto">${esc(S.eqTexto)}</pre></div>` : ""}
+    </div>
+    ${E.convites && E.convites.length ? `<div class="panel section"><h3>Convites aguardando o primeiro acesso</h3><div class="tablebox"><table class="users"><thead><tr><th>E-mail</th><th>Perfil</th><th>Enviado em</th><th class="num">Ações</th></tr></thead><tbody>
+      ${E.convites.map(c=>`<tr><td>${esc(c.email)}</td><td>${esc((PERFIS[c.perfil]||PERFIS.master).nome)}</td><td>${esc(fmtData(c.em))}</td><td class="num"><div class="rowact"><button class="btn sm" data-eqreenv="${esc(c.email)}" data-perfil="${esc(c.perfil)}">Copiar mensagem</button><button class="btn sm" data-eqcanc="${esc(c.email)}">Cancelar convite</button></div></td></tr>`).join("")}
+      </tbody></table></div></div>` : ""}
+    <div class="panel section"><h3>Pessoas com acesso <span class="chip">${(E.usuarios||[]).length}</span></h3>
+      <div class="tablebox"><table class="users"><thead><tr><th>Pessoa</th><th>Perfil</th><th>O que vê</th><th>Desde</th><th class="num">Ações</th></tr></thead><tbody>
+      ${(E.usuarios||[]).map(u => { const eu = S.me && u.id===S.me.id; return `<tr><td><b>${esc(u.nome || String(u.email||"").split("@")[0])}</b>${eu?` <span class="chip accent">você</span>`:""}<br><span class="note">${esc(u.email||"")}</span></td>
+        <td>${eu ? esc(PERFIS[u.perfil].nome) : `<select class="in" data-eqperfil="${esc(u.id)}" style="width:auto" aria-label="Perfil de ${esc(u.email||"")}">${optP(u.perfil)}</select>`}</td>
+        <td class="note">${esc(alcance(u.perfil))}</td><td>${esc(fmtData(u.desde))}</td>
+        <td class="num">${eu ? "" : S.eqConfirm===u.id ? `<button class="btn sm danger" data-eqrm="${esc(u.id)}" data-confirm="1">Confirmar remoção</button>` : `<button class="btn sm" data-eqrm="${esc(u.id)}">Remover acesso</button>`}</td></tr>`; }).join("")}
+      </tbody></table></div>
+      <p class="note">Remover o acesso tira a leitura dos dados na hora. Para alterar o seu próprio perfil, peça a outro Master ou à SmarTree.</p></div>`}
+  </div>`;
 }
 async function buscarPessoas(q){
   const box = $("#u-res"); if(!box || !S.user) return;
@@ -1529,7 +1609,23 @@ document.addEventListener("click", e => {
   const t = e.target.closest("button, [data-go]"); if(!t) return;
   if(t.dataset.view){ S.view = t.dataset.view; S.confirmDel = null; S.confirmRm = null; render(); return; }
   if(t.id==="btn-preview"){ S.preview = true; S.view = "planejar"; render(); return; }
-  if(t.id==="btn-preview-sair"){ S.preview = false; render(); return; }
+  if(t.id==="btn-preview-sair"){ S.preview = false; S.previewPerfil = null; S.view = ""; render(); return; }
+  if(t.dataset.eqrm){
+    if(!t.dataset.confirm){ S.eqConfirm = t.dataset.eqrm; renderEquipe(); return; }
+    sb.rpc("equipe_remover", {p_user:t.dataset.eqrm}).then(r => { S.eqMsg = r.error ? "Não foi possível remover: " + r.error.message : "Acesso removido."; S.eqConfirm = null; S.equipe = null; renderEquipe(); });
+    return;
+  }
+  if(t.dataset.eqcanc){
+    sb.rpc("equipe_cancelar_convite", {p_email:t.dataset.eqcanc}).then(r => { S.eqMsg = r.error ? "Não foi possível cancelar: " + r.error.message : "Convite cancelado."; S.equipe = null; renderEquipe(); });
+    return;
+  }
+  if(t.dataset.eqreenv){ S.eqTexto = textoConvite(t.dataset.eqreenv, S.pubId, false, t.dataset.perfil); S.eqMsg = ""; renderEquipe(); return; }
+  if(t.dataset.eqcopiar){
+    const pre = $("#eq-texto"), ok = () => { t.textContent = "Copiado"; setTimeout(()=>{ t.textContent = "Copiar mensagem"; }, 1500); };
+    const fb = () => { const sel = window.getSelection(), rg = document.createRange(); rg.selectNodeContents(pre); sel.removeAllRanges(); sel.addRange(rg); t.textContent = "Selecionado: use Ctrl+C"; };
+    try{ navigator.clipboard.writeText(pre.textContent).then(ok, fb); }catch(err){ fb(); }
+    return;
+  }
   if(t.id==="btn-sair"){ DATA.sair(); return; }
   if(t.id==="btn-senha"){ S.trocaSenha = "trocar"; render(); return; }
   if(t.dataset.conceder){
@@ -1538,7 +1634,7 @@ document.addEventListener("click", e => {
     concederAcesso(uid, pid, t.dataset.emp).then(ok => { S.uMsg = ok ? `Acesso a ${S.publishers[pid].nome} liberado.` : "Não foi possível liberar o acesso agora."; renderUsuarios(); });
     return;
   }
-  if(t.dataset.reenviar){ S.convMsg = textoConvite(t.dataset.reenviar, t.dataset.pub); S.uMsg = ""; renderUsuarios(); return; }
+  if(t.dataset.reenviar){ S.convMsg = textoConvite(t.dataset.reenviar, t.dataset.pub, false, t.dataset.perfil); S.uMsg = ""; renderUsuarios(); return; }
   if(t.dataset.copiarconv){
     const pre = $("#conv-texto"), txt = pre.textContent;
     const ok = () => { t.textContent = "Copiado"; setTimeout(()=>{ t.textContent = "Copiar mensagem"; }, 1500); };
@@ -1618,7 +1714,11 @@ function atualizaCodigo(){ const el = $("#code-script"); if(el && S.draft) el.te
 document.addEventListener("change", e => {
   const t = e.target;
   if(t.dataset.mk==="cor"){ renderPublisherKeepFocus(); return; }
-  if(t.id==="pd-mod" && S.draft){ S.draft.modulo = t.value; S.dirty = true; renderPublisher(); return; }
+  if(t.dataset.modk && S.draft){
+    const marcados = [...document.querySelectorAll("[data-modk]")].filter(x=>x.checked).map(x=>x.dataset.modk);
+    if(!marcados.length){ t.checked = true; S.pubMsg = "O cliente precisa ter pelo menos um módulo."; renderPublisher(); return; }
+    S.draft.modulos = MODULOS.filter(m => marcados.includes(m)); S.draft.modulo = S.draft.modulos[0]; S.dirty = true; S.pubMsg = ""; renderPublisher(); return;
+  }
   if(t.dataset.ak){ S.draft.auto ??= AUTO_PADRAO(); S.draft.auto[t.dataset.ak] = t.value; marcarSujo(); renderPublisher(); return; }
   if(t.name==="automodo" && S.draft){ S.draft.auto = {...AUTO_PADRAO(), ...(S.draft.auto||{}), modo:t.value}; S.dirty = true; renderPublisher(); return; }
   if(t.name==="praca"){ atualizarHints(); renderResult(); return; }
@@ -1630,6 +1730,15 @@ document.addEventListener("change", e => {
     if(t.value==="__novo"){ S.creating = true; S.view = "publisher"; render(); return; }
     S.pubId = t.value; lsSet("pp:pub", S.pubId); if(AN) AN.limpar(); if(SL) SL.limpar(); S.mix = {}; S.cpm = {}; S.segs = new Set(); S.modoSeg = "todos"; S.fmtsSel = null; S.imp = null; S.dirty = false; S.creating = false; S.pubMsg = ""; S.saveMsg = "";
     renderMix(); atualizarHints(); render(); return;
+  }
+  if(t.id==="preview-perfil" && t.value){ S.preview = true; S.previewPerfil = t.value; S.view = ""; render(); return; }
+  if(t.dataset.trocaperfil){
+    sb.from("acessos").update({perfil:t.value}).eq("user_id", t.dataset.trocaperfil).then(r => { S.uMsg = r.error ? "Não foi possível alterar o perfil agora. Confira se a migração 010 foi rodada." : `Perfil alterado para ${PERFIS[t.value].nome}.`; recarregarAcessos(); });
+    return;
+  }
+  if(t.dataset.eqperfil){
+    sb.rpc("equipe_perfil", {p_user:t.dataset.eqperfil, p_perfil:t.value}).then(r => { S.eqMsg = r.error ? "Não foi possível alterar: " + r.error.message : `Perfil alterado para ${PERFIS[t.value].nome}.`; S.equipe = null; renderEquipe(); });
+    return;
   }
   if(t.dataset.trocapub){
     const a = S.acessos.find(x=>x.id===t.dataset.trocapub); if(!a) return;
@@ -1644,9 +1753,18 @@ document.addEventListener("change", e => {
 document.addEventListener("submit", e => {
   e.preventDefault();
   if(e.target.id==="conv-form"){
-    const btn = $("#btn-convidar"), email = $("#conv-email").value, pid = $("#conv-pub").value;
-    S.convEmail = email; S.convPub = pid; btn.disabled = true; btn.textContent = "Enviando…";
-    DATA.convidar(email, pid).then(r => { S.uMsg = r.ok ? r.msg : "Não foi possível convidar: " + r.msg; if(r.ok){ S.convMsg = textoConvite(r.email, pid, r.jaTemConta); S.convEmail = ""; } renderUsuarios(); });
+    const btn = $("#btn-convidar"), email = $("#conv-email").value, pid = $("#conv-pub").value, perfil = $("#conv-perfil").value;
+    S.convEmail = email; S.convPub = pid; S.convPerfil = perfil; btn.disabled = true; btn.textContent = "Enviando…";
+    DATA.convidar(email, pid, perfil).then(r => { S.uMsg = r.ok ? r.msg : "Não foi possível convidar: " + r.msg; if(r.ok){ S.convMsg = textoConvite(r.email, pid, r.jaTemConta, perfil); S.convEmail = ""; } renderUsuarios(); });
+  }
+  if(e.target.id==="eq-form"){
+    const btn = $("#eq-btn"), email = $("#eq-email").value, perfil = $("#eq-perfil").value;
+    S.eqEmail = email; S.eqPerfil = perfil; btn.disabled = true; btn.textContent = "Enviando…";
+    sb.rpc("equipe_convidar", {p_email: email, p_perfil: perfil}).then(r => {
+      if(r.error){ S.eqMsg = "Não foi possível convidar: " + (r.error.message || "tente de novo"); S.eqTexto = ""; }
+      else { S.eqMsg = r.data && r.data.jaTemConta ? `${email} já tinha conta: acesso liberado com o perfil ${PERFIS[perfil].nome}. Envie a mensagem abaixo para avisar.` : `Convite registrado para ${email}, com o perfil ${PERFIS[perfil].nome}. Envie a mensagem abaixo.`; S.eqTexto = textoConvite(email.trim().toLowerCase(), S.pubId, r.data && r.data.jaTemConta, perfil); S.eqEmail = ""; }
+      S.equipe = null; renderEquipe();
+    });
   }
 });
 
@@ -1692,10 +1810,10 @@ async function recarregarPropostas(){
 }
 async function recarregarAcessos(){
   if(S.role!=="admin") return;
-  const [a, p] = await Promise.all([sb.from("acessos").select("user_id,publisher_id,concedido_em"), sb.from("perfis").select("id,email,nome,empresa,admin,criado_em").order("criado_em", {ascending:false})]);
-  if(!a.error) S.acessos = a.data.map(row => ({id:row.user_id, publisherId:row.publisher_id, concedidoEm:row.concedido_em}));
+  const [a, p] = await Promise.all([sb.from("acessos").select("*"), sb.from("perfis").select("id,email,nome,empresa,admin,criado_em").order("criado_em", {ascending:false})]);
+  if(!a.error) S.acessos = a.data.map(row => ({id:row.user_id, publisherId:row.publisher_id, concedidoEm:row.concedido_em, perfil:row.perfil || "master"}));
   if(!p.error) S.perfis = p.data;
-  const c = await sb.from("convites").select("email,publisher_id,criado_em").order("criado_em", {ascending:false});
+  const c = await sb.from("convites").select("*").order("criado_em", {ascending:false});
   S.convites = c.error ? [] : c.data;
   if(S.view==="usuarios") renderUsuarios();
 }
@@ -1756,7 +1874,8 @@ async function carregarSessao(){
       if(SUBDOMINIO) S.pubId = SUBDOMINIO;
       await recarregarPublishers(); await Promise.all([recarregarPropostas(), recarregarAcessos()]);
     } else {
-      const ac = await sb.from("acessos").select("publisher_id").eq("user_id", u.id).maybeSingle();
+      const ac = await sb.from("acessos").select("*").eq("user_id", u.id).maybeSingle();
+      S.perfilAcesso = ac.data && ac.data.perfil || "master";
       if(!ac.data){ Object.assign(S, {role:"sem-acesso", publishers:{}, pubId:null, planos:[], canEdit:false, assets:null}); }
       else {
         if(SUBDOMINIO && DOMINIO_BASE && location.hostname.toLowerCase().endsWith("." + DOMINIO_BASE) && SUBDOMINIO !== ac.data.publisher_id){
@@ -1783,19 +1902,20 @@ const DATA = {
     await carregarSessao();
   },
   carregarSessao,
-  async convidar(email, pid){
+  async convidar(email, pid, perfil){
+    perfil = PERFIS[perfil] ? perfil : "master";
     email = String(email||"").trim().toLowerCase();
     if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return {ok:false, msg:"Informe um e-mail válido."};
     if(!S.publishers[pid]) return {ok:false, msg:"Escolha o publisher."};
     const existente = S.perfis.find(p => String(p.email||"").toLowerCase()===email);
     if(existente && existente.admin) return {ok:false, msg:"Esse e-mail já é de um administrador."};
     if(existente){
-      const r = await sb.from("acessos").upsert({user_id:existente.id, publisher_id:pid, concedido_em:new Date().toISOString()});
-      if(r.error) return {ok:false, msg:"Não foi possível liberar o acesso agora."};
+      const r = await sb.from("acessos").upsert({user_id:existente.id, publisher_id:pid, perfil, concedido_em:new Date().toISOString()});
+      if(r.error) return {ok:false, msg: /perfil/.test(r.error.message||"") ? "Rode a migração 010_perfis_modulos.sql no Supabase para usar perfis." : "Não foi possível liberar o acesso agora."};
       await recarregarAcessos();
       return {ok:true, email, jaTemConta:true, msg:`${email} já tinha conta: acesso a ${S.publishers[pid].nome} liberado. Envie a mensagem abaixo para avisar.`};
     }
-    const r = await sb.from("convites").upsert({email, publisher_id:pid, criado_em:new Date().toISOString()});
+    const r = await sb.from("convites").upsert({email, publisher_id:pid, perfil, criado_em:new Date().toISOString()});
     if(r.error) return {ok:false, msg:"Não foi possível registrar o convite. Confira se o trecho de SQL dos convites foi rodado no Supabase."};
     await recarregarAcessos();
     return {ok:true, email, jaTemConta:false, msg:`Convite registrado para ${email}. Envie a mensagem abaixo: ao criar a conta com esse e-mail, a pessoa entra direto em ${S.publishers[pid].nome}.`};
