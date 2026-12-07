@@ -41,7 +41,7 @@
   function notas(raiz){
     // notas longas de rodapé de cada quadro viram um balão ⓘ ao lado do título
     raiz.querySelectorAll(".panel.section, #result").forEach(p => {
-      if(p.dataset.ui2n) return;
+      if(p.dataset.ui2n || p.closest("#view-publisher, #view-usuarios, #view-equipe")) return;   // configuração mantém as instruções visíveis
       const titulo = p.querySelector(":scope > h3, :scope > .result-head h2");
       if(!titulo) return;
       const ns = [...p.querySelectorAll(":scope > p.note, :scope > details > p.note")].filter(n => n.textContent.trim().length > 90 && !n.closest(".howto"));
