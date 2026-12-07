@@ -689,7 +689,7 @@ function render(box){
   });
   const melhor = linhasSem.filter(l=>l.media!=null).sort((a,b)=>b.media-a.media);
   const tabSem = `<div class="tablebox"><table class="an-tab"><thead><tr><th>Dia</th><th class="num">Média no período</th><th class="num">vs média de todos os dias</th><th class="num">Último</th><th class="num">Último vs 4 anteriores</th><th class="num">Tendência por semana</th></tr></thead><tbody>
-    ${linhasSem.map(l=>`<tr${l.ds===+P.dsem?' class="sel"':""}><td><button class="linkbtn" data-andsem="${l.ds}">${DSEM[l.ds]}</button></td><td class="num">${M.fmt(l.media)}</td><td class="num ${l.idx>0.02?"pos":l.idx<-0.02?"neg":""}">${var_(l.idx)}</td><td class="num">${l.ult ? `${M.fmt(l.ult.v)} <span class="note">${fmtDc(l.ult.dia)}</span>` : "—"}</td><td class="num ${l.vsM4>0.02?"pos":l.vsM4<-0.02?"neg":""}">${var_(l.vsM4)}</td><td class="num ${l.tend>0.005?"pos":l.tend<-0.005?"neg":""}">${var_(l.tend)}</td></tr>`).join("")}
+    ${linhasSem.map(l=>`<tr${melhor.length>=2 && l.ds===melhor[0].ds?' class="sel"':""}><td>${DSEM[l.ds]}</td><td class="num">${M.fmt(l.media)}</td><td class="num ${l.idx>0.02?"pos":l.idx<-0.02?"neg":""}">${var_(l.idx)}</td><td class="num">${l.ult ? `${M.fmt(l.ult.v)} <span class="note">${fmtDc(l.ult.dia)}</span>` : "—"}</td><td class="num ${l.vsM4>0.02?"pos":l.vsM4<-0.02?"neg":""}">${var_(l.vsM4)}</td><td class="num ${l.tend>0.005?"pos":l.tend<-0.005?"neg":""}">${var_(l.tend)}</td></tr>`).join("")}
   </tbody></table></div>`;
   const leitura = melhor.length >= 2 ? `<p class="an-leitura">${esc(M.nome)} ${todosSel ? "de todos os blocos" : idxSel.length===1 ? "de "+esc(X.nomes[idxSel[0]]) : `dos ${idxSel.length} blocos selecionados`}${P.disp!=="todos" ? " no "+esc(DISP[P.disp]) : ""}: o dia mais forte é <b>${DSEM[melhor[0].ds].toLowerCase()}</b> (${var_(melhor[0].idx)} sobre a média) e o mais fraco é <b>${DSEM[melhor[melhor.length-1].ds].toLowerCase()}</b> (${var_(melhor[melhor.length-1].idx)}).</p>` : "";
 
@@ -807,8 +807,6 @@ function render(box){
     ${porDisp}
     <div class="panel section"><h3>Linha do tempo · ${esc(MT.nome)}</h3>${chips("anmett", metT, [...MET4, ["imps","Impressões"]])}<div class="an-chart"><canvas id="an-ch-tempo" aria-label="${esc(MT.nome)} por dia"></canvas></div></div>
     <div class="panel section"><h3>Dia da semana: segunda com segunda, terça com terça</h3>${chips("anmets", met, MET4)}${leitura}
-      <div class="an-dsem" role="group" aria-label="Dia da semana"><span class="an-rot">Dia</span>${ORDEM_SEM.map(ds=>`<button class="btn sm" data-andsem="${ds}" aria-pressed="${ds===+P.dsem}">${DSEM[ds]}</button>`).join("")}</div>
-      <div class="an-chart"><canvas id="an-ch-sem" aria-label="${esc(M.nome)} de cada ${DSEM[+P.dsem]} do período"></canvas></div>
       ${tabSem}</div>
     <div class="panel section"><h3>Sazonalidade por bloco</h3>${heat}</div>
     <div class="panel section"><h3>Desempenho dos blocos${todosSel ? "" : " selecionados"}</h3>${resumoDes}${tabDes}${todosSel ? "" : `<p class="note">% da receita: participação dentro dos blocos selecionados. A situação de cada bloco continua comparada com todos os blocos do site.</p>`}
@@ -855,7 +853,7 @@ function render(box){
     if(acumP.length) dsP.push({label:nomeMesP[0].toUpperCase()+nomeMesP.slice(1), data:L.map((_,i)=>i<acumP.length?acumP[i]:null), borderColor:"#9AA39C", backgroundColor:"#9AA39C", borderWidth:1.5, pointRadius:0, pointHoverRadius:4});
     grafico("an-ch-proj", {type:"line", data:{labels:L, datasets:dsP}, options:{plugins:{tooltip:{callbacks:{title: it => `Dia ${it[0].label}`, label: it => `${it.dataset.label}: ${brl(it.parsed.y)}`}}}, scales:{x:{title:{display:true, text:"Dia do mês"}}, y:{beginAtZero:true, ticks:{callback: fmtEixo("receita")}}}}}); }
   const ps = porDs[+P.dsem] || [], ls = linhasSem.find(l=>l.ds===+P.dsem);
-  grafico("an-ch-sem", {type:"line", data:{labels:ps.map(x=>fmtDc(x.dia)), datasets:[
+  if(false) grafico("an-ch-sem", {type:"line", data:{labels:ps.map(x=>fmtDc(x.dia)), datasets:[
     {label:DSEM[+P.dsem], data:ps.map(x=>x.v), borderColor:acs, backgroundColor:acs, borderWidth:2, pointRadius:4, pointHoverRadius:6},
     {label:`Média das ${DSEM[+P.dsem].toLowerCase()}s`, data:ps.map(()=>ls && ls.media), borderColor:"#8A968F", backgroundColor:"#8A968F", borderWidth:1.5, borderDash:[4,4], pointRadius:0}]},
     options:{plugins:{tooltip:tip}, scales:{y:{ticks:tick}}}});
