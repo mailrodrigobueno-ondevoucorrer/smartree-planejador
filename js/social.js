@@ -26,6 +26,7 @@ const REDES = {
 const SOCIAL_PADRAO = () => ({facebook:"", instagram:"", tiktok:"", hashtags:[], concorrentes:[]});
 const MAX_CONC = 5;
 const FAIXAS = [["Madrugada","0h–6h",0,5],["Manhã","6h–12h",6,11],["Tarde","12h–18h",12,17],["Noite","18h–24h",18,23]];
+const MOMENTO = ["de madrugada","de manhã","à tarde","à noite"];
 const faixaDe = h => h==null ? null : FAIXAS.findIndex(f => h>=f[2] && h<=f[3]);
 const limparArroba = v => String(v||"").trim().replace(/^https?:\/\/(www\.)?(instagram\.com|tiktok\.com)\/@?/i,"").replace(/^@+/,"").replace(/[/?#].*$/,"");
 const nomePerfil = (rede, v) => rede==="facebook" ? String(v||"").replace(/^https?:\/\/(www\.|m\.)?facebook\.com\//i,"").replace(/[/?#].*$/,"") : "@" + limparArroba(v);
@@ -473,6 +474,15 @@ function render(box){
     ${lin.map(x=>`<tr${x.rk===P.rede && !so1?' class="sel"':""}>${so1?"":`<td><button class="linkbtn" data-slrede="${x.rk}"><i class="sl-dot" style="background:${REDES[x.rk].cor}"></i>${REDES[x.rk].nome}</button></td>`}<td><a href="${esc(linkPerfil(x.rk, x.perfil))}" target="_blank" rel="noopener">${esc(nomePerfil(x.rk, x.perfil))}</a>${so1 && x.real ? "" : ` <span class="chip ${x.real?"ok":"warn"} sl-mini">${x.real?"real":"exemplo"}</span>`}</td><td class="num">${num(x.seg)}</td><td class="num${best(x,bC)}">${var_(x.cresc)}</td><td class="num">${num(x.totalPosts)}</td><td class="num">${num(x.nPosts)}</td><td class="num">${num(x.curt)}</td><td class="num">${num(x.coment)}</td><td class="num${best(x,bE)}">${num(x.engMedio)}</td><td class="num${best(x,bT)}">${pct(x.taxa,2)}</td></tr>`).join("")}
     </tbody></table></div>${so1 ? "" : `<p class="note">Em destaque, a melhor rede em cada indicador. Clique numa rede para filtrar a página.</p>`}</div>`;
 
+  /* evolução de seguidores: só com histórico suficiente (14 dias de coleta no período) */
+  const MIN_HIST = 14;
+  const histSeg = redesSel.map(rk => { const r = D.redes[rk], fonte = r.segReal || r.seg, vals = fonte.slice(j0, j1+1); return {rk, vals, n: vals.filter(v=>v!=null).length}; });
+  const comHist = histSeg.filter(h => h.n >= MIN_HIST);
+  const leiSeg = comHist.map(h => { const v = h.vals.filter(x=>x!=null), g = v[v.length-1] - v[0], dias = h.n; return `${so1 ? "" : `<b>${REDES[h.rk].nome}</b>: `}${g>=0?"+":""}${num(g)} seguidores (${var_(v[0] ? g/v[0] : null)}) em ${dias} dias de coleta, média de ${g>=0?"+":""}${num(g/Math.max(1,dias-1))} por dia`; });
+  const segHtml = comHist.length ? `<div class="panel section"><h3>Evolução de seguidores</h3><p class="an-leitura">${leiSeg.join("; ")}.</p>
+      <div class="sl-segs">${comHist.map(h=>`<div>${comHist.length>1?`<h4 class="sl-sub"><i class="sl-dot" style="background:${REDES[h.rk].cor}"></i>${REDES[h.rk].nome}</h4>`:""}<div class="an-chart sl-segch"><canvas id="sl-ch-seg-${h.rk}" aria-label="Seguidores por dia${comHist.length>1?" no "+REDES[h.rk].nome:""}"></canvas></div></div>`).join("")}</div></div>`
+    : `<div class="panel section sl-segvazio"><h3>Evolução de seguidores</h3><p class="note">O gráfico aparece quando houver ${MIN_HIST} dias de coleta diária no período. Hoje: ${Math.max(0, ...histSeg.map(h=>h.n))} ${Math.max(0, ...histSeg.map(h=>h.n))===1?"dia":"dias"}.</p></div>`;
+
   /* dia da semana: taxa média de engajamento por dia, por rede */
   const semRede = rk => { const ps = res[rk].posts, m = {}, c = {}; for(const p of ps){ m[p.ds] = (m[p.ds]||0) + taxaPost(p); c[p.ds] = (c[p.ds]||0)+1; } const g = ps.length ? ps.reduce((s,p)=>s+taxaPost(p),0)/ps.length : 0; return ORDEM_SEM.map(ds => c[ds] ? {v:m[ds]/c[ds], d: g ? (m[ds]/c[ds])/g - 1 : null, n:c[ds]} : null); };
   const celula = x => { if(!x) return `<td class="num">—</td>`; const a = x.d==null ? 0 : Math.min(1, Math.abs(x.d)/0.3); const bg = (x.d||0)>=0 ? `rgb(46 125 79 / ${(a*0.55).toFixed(2)})` : `rgb(194 65 12 / ${(a*0.5).toFixed(2)})`; return `<td class="num an-heat" style="background:${bg}">${pct(x.v,2)}<small>${var_(x.d)} · ${x.n} posts</small></td>`; };
@@ -501,15 +511,15 @@ function render(box){
 
   /* 2 · melhor horário: dia da semana × faixa do dia */
   const comHora = todosPosts.filter(p => p.hora!=null);
-  let horario = "";
+  let horario = "", melhorH = null;
   if(comHora.length){
     const cel = {}; for(const p of comHora){ const k = faixaDe(p.hora) + "|" + p.ds; const c = cel[k] || (cel[k] = {n:0, t:0}); c.n++; c.t += taxaPost(p); }
     const mH = comHora.reduce((s,p)=>s+taxaPost(p),0)/comHora.length;
     const cands = Object.entries(cel).filter(([,c]) => c.n >= 2).map(([k,c]) => ({fx:+k.split("|")[0], ds:+k.split("|")[1], v:c.t/c.n, n:c.n})).sort((a,b)=>b.v-a.v);
-    const melhorH = cands[0];
+    melhorH = cands[0];
     const celH = c => { if(!c) return `<td class="num">—</td>`; const v = c.t/c.n, d = mH ? v/mH-1 : 0, a = Math.min(1, Math.abs(d)/0.3); const bg = d>=0 ? `rgb(46 125 79 / ${(a*0.55).toFixed(2)})` : `rgb(194 65 12 / ${(a*0.5).toFixed(2)})`; return `<td class="num an-heat" style="background:${bg}">${pct(v,2)}<small>${var_(d)} · ${c.n} post${c.n>1?"s":""}</small></td>`; };
     horario = `<h3 class="sl-sub">Dia e horário</h3>
-      ${melhorH ? `<p class="an-leitura">A melhor combinação é <b>${DSEM[melhorH.ds].toLowerCase()} de ${FAIXAS[melhorH.fx][0].toLowerCase()}</b> (${FAIXAS[melhorH.fx][1]}): ${pct(melhorH.v,2)} de taxa média, ${var_(melhorH.v/mH-1)} sobre a média, em ${melhorH.n} publicações.</p>` : ""}
+      ${melhorH ? `<p class="an-leitura">A melhor combinação é <b>${DSEM[melhorH.ds].toLowerCase()} ${MOMENTO[melhorH.fx]}</b> (${FAIXAS[melhorH.fx][1]}): ${pct(melhorH.v,2)} de taxa média, ${var_(melhorH.v/mH-1)} sobre a média, em ${melhorH.n} publicações.</p>` : ""}
       <div class="tablebox"><table class="an-tab an-heattab"><thead><tr><th>Faixa</th>${ORDEM_SEM.map(ds=>`<th class="num">${DSEM_C[ds]}</th>`).join("")}</tr></thead><tbody>
       ${FAIXAS.map((f,i)=>`<tr><td><b>${f[0]}</b> <span class="note">${f[1]}</span></td>${ORDEM_SEM.map(ds=>celH(cel[i+"|"+ds])).join("")}</tr>`).join("")}</tbody></table></div>
       <p class="note">Taxa média de engajamento das publicações por dia da semana e faixa de horário (horário de Brasília). Só combinações com 2 publicações ou mais entram na leitura.${comHora.length < todosPosts.length ? ` ${todosPosts.length-comHora.length} publicações coletadas antes do registro de horário ficaram de fora.` : ""}</p>`;
@@ -519,7 +529,7 @@ function render(box){
 
   /* 9 · concorrentes (Instagram) */
   const concs = (cfg.concorrentes||[]).map(limparArroba).filter(Boolean);
-  let concorrentes = "";
+  let concorrentes = "", conc = null;
   if(concs.length && (P.rede==="todas" || P.rede==="instagram")){
     const RC = (reais[pid] && reais[pid].dados && reais[pid].dados.concorrentes) || {};
     const ini = D.dias[j0], fim = D.dias[j1], semanas = n/7;
@@ -530,7 +540,7 @@ function render(box){
       const tipos = {}; for(const p of ps){ const t = TIPO_IG[p.tipo] || p.tipo || "Post"; tipos[t] = (tipos[t]||0)+1; }
       const fav = Object.entries(tipos).sort((a,b)=>b[1]-a[1])[0];
       const melhor = [...ps].sort((a,b)=>((+b.curt||0)+(+b.coment||0))-((+a.curt||0)+(+a.coment||0)))[0];
-      return {nome, cliente, seg, n:ps.length, porSemana: ps.length/semanas, engM: ps.length ? eng/ps.length : null, taxa: ps.length && seg ? eng/ps.length/seg : null, fav: fav ? `${fav[0]} (${pct(fav[1]/ps.length,0)})` : "—", melhor, ok:true};
+      return {nome, cliente, seg, eng, n:ps.length, porSemana: ps.length/semanas, engM: ps.length ? eng/ps.length : null, taxa: ps.length && seg ? eng/ps.length/seg : null, fav: fav ? `${fav[0]} (${pct(fav[1]/ps.length,0)})` : "—", melhor, ok:true};
     };
     const linhasC = [];
     if(res.instagram) linhasC.push(medir("@" + limparArroba(cfg.instagram), {seguidores: res.instagram.seg}, D.redes.instagram.posts, true));
@@ -541,13 +551,53 @@ function render(box){
     const bestC = f => { const v = linhasC.filter(x=>x.ok && f(x)!=null); return v.length > 1 ? v.reduce((m,x)=>f(x)>f(m)?x:m) : null; };
     const bS = bestC(x=>x.seg), bF = bestC(x=>x.porSemana), bE = bestC(x=>x.engM), bT = bestC(x=>x.taxa);
     const hl = (x, b) => b && b===x ? " an-best" : "";
+    const comDados = linhasC.filter(x => x.ok && x.n), totEng = comDados.reduce((s,x)=>s+x.eng,0);
+    comDados.forEach(x => x.share = totEng ? x.eng/totEng : null);
+    const cli = comDados.find(x => x.cliente), porShare = [...comDados].sort((a,b)=>b.eng-a.eng), posShare = porShare.findIndex(x => x.cliente);
+    conc = {okC, posCli, lider, cli, posShare, n: comDados.length};
+    const umaCasa = v => (v||0).toLocaleString("pt-BR",{maximumFractionDigits:1});
+    const barras = (titulo, nota, lista, val, fmt) => { const mx = Math.max(...lista.map(val), 0) || 1; return `<div class="sl-barras"><h4>${titulo}</h4><p class="note">${nota}</p>${lista.map(x=>`<div class="sl-bar${x.cliente?" cli":""}"><span class="sl-bar-n" title="${esc(x.nome)}">${esc(x.nome)}</span><span class="sl-bar-t"><i style="width:${Math.max(1.5, val(x)/mx*100).toFixed(1)}%"></i></span><span class="sl-bar-v">${fmt(val(x))}</span></div>`).join("")}</div>`; };
+    const posicao = pts => {
+      if(pts.length < 2) return "";
+      const W = 760, H = 340, L = 64, R = 24, T = 28, B = 48, med = arr => { const a = [...arr].sort((x,y)=>x-y), m = a.length>>1; return a.length%2 ? a[m] : (a[m-1]+a[m])/2; };
+      const xMax = Math.max(...pts.map(x=>x.porSemana))*1.15 || 1, yMax = Math.max(...pts.map(x=>x.taxa))*1.2 || 1;
+      const X = v => L + v/xMax*(W-L-R), Y = v => H-B - v/yMax*(H-T-B), mx = med(pts.map(x=>x.porSemana)), my = med(pts.map(x=>x.taxa));
+      const ticks = [0,1,2,3,4].map(i => i/4);
+      const grade = ticks.map(t => `<line x1="${L}" x2="${W-R}" y1="${Y(t*yMax)}" y2="${Y(t*yMax)}" class="g"/><text x="${L-8}" y="${Y(t*yMax)+4}" text-anchor="end" class="t">${(t*yMax*100).toLocaleString("pt-BR",{maximumFractionDigits:2})}%</text>`).join("")
+        + ticks.map(t => `<text x="${X(t*xMax)}" y="${H-B+18}" text-anchor="middle" class="t">${(t*xMax).toLocaleString("pt-BR",{maximumFractionDigits:1})}</text>`).join("");
+      const ordemDesenho = [...pts].sort((a,b)=>(a.cliente?1:0)-(b.cliente?1:0));
+      // rótulos: afasta os que ficariam um sobre o outro
+      const pos = pts.map(x => { const cx = X(x.porSemana), cy = Y(x.taxa), dir = cx > (L+W-R)/2, w = x.nome.length*7.2; return {x, cx, cy, dir, ly: cy+4, x0: dir ? cx-13-w : cx+13, x1: dir ? cx-13 : cx+13+w}; }).sort((a,b)=>a.cy-b.cy);
+      pos.forEach((a,i) => { for(let k=0;k<i;k++){ const b = pos[k]; if(a.x0 < b.x1 && b.x0 < a.x1 && Math.abs(a.ly-b.ly) < 16) a.ly = b.ly + 16; } });
+      const lyDe = new Map(pos.map(o => [o.x, o.ly]));
+      const pontos = ordemDesenho.map(x => { const cx = X(x.porSemana), cy = Y(x.taxa), dir = cx > (L+W-R)/2; return `<g class="p${x.cliente?" cli":""}"><title>${esc(x.nome)}: ${umaCasa(x.porSemana)} posts por semana · taxa ${pct(x.taxa,2)}</title><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${x.cliente?8:6}"/><text x="${(cx + (dir?-13:13)).toFixed(1)}" y="${lyDe.get(x).toFixed(1)}" text-anchor="${dir?"end":"start"}">${esc(x.nome)}</text></g>`; }).join("");
+      return `<h4 class="sl-sub">Frequência × engajamento</h4>
+      <p class="note">Cada ponto é um perfil. Para a direita, publica mais; para cima, engaja mais por seguidor. As linhas tracejadas marcam a mediana do grupo.</p>
+      <div class="sl-pos"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Posts por semana e taxa de engajamento de cada perfil">${grade}
+        <line x1="${X(mx)}" x2="${X(mx)}" y1="${T}" y2="${H-B}" class="m"/><line x1="${L}" x2="${W-R}" y1="${Y(my)}" y2="${Y(my)}" class="m"/>
+        <text x="${L+8}" y="${T+14}" class="q">publica pouco, engaja muito</text><text x="${W-R-8}" y="${T+14}" class="q" text-anchor="end">publica muito, engaja muito</text>
+        <text x="${L+8}" y="${H-B-10}" class="q">publica pouco, engaja pouco</text><text x="${W-R-8}" y="${H-B-10}" class="q" text-anchor="end">publica muito, engaja pouco</text>
+        ${pontos}
+        <text x="${(L+W-R)/2}" y="${H-8}" text-anchor="middle" class="a">Posts por semana</text><text transform="translate(16 ${(T+H-B)/2}) rotate(-90)" text-anchor="middle" class="a">Taxa de engajamento</text></svg></div>`;
+    };
+    const leituraC = [];
+    if(cli && comDados.length > 1) leituraC.push(`<b>${esc(cli.nome)}</b> fica com <b>${pct(cli.share,0)}</b> de todo o engajamento do grupo, ${posShare===0 ? "a maior fatia" : `${posShare+1}º lugar entre ${comDados.length} perfis`}`);
+    if(okC.length > 1 && posCli >= 0) leituraC.push(lider.cliente ? `e lidera em taxa de engajamento (${pct(lider.taxa,2)})` : `${leituraC.length ? "e está" : `<b>${esc(linhasC[0].nome)}</b> está`} em ${posCli+1}º em taxa de engajamento; quem lidera é <b>${esc(lider.nome)}</b> (${pct(lider.taxa,2)})`);
     concorrentes = `<div class="panel section"><h3>Comparação com concorrentes${so1?"":" · Instagram"}</h3>
-      ${okC.length > 1 && posCli >= 0 ? `<p class="an-leitura">${lider.cliente ? `<b>${esc(lider.nome)}</b> lidera em taxa de engajamento entre os ${okC.length} perfis (${pct(lider.taxa,2)}).` : `<b>${esc(lider.nome)}</b> tem a maior taxa de engajamento (${pct(lider.taxa,2)}); <b>${esc(linhasC[0].nome)}</b> está em ${posCli+1}º de ${okC.length} (${pct(okC[posCli].taxa,2)}).`} ${bF ? `Quem mais publica é <b>${esc(bF.nome)}</b>, com ${num(bF.porSemana)} posts por semana.` : ""}</p>` : ""}
-      <div class="tablebox"><table class="an-tab"><thead><tr><th>Perfil</th><th class="num">Seguidores</th><th class="num">Publicações no período</th><th class="num">Posts por semana</th><th class="num">Engajamento por post</th><th class="num">Taxa de engajamento</th><th>Formato mais usado</th><th>Publicação de maior engajamento</th></tr></thead><tbody>
-      ${linhasC.map(x => !x.ok ? `<tr><td><a href="${esc(linkPerfil("instagram", x.nome))}" target="_blank" rel="noopener">${esc(x.nome)}</a></td><td colspan="7" class="note">Aguardando a primeira coleta (copie o script novo e rode coletarInstagram).</td></tr>` :
-        `<tr${x.cliente?' class="sel"':""}><td><a href="${esc(linkPerfil("instagram", x.nome))}" target="_blank" rel="noopener">${esc(x.nome)}</a>${x.cliente?` <span class="chip accent sl-mini">cliente</span>`:""}</td><td class="num${hl(x,bS)}">${num(x.seg)}</td><td class="num">${num(x.n)}</td><td class="num${hl(x,bF)}">${(x.porSemana||0).toLocaleString("pt-BR",{maximumFractionDigits:1})}</td><td class="num${hl(x,bE)}">${num(x.engM)}</td><td class="num${hl(x,bT)}">${pct(x.taxa,2)}</td><td>${esc(x.fav)}</td>
+      ${leituraC.length ? `<p class="an-leitura">${leituraC.join(" ")}.${bF ? ` Quem mais publica é <b>${esc(bF.nome)}</b>, com ${umaCasa(bF.porSemana)} posts por semana.` : ""}</p>` : ""}
+      ${comDados.length > 1 ? `<div class="sl-barras-g">
+        ${barras("Participação no engajamento", "Fatia de cada perfil na soma de curtidas, comentários e compartilhamentos do grupo no período.", porShare, x=>x.share||0, v=>pct(v,0))}
+        ${barras("Taxa de engajamento", "Engajamento médio por publicação ÷ seguidores. Compara perfis de tamanhos diferentes.", [...comDados].filter(x=>x.taxa!=null).sort((a,b)=>b.taxa-a.taxa), x=>x.taxa||0, v=>pct(v,2))}
+      </div>
+      ${posicao(comDados.filter(x=>x.taxa!=null))}` : ""}
+      <details class="sl-det"><summary>Ver todos os números</summary>
+      <div class="tablebox"><table class="an-tab"><thead><tr><th>Perfil</th><th class="num">Seguidores</th><th class="num">Publicações no período</th><th class="num">Posts por semana</th><th class="num">Participação no engajamento</th><th class="num">Engajamento por post</th><th class="num">Taxa de engajamento</th><th>Formato mais usado</th><th>Publicação de maior engajamento</th></tr></thead><tbody>
+      ${linhasC.map(x => !x.ok ? `<tr><td><a href="${esc(linkPerfil("instagram", x.nome))}" target="_blank" rel="noopener">${esc(x.nome)}</a></td><td colspan="8" class="note">Aguardando a primeira coleta (copie o script novo e rode coletarInstagram).</td></tr>` :
+        `<tr${x.cliente?' class="sel"':""}><td><a href="${esc(linkPerfil("instagram", x.nome))}" target="_blank" rel="noopener">${esc(x.nome)}</a>${x.cliente?` <span class="chip accent sl-mini">cliente</span>`:""}</td><td class="num${hl(x,bS)}">${num(x.seg)}</td><td class="num">${num(x.n)}</td><td class="num${hl(x,bF)}">${umaCasa(x.porSemana)}</td><td class="num">${pct(x.share,0)}</td><td class="num${hl(x,bE)}">${num(x.engM)}</td><td class="num${hl(x,bT)}">${pct(x.taxa,2)}</td><td>${esc(x.fav)}</td>
         <td class="sl-leg">${x.melhor ? (x.melhor.link && /^https:\/\//.test(x.melhor.link) ? `<a href="${esc(x.melhor.link)}" target="_blank" rel="noopener">${esc(String(x.melhor.legenda||"(sem legenda)").slice(0,90))}</a>` : esc(String(x.melhor.legenda||"").slice(0,90))) + ` <span class="note">${num((+x.melhor.curt||0)+(+x.melhor.coment||0))}</span>` : "—"}</td></tr>`).join("")}
-      </tbody></table></div><p class="note">Dados públicos dos perfis profissionais, no período escolhido. Em destaque, o melhor em cada indicador.</p></div>`;
+      </tbody></table></div><p class="note">Em destaque, o melhor em cada indicador.</p></details>
+      <p class="note">Dados públicos dos perfis profissionais, no período escolhido.</p></div>`;
+    conc.pontos = comDados.filter(x => x.taxa!=null);
   }
   const ordens = {eng:["Engajamento", engPost], curt:["Curtidas", p=>p.curt], coment:["Comentários", p=>p.coment], taxa:["Taxa", taxaPost]};
   const ord = ordens[P.ordem] ? P.ordem : "eng";
@@ -555,11 +605,23 @@ function render(box){
   const limiteNovo = D.dias[Math.max(0, j1-2)];   // posts dos últimos 2 dias ainda estão acumulando curtidas
   const baseLista = piores ? todosPosts.filter(p => p.dia < limiteNovo) : todosPosts;
   const top = [...baseLista].sort((a,b)=> piores ? ordens[ord][1](a)-ordens[ord][1](b) : ordens[ord][1](b)-ordens[ord][1](a)).slice(0, 10);
+  const tabela = P.vista==="tabela";
+  const rotOrd = {eng:"interações", curt:"curtidas", coment:"comentários", taxa:"de taxa"};
+  const mosaico = (p, i) => {
+    const letra = esc(String(p.tipo||"").slice(0,1)), ok = p.thumb && /^https:\/\//.test(p.thumb), lk = p.link && /^https:\/\//.test(p.link);
+    const val = ord==="taxa" ? pct(taxaPost(p),2) : comp(ordens[ord][1](p));
+    const corpo = `<span class="sl-mos-img"><span class="sl-mos-ph">${letra}</span>${ok ? `<img src="${esc(p.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<span class="sl-mos-rank">${i+1}</span><span class="sl-mos-eng">${val} <small>${rotOrd[ord]}</small></span></span>
+      <span class="sl-mos-cap"><b>${so1?"":`<i class="sl-dot" style="background:${REDES[p.rede].cor}"></i>`}${esc(p.tipo)}</b><span>${fmtDc(p.dia)} · ${DSEM_C[p.ds]}${p.hora!=null?` · ${p.hora}h`:""}</span></span>
+      <span class="sl-mos-leg">${esc(String(p.legenda||"(sem legenda)").slice(0,90))}</span>`;
+    return lk ? `<a class="sl-mos" href="${esc(p.link)}" target="_blank" rel="noopener" title="Abrir publicação">${corpo}</a>` : `<div class="sl-mos">${corpo}</div>`;
+  };
   const tabTop = `<div class="panel section"><h3>${piores ? "Publicações com menos engajamento" : "Publicações com mais engajamento"}</h3>
     <div class="an-dsem" role="group" aria-label="Mostrar"><span class="an-rot">Mostrar</span><button class="btn sm" data-sllado="melhores" aria-pressed="${!piores}">Melhores</button><button class="btn sm" data-sllado="piores" aria-pressed="${piores}">Piores</button></div>
     ${piores ? `<p class="note">As 10 publicações com menor resultado no período, sem contar as dos últimos 2 dias, que ainda estão recebendo curtidas e comentários. Compare com as melhores para ver o que evitar: formato, horário, tema da legenda.</p>` : ""}
     <div class="an-dsem" role="group" aria-label="Ordenar por"><span class="an-rot">Ordenar</span>${Object.entries(ordens).map(([k,[t]])=>`<button class="btn sm" data-slordem="${k}" aria-pressed="${k===ord}">${t}</button>`).join("")}</div>
-    <div class="tablebox"><table class="an-tab sl-top"><thead><tr><th>#</th><th>Imagem</th><th>Data</th><th>Tipo</th><th>Publicação</th><th class="num">Curtidas</th><th class="num">Comentários</th><th class="num">Compart.</th><th class="num">Visualizações</th><th class="num">Engajamento</th><th class="num">Taxa</th></tr></thead><tbody>
+    <div class="an-dsem" role="group" aria-label="Visualização"><span class="an-rot">Ver como</span><button class="btn sm" data-slvista="mosaico" aria-pressed="${!tabela}">Mosaico</button><button class="btn sm" data-slvista="tabela" aria-pressed="${tabela}">Tabela</button></div>
+    ${tabela ? "" : `<div class="sl-mosaico">${top.map((p,i)=>mosaico(p,i)).join("")}</div>`}
+    <div class="tablebox"${tabela ? "" : " hidden"}><table class="an-tab sl-top"><thead><tr><th>#</th><th>Imagem</th><th>Data</th><th>Tipo</th><th>Publicação</th><th class="num">Curtidas</th><th class="num">Comentários</th><th class="num">Compart.</th><th class="num">Visualizações</th><th class="num">Engajamento</th><th class="num">Taxa</th></tr></thead><tbody>
     ${top.map((p,i)=>`<tr><td>${i+1}</td><td>${thumbHtml(p)}</td><td>${fmtD(p.dia)} <span class="note">${DSEM_C[p.ds]}</span></td><td class="sl-rede">${so1?"":`<i class="sl-dot" style="background:${REDES[p.rede].cor}" title="${REDES[p.rede].nome}"></i>`}${esc(p.tipo)}</td><td class="sl-leg">${p.link && /^https:\/\//.test(p.link) ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.legenda || "(sem legenda)")}</a>` : esc(p.legenda)}</td><td class="num">${num(p.curt)}</td><td class="num">${num(p.coment)}</td><td class="num">${num(p.compart)}</td><td class="num">${p.views!=null?num(p.views):"—"}</td><td class="num"><b>${num(engPost(p))}</b></td><td class="num">${pct(taxaPost(p),2)}</td></tr>`).join("")}
     </tbody></table></div></div>`;
 
@@ -602,7 +664,18 @@ function render(box){
     nuvemHtml = `<div class="panel section"><h3>O que as melhores legendas dizem</h3><p class="note">Ainda não há palavras repetidas em pelo menos duas das melhores publicações do período.</p></div>`;
   }
 
-  box.innerHTML = `<div class="an">${head}${aviso}${filtros}${kpis}${porRede}
+  const resumo = [];
+  if(tot.posts){
+    const dPost = totAnt ? tot.posts - totAnt.posts : null;
+    resumo.push(`O engajamento somou <b>${comp(tot.eng)} interações</b> em ${n} dias${totAnt && totAnt.eng ? `, <b class="${tot.eng>=totAnt.eng?"pos":"neg"}">${var_(tot.eng/totAnt.eng-1)}</b> sobre os ${n} dias anteriores` : ""}, com ${num(tot.posts)} publicaç${tot.posts>1?"ões":"ão"}${dPost ? ` (${dPost>0?"+":""}${num(dPost)} vs período anterior)` : ""}.`);
+  } else resumo.push(`Nenhuma publicação nos últimos ${n} dias.`);
+  if(fBest && taxaGeral) resumo.push(`<b>${esc(nomeF(fBest))}</b> é o formato que mais engaja (${var_(fBest.taxaM/taxaGeral-1)} sobre a média)${melhorH ? `, e o melhor momento para publicar é <b>${DSEM[melhorH.ds].toLowerCase()} ${MOMENTO[melhorH.fx]}</b>` : ""}.`);
+  else if(melhorH) resumo.push(`O melhor momento para publicar é <b>${DSEM[melhorH.ds].toLowerCase()} ${MOMENTO[melhorH.fx]}</b> (${FAIXAS[melhorH.fx][1]}).`);
+  if(conc && conc.cli && conc.n > 1) resumo.push(`Entre os ${conc.n} perfis comparados, <b>${esc(conc.cli.nome)}</b> fica com <b>${pct(conc.cli.share,0)}</b> do engajamento do grupo${conc.posCli>=0 && conc.okC.length>1 ? ` e é o ${conc.posCli+1}º em taxa de engajamento${conc.lider.cliente ? "" : ` (líder: <b>${esc(conc.lider.nome)}</b>)`}` : ""}.`);
+  else if(tot.ganho!=null) resumo.push(`O perfil ${tot.ganho>=0?"ganhou":"perdeu"} <b>${num(Math.abs(tot.ganho))} seguidores</b> no período.`);
+  const resumoHtml = `<div class="panel sl-resumo"><span class="sl-resumo-k">Resumo do período</span><ul>${resumo.map(t=>`<li>${t}</li>`).join("")}</ul></div>`;
+
+  box.innerHTML = `<div class="an">${head}${aviso}${filtros}${resumoHtml}${kpis}${porRede}${segHtml}
     <div class="panel section"><h3>Engajamento por dia</h3><div class="an-chart"><canvas id="sl-ch-eng" aria-label="Engajamento por dia"></canvas></div></div>
     ${formato}${concorrentes}${semana()}${nuvemHtml}${tabTop}</div>`;
 
@@ -612,12 +685,16 @@ function render(box){
     options:{plugins:{tooltip:{callbacks:{label: it => `${it.dataset.label}: ${var_(it.parsed.y)}`}}}, scales:{y:{ticks:{callback: v => (v*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%"}}}}});
   grafico("sl-ch-eng", {type:"bar", data:{labels, datasets: redesSel.map(rk => ({label:REDES[rk].nome, data: D.dias.slice(j0, j1+1).map(dia => res[rk].posts.filter(p=>p.dia===dia).reduce((s,p)=>s+engPost(p),0)), backgroundColor:REDES[rk].cor, borderRadius:3, borderSkipped:"start"}))},
     options:{scales:{x:{stacked:true, grid:{display:false}}, y:{stacked:true, beginAtZero:true, grid:{color:cor("--line","#E1E9D5")}, ticks:{callback: v => Number(v).toLocaleString("pt-BR",{notation:"compact"})}}}, plugins:{legend:{display:!so1}, tooltip:{callbacks:{label: it => `${so1 ? "Engajamento" : it.dataset.label}: ${num(it.parsed.y)}`}}}}});
+  const corCli = cor("--accent","#2E7D4F"), corOutro = cor("--muted","#8A9384"), corGrade = cor("--line","#E1E9D5");
+  for(const h of comHist){ const pts = h.vals; grafico("sl-ch-seg-" + h.rk, {type:"line", data:{labels, datasets:[{label:"Seguidores", data:pts, borderColor:so1?corCli:REDES[h.rk].cor, backgroundColor:so1?corCli:REDES[h.rk].cor, borderWidth:2, pointRadius:0, pointHoverRadius:4, spanGaps:true, tension:0.2}]},
+    options:{plugins:{legend:{display:false}, tooltip:{callbacks:{label: it => `Seguidores: ${num(it.parsed.y)}`}}}, scales:{y:{beginAtZero:false, grace:"5%", ticks:{callback: v => Number(v).toLocaleString("pt-BR",{notation:"compact", maximumFractionDigits:1})}}}}}); }
   if(false && tags.length){ const h = D.hashtags[tagSel]; grafico("sl-ch-tag", {type:"line", data:{labels, datasets:[{label:tagSel, data:h.vol.slice(j0, j1+1), borderColor:cor("--accent-strong","#1F6B45"), backgroundColor:cor("--accent-strong","#1F6B45"), borderWidth:2, pointRadius:0, pointHoverRadius:4}]}, options:{plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}}}}); }
 
   box.querySelectorAll("[data-slp]").forEach(el => el.onchange = () => { P[el.dataset.slp] = el.value; salvar(); });
   box.querySelectorAll("[data-slrede]").forEach(el => el.onclick = () => { P.rede = el.dataset.slrede; salvar(); });
   box.querySelectorAll("[data-sllado]").forEach(el => el.onclick = () => { P.lado = el.dataset.sllado; salvar(); });
   box.querySelectorAll("[data-slordem]").forEach(el => el.onclick = () => { P.ordem = el.dataset.slordem; salvar(); });
+  box.querySelectorAll("[data-slvista]").forEach(el => el.onclick = () => { P.vista = el.dataset.slvista; salvar(); });
   box.querySelectorAll("[data-sltag]").forEach(el => el.onclick = () => { P.tag = el.dataset.sltag; salvar(); });
 }
 
