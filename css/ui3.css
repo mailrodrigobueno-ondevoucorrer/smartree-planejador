@@ -43,4 +43,8 @@
   html.ui3[data-slsec="concorrentes"] #view-social .sl-sec:not([data-slsec="concorrentes"]),
   html.ui3[data-slsec="performance"] #view-social .sl-sec:not([data-slsec="performance"]),
   html.ui3[data-slsec="publicacoes"] #view-social .sl-sec:not([data-slsec="publicacoes"]){display:none}
+  html.ui3[data-ansec="overview"] #view-analise .sl-sec:not([data-ansec="overview"]),
+  html.ui3[data-ansec="blocos"] #view-analise .sl-sec:not([data-ansec="blocos"]),
+  html.ui3[data-ansec="dias"] #view-analise .sl-sec:not([data-ansec="dias"]),
+  html.ui3[data-ansec="oportunidades"] #view-analise .sl-sec:not([data-ansec="oportunidades"]){display:none}
 }

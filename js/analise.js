@@ -798,16 +798,21 @@ function render(box){
   else if(cen && cen.com > prevTot) resumo.push(`A estratégia ${esc(ESTRAT[E].nome.toLowerCase())} de pisos pode render cerca de <b>${brl((cen.com-prevTot)/7*30)} por mês</b> a mais.`);
   const resumoHtml = `<div class="panel an-resumo"><span class="an-resumo-k">Resumo</span><ul>${resumo.map(t=>`<li>${t}</li>`).join("")}</ul></div>`;
 
+  // seções: no menu lateral (visual 3) cada uma vira uma página; nos demais visuais aparecem todas, em sequência
   box.innerHTML = `<div class="an">${head}
     ${filtros}
+    <div class="sl-sec" data-ansec="overview">
     ${resumoHtml}
     ${kpis}
     ${projHtml}
-    ${mesaHtml}
-    ${porDisp}
     <div class="panel section"><h3>Linha do tempo · ${esc(MT.nome)}</h3>${chips("anmett", metT, [...MET4, ["imps","Impressões"]])}<div class="an-chart"><canvas id="an-ch-tempo" aria-label="${esc(MT.nome)} por dia"></canvas></div></div>
+    </div>
+    <div class="sl-sec" data-ansec="dias">
+    ${porDisp}
     <div class="panel section"><h3>Dia da semana: segunda com segunda, terça com terça</h3>${chips("anmets", met, MET4)}${leitura}
       ${tabSem}</div>
+    </div>
+    <div class="sl-sec" data-ansec="blocos">
     <div class="panel section"><h3>Sazonalidade por bloco</h3>${heat}</div>
     <div class="panel section"><h3>Desempenho dos blocos${todosSel ? "" : " selecionados"}</h3>${resumoDes}${tabDes}${todosSel ? "" : `<p class="note">% da receita: participação dentro dos blocos selecionados. A situação de cada bloco continua comparada com todos os blocos do site.</p>`}
       <details class="howto"><summary>Critérios da situação</summary><ul class="an-crit">
@@ -815,6 +820,9 @@ function render(box){
         <li><b>Preenchimento</b> abaixo de ${pct(CRIT.fillBaixo,0)}: o bloco gera solicitações que não viram receita.</li>
         <li><b>Poucas impressões:</b> menos de ${pct(CRIT.impsRel,0)} da participação média de um bloco. <b>eCPM baixo:</b> menos da metade da mediana dos blocos (${brl(D.medEcpm)}). <b>Queda:</b> receita diária das últimas 4 semanas ${pct(-CRIT.quedaRec,0)} abaixo das 4 anteriores.</li>
         <li><b>Avaliar descarte:</b> vários sinais juntos num bloco com menos de ${pct(CRIT.receitaPequena,0)} da receita. Tirar esses blocos concentra a demanda nos que sobram e ajuda o leilão a reconhecer o valor real das impressões.</li></ul></details></div>
+    </div>
+    <div class="sl-sec" data-ansec="oportunidades">
+    ${mesaHtml}
     <div class="panel section"><h3>Regras de preço sugeridas</h3>
       <div class="an-estrat" role="radiogroup" aria-label="Estratégia">${Object.entries(ESTRAT).map(([k,e])=>`<button class="btn sm" data-anestrat="${k}" aria-pressed="${k===E}">${e.nome} <span class="an-g">${var_(CEN[k].g)}</span></button>`).join("")}<span class="note">${esc(ESTRAT[E].txt)}.</span></div>
       <div class="cards an-kpis an-cen">
@@ -833,6 +841,7 @@ function render(box){
       ${todosSel ? "" : `<p class="note">Estimativa calculada só com os ${idxSel.length} blocos selecionados.</p>`}
       <p class="note">*Dias abaixo do piso: em quantos dias das últimas 8 semanas o eCPM médio do bloco ficou abaixo do piso sugerido. A previsão usa os mesmos dias da semana das últimas 6 semanas (mais peso para os recentes) e a tendência das últimas 8 semanas. O piso vem da distribuição do eCPM diário de cada bloco, na mesma moeda e base de receita da planilha.</p>
       <p class="note">O relatório diário mostra o preço médio, não cada lance do leilão. Por isso o piso é um ponto de partida: aplique como regra de preço unificada no GAM em um teste A/B de duas semanas, importe os novos dados e compare receita e preenchimento antes de estender para todo o tráfego.</p></div>
+    </div>
   </div>`;
 
   /* gráficos */
