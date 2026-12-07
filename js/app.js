@@ -440,9 +440,15 @@ function ocupCell(l, r){
   const w = Math.min(100, l.ocup/r.fatorTeto*100);
   return `<span class="meter"><span class="bar" title="Parte do limite entregável usada"><i class="${l.limitado?"hi":""}" style="width:${w}%"></i></span>${pct(l.ocup)}${l.limitado?` <span class="chip warn" title="Usa todo o inventário disponível para a campanha (${pct(r.fatorTeto)} do inventário)">no limite</span>`:""}</span>`;
 }
+/* visual 2 (mais sóbrio): por cliente, com visual:"v2" na configuração; a MarketUP já entra nele. ?ui=1 ou ?ui=2 força para testar */
+const UI2_CLIENTES = ["marketup"];
+const UI_FORCADO = new URLSearchParams(location.search).get("ui");
+const usaUI2 = (pid, pub) => UI_FORCADO==="2" ? true : UI_FORCADO==="1" ? false : !!(pub && (pub.visual==="v2" || UI2_CLIENTES.includes(pid)));
 function render(){
   const pr = papel(), gate = !["admin","publisher"].includes(pr) || !!S.trocaSenha;
   aplicarMarca(gate ? (S.marcaPublica || null) : (S.view==="publisher" && S.draft && S.draftFor===S.pubId ? S.draft : curPub()));
+  document.documentElement.classList.toggle("ui2", !gate && usaUI2(S.pubId, curPub()));
+  window.SMARTREE_ESTADO = {pub: gate ? null : curPub(), view: S.view};
   renderHeader();
   const mods = gate ? [] : modsVisiveis(curPub());
   const vistas = mods.flatMap(m => VIEWS_MOD[m]).concat(pr==="admin" ? ["publisher","usuarios"] : meuPerfil()==="master" ? ["equipe"] : []);

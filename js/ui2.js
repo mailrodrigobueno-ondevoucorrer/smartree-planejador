@@ -1,0 +1,105 @@
+/* SmarTree · visual 2 (mais sóbrio, com cara de produto)
+   Liga por cliente: html.ui2, decidido em app.js › usaUI2(). Aqui só ajustes de apresentação
+   feitos depois de cada renderização: ícones, notas de cálculo num balão (ⓘ), títulos mais secos,
+   carimbo de atualização, rodapé e título da aba do navegador. Não muda nenhum número. */
+(function(){
+  const ICONES = {
+    planejar: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/>',
+    salvos: '<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/>',
+    analise: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    social: '<path d="M21 12a9 9 0 1 1-4-7.5"/><path d="M21 4v5h-5"/><circle cx="12" cy="12" r="3"/>',
+    equipe: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
+    publisher: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    usuarios: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    baixar: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+    salvar: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>',
+    slides: '<rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M12 17v4M8 21h8"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>',
+    vazio: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 14h8"/>'
+  };
+  const svg = (k, cls) => `<svg class="${cls||"ui2-ic"}" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONES[k]}</svg>`;
+
+  /* títulos mais secos (só a exibição; o código continua com os nomes originais) */
+  const TITULOS = {
+    "Receita deixada na mesa": "Receita não capturada",
+    "O que as melhores legendas dizem": "Palavras frequentes nas melhores legendas",
+    "Publicações com mais engajamento": "Melhores publicações",
+    "Publicações com menos engajamento": "Publicações com menor resultado",
+    "Melhor dia e horário para publicar": "Dia e horário",
+    "Dia da semana: segunda com segunda, terça com terça": "Dia da semana",
+    "Regras de preço sugeridas": "Pisos sugeridos",
+    "Frequência × engajamento": "Frequência e engajamento"
+  };
+  const NOME_VIEW = {planejar:"Nova proposta", salvos:"Propostas salvas", analise:"Análise de receita", social:"Social listening", equipe:"Equipe", publisher:"Configurar publisher", usuarios:"Usuários"};
+  const ativo = () => document.documentElement.classList.contains("ui2");
+
+  function icones(){
+    document.querySelectorAll("#tabs [data-view]").forEach(b => { if(!b.querySelector(".ui2-ic") && ICONES[b.dataset.view]) b.insertAdjacentHTML("afterbegin", svg(b.dataset.view)); });
+    const acoes = {"btn-export":"baixar", "an-xlsx":"baixar", "btn-ppt":"slides", "btn-salvar":"salvar"};
+    for(const [id, k] of Object.entries(acoes)){ const b = document.getElementById(id); if(b && !b.querySelector(".ui2-ic")) b.insertAdjacentHTML("afterbegin", svg(k)); }
+  }
+  function notas(raiz){
+    // notas longas de rodapé de cada quadro viram um balão ⓘ ao lado do título
+    raiz.querySelectorAll(".panel.section, #result").forEach(p => {
+      if(p.dataset.ui2n) return;
+      const titulo = p.querySelector(":scope > h3, :scope > .result-head h2");
+      if(!titulo) return;
+      const ns = [...p.querySelectorAll(":scope > p.note, :scope > details > p.note")].filter(n => n.textContent.trim().length > 90 && !n.closest(".howto"));
+      if(!ns.length) return;
+      p.dataset.ui2n = "1";
+      const d = document.createElement("details"); d.className = "ui2-info";
+      d.innerHTML = `<summary aria-label="Como calculamos" title="Como calculamos">${svg("info")}</summary><div class="ui2-pop"></div>`;
+      const pop = d.querySelector(".ui2-pop"); ns.forEach(n => pop.appendChild(n));
+      titulo.appendChild(d);
+    });
+  }
+  function titulos(raiz){
+    raiz.querySelectorAll("h3, h4").forEach(h => {
+      const t = h.firstChild;
+      if(t && t.nodeType === 3){ const novo = TITULOS[t.nodeValue.trim()]; if(novo) t.nodeValue = novo; }
+    });
+  }
+  function vazios(raiz){
+    raiz.querySelectorAll(".panel.empty").forEach(p => {
+      if(p.dataset.ui2v) return; p.dataset.ui2v = "1";
+      if(/^\s*Carregando/i.test(p.textContent)){ p.classList.add("ui2-skel"); p.innerHTML = `<span class="sk"></span><span class="sk"></span><span class="sk curto"></span><span class="sr">Carregando…</span>`; return; }
+      p.insertAdjacentHTML("afterbegin", svg("vazio", "ui2-ic ui2-vazio"));
+    });
+  }
+  function carimbo(){
+    const E = window.SMARTREE_ESTADO || {}, pub = E.pub, alvo = document.querySelector("#result .result-head");
+    let el = document.getElementById("ui2-stamp");
+    const txt = (() => {
+      if(!pub) return "";
+      const fmt = iso => { try{ return new Date(iso).toLocaleString("pt-BR", {day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit"}); }catch(e){ return ""; } };
+      if(E.view==="planejar" && pub.inventario && pub.inventario.importadoEm) return `Inventário do GAM atualizado em ${fmt(pub.inventario.importadoEm)}`;
+      return "";
+    })();
+    if(!txt || !alvo){ if(el) el.remove(); return; }
+    if(!el || el.parentNode !== alvo){ if(el) el.remove(); el = document.createElement("span"); el.id = "ui2-stamp"; el.className = "ui2-stamp"; alvo.appendChild(el); }
+    el.textContent = txt;
+  }
+  function rodape(){
+    if(document.getElementById("ui2-foot")) return;
+    const f = document.createElement("footer"); f.id = "ui2-foot"; f.className = "ui2-foot";
+    f.innerHTML = `<div class="wrap"><span><b>SmarTree</b> · plataforma para publishers</span><nav><a href="https://smartree.com.br/#contato" target="_blank" rel="noopener">Ajuda</a><a href="https://smartree.com.br/privacidade.html" target="_blank" rel="noopener">Privacidade</a><a href="https://smartree.com.br/termos.html" target="_blank" rel="noopener">Termos</a></nav></div>`;
+    document.body.appendChild(f);
+  }
+  function tituloAba(){
+    const E = window.SMARTREE_ESTADO || {};
+    if(E.pub && NOME_VIEW[E.view]) document.title = `${NOME_VIEW[E.view]} · ${E.pub.nome} · SmarTree`;
+  }
+  let agendado = false;
+  function aplicar(){
+    agendado = false;
+    if(!ativo()) return;
+    const main = document.querySelector("main") || document.body;
+    obs.disconnect();
+    try{ icones(); titulos(main); notas(main); vazios(main); rodape(); tituloAba(); }
+    finally{ obs.observe(document.body, {childList:true, subtree:true}); }
+  }
+  const obs = new MutationObserver(() => { if(!agendado && ativo()){ agendado = true; requestAnimationFrame(aplicar); } });
+  const iniciar = () => { obs.observe(document.body, {childList:true, subtree:true}); new MutationObserver(() => { if(ativo()) aplicar(); }).observe(document.documentElement, {attributes:true, attributeFilter:["class"]}); if(ativo()) aplicar(); };
+  if(document.body) iniciar(); else document.addEventListener("DOMContentLoaded", iniciar);
+  window.SmarTreeUI2 = {aplicar};
+})();

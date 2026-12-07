@@ -1,0 +1,87 @@
+/* SmarTree · visual 2: mais sóbrio, mais denso, com cara de produto.
+   Tudo aqui vale só com html.ui2 (ligado por cliente em app.js › usaUI2). */
+.ui2-ic{display:none}
+.ui2-foot,.ui2-stamp{display:none}
+html.ui2{--r:8px}
+.ui2 body{font-size:14px;letter-spacing:-.003em}
+.ui2 h1,.ui2 h2,.ui2 h3{font-family:var(--f-body);font-weight:650;letter-spacing:-.015em}
+.ui2 h3{font-size:15px}
+
+/* cabeçalho e abas: linha fina, abas com ícone e sublinhado */
+.ui2 header.top{border-bottom:1px solid var(--line);box-shadow:inset 0 -2px 0 var(--accent)}
+.ui2 #brand-sub{display:none}
+.ui2 nav.tabs{background:none;padding:0;border-radius:0;gap:2px}
+.ui2 nav.tabs button{border-radius:6px;padding:8px 12px;display:inline-flex;align-items:center;gap:7px;color:var(--muted)}
+.ui2 nav.tabs button:hover{background:var(--sunken);color:var(--fg)}
+.ui2 nav.tabs button[aria-selected="true"]{background:var(--sunken);color:var(--fg);box-shadow:none}
+.ui2 .ui2-ic{display:inline-block;flex:none}
+.ui2 .ui2-stamp{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-left:auto}
+.ui2 .ui2-stamp::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok)}
+
+/* painéis e cards: indicadores numa faixa única com divisórias */
+.ui2 .panel{border-radius:var(--r);box-shadow:none}
+.ui2 .cards{gap:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--surface)}
+.ui2 .cards>.card{border:0;border-radius:0;box-shadow:1px 0 0 var(--line),0 1px 0 var(--line);padding:14px 16px}
+.ui2 .card .k{text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:500;color:var(--muted)}
+.ui2 .card .v{font-family:"Space Grotesk",var(--f-body);font-weight:600;font-size:22px;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.ui2 .card.an-proj,.ui2 .card.sl-fbest{box-shadow:1px 0 0 var(--line),0 1px 0 var(--line),inset 0 3px 0 var(--accent)}
+.ui2 table tfoot td,.ui2 .an-bar-v,.ui2 .sl-bar-v{font-variant-numeric:tabular-nums}
+
+/* etiquetas: bolinha + texto, sem fundo pastel */
+.ui2 .chip{background:none;padding:0;border-radius:0;font-weight:500;color:var(--fg)}
+.ui2 .chip::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--muted);flex:none}
+.ui2 .chip.ok::before{background:var(--ok)}.ui2 .chip.warn::before{background:var(--warn)}.ui2 .chip.bad::before{background:var(--bad)}.ui2 .chip.accent::before{background:var(--accent)}
+.ui2 .kv .chip{border:1px solid var(--line);padding:3px 10px;border-radius:6px}
+
+/* grupos de botões viram controles segmentados */
+.ui2 .an-dsem{gap:0;align-items:center}
+.ui2 .an-dsem .an-rot{margin-right:10px}
+.ui2 .an-dsem>.btn{border-radius:0;margin-left:-1px;box-shadow:none}
+.ui2 .an-dsem>.btn:first-of-type{border-radius:6px 0 0 6px;margin-left:0}
+.ui2 .an-dsem>.btn:last-of-type{border-radius:0 6px 6px 0}
+.ui2 .an-dsem>.btn[aria-pressed="true"]{position:relative;z-index:1}
+.ui2 .btn{border-radius:6px}
+
+/* resumos e leituras: texto simples, sem caixa de destaque */
+.ui2 .an-resumo,.ui2 .sl-resumo{border-left:1px solid var(--line);padding:14px 18px}
+.ui2 .an-resumo-k,.ui2 .sl-resumo-k{text-transform:none;letter-spacing:0;font-size:13px;color:var(--fg);font-weight:650}
+.ui2 .an-resumo li,.ui2 .sl-resumo li{font-size:14px}
+.ui2 .an-leitura{color:var(--muted)}
+.ui2 .an-leitura b{color:var(--fg);font-weight:600}
+
+/* avisos mais discretos */
+.ui2 .banner{border-radius:6px;border-left-width:3px}
+
+/* formulário da proposta */
+.ui2 .formhead .hint{display:none}
+.ui2 .modo-op{border-radius:8px;border-width:1px}
+.ui2 .modo-op.on{box-shadow:inset 0 0 0 1px var(--accent-strong)}
+.ui2 .step .n{border-radius:6px}
+
+/* balão "como calculamos" */
+.ui2-info{display:inline-block;position:relative;margin-left:6px;vertical-align:middle;font-family:var(--f-body)}
+.ui2-info>summary{list-style:none;cursor:pointer;color:var(--muted);display:inline-flex;padding:2px;border-radius:4px}
+.ui2-info>summary::-webkit-details-marker{display:none}
+.ui2-info>summary:hover,.ui2-info[open]>summary{color:var(--fg);background:var(--sunken)}
+.ui2-pop{position:absolute;z-index:20;top:calc(100% + 6px);left:-8px;width:min(420px,calc(100vw - 48px));background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgb(0 0 0 / .12);padding:12px 14px;display:flex;flex-direction:column;gap:8px;font-weight:400;letter-spacing:0}
+.ui2-pop p.note{font-size:12.5px;line-height:1.5;margin:0}
+.result-head .ui2-pop{left:auto;right:auto}
+
+/* carregando e vazio */
+.ui2 .ui2-skel{display:flex;flex-direction:column;gap:10px;padding:24px}
+.ui2 .ui2-skel .sk{display:block;height:14px;border-radius:4px;background:linear-gradient(90deg,var(--sunken),var(--line),var(--sunken));background-size:200% 100%;animation:ui2sk 1.2s ease-in-out infinite}
+.ui2 .ui2-skel .sk.curto{width:40%}
+.ui2 .ui2-skel .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@keyframes ui2sk{0%{background-position:100% 0}100%{background-position:-100% 0}}
+@media (prefers-reduced-motion:reduce){.ui2 .ui2-skel .sk{animation:none}}
+.ui2 .ui2-vazio{width:28px;height:28px;color:var(--muted);opacity:.7}
+
+/* rodapé */
+.ui2 .ui2-foot{display:block;border-top:1px solid var(--line);margin-top:40px;padding-block:18px;font-size:12.5px;color:var(--muted)}
+.ui2 .ui2-foot .wrap{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ui2 .ui2-foot nav{display:flex;gap:16px}
+.ui2 .ui2-foot a{color:var(--muted);text-decoration:none}
+.ui2 .ui2-foot a:hover{color:var(--fg);text-decoration:underline}
+.ui2 table th,.ui2 table.plan .meta th,.ui2 table.plan tbody.cols th,.ui2 table.users th{text-transform:none;letter-spacing:0;font-weight:600;font-size:12.5px}
+.ui2 .result-head{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+@media (max-width:700px){.ui2 .ui2-stamp{margin-left:0;flex-basis:100%}}
