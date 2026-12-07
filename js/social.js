@@ -111,6 +111,45 @@ function perfilDetalhe(x){
   const top = [...ps].sort((a,b)=>engDe(b)-engDe(a)).slice(0,5);
   return {n, engM, coment, views, fmts, bDia, bFx, tons, top, seg: x.seg, taxa: x.taxa, porSemana: x.porSemana};
 }
+/* extras por perfil: visualizações, crescimento, publicações fora da curva, hashtags e menções, bio */
+function medirExtra(ps, perfil, fotos, ini, fim){
+  const n = ps.length, engT = ps.reduce((s,p)=>s+engDe(p),0), engM = n ? engT/n : 0, seg = perfil && +perfil.seguidores || null;
+  const vs = ps.filter(p => p.views!=null && +p.views > 0), views = vs.length ? vs.reduce((s,p)=>s+(+p.views),0)/vs.length : null;
+  const dias = Object.keys(fotos||{}).filter(d => d >= ini && d <= fim && fotos[d] && fotos[d].seg!=null).sort();
+  const cres = dias.length >= 2 ? {ganho: +fotos[dias[dias.length-1]].seg - +fotos[dias[0]].seg, pct: (+fotos[dias[dias.length-1]].seg - +fotos[dias[0]].seg) / (+fotos[dias[0]].seg || 1), dias: dias.length, de: dias[0], ate: dias[dias.length-1]} : (dias.length ? {ganho:0, pct:0, dias:1} : null);
+  const fora = n >= 5 ? ps.filter(p => engDe(p) >= 2*engM) : [];
+  const mais = arr => { const c = {}; arr.forEach(k => { if(k!=null) c[k] = (c[k]||0)+1; }); const e = Object.entries(c).sort((a,b)=>b[1]-a[1])[0]; return e ? e[0] : null; };
+  const faixa = p => p.hora==null || p.hora==="" ? null : FAIXAS.find(f => +p.hora >= f[2] && +p.hora <= f[3])[0];
+  const tomDe = p => { const t = TONS.find(([,re]) => re.test(normTom(p.legenda))); return t ? t[0] : "Sem tom marcado"; };
+  const tamanho = arr => arr.length ? Math.round(arr.reduce((s,p)=>s+String(p.legenda||"").length,0)/arr.length) : null;
+  const marcas = (re) => { const g = {}; for(const p of ps){ const vistos = new Set((String(p.legenda||"").match(re)||[]).map(t=>t.toLowerCase())); for(const t of vistos){ (g[t] = g[t] || {n:0, e:0}); g[t].n++; g[t].e += engDe(p); } } return Object.entries(g).map(([t,o]) => ({t, n:o.n, idx: engM ? o.e/o.n/engM : null})).sort((a,b)=>b.n-a.n || (b.idx||0)-(a.idx||0)); };
+  return {views, viewsRel: views!=null && seg ? views/seg : null, cres,
+    fora: {n: fora.length, share: n ? fora.length/n : 0, formato: mais(fora.map(p => TIPO_IG[p.tipo] || p.tipo)), faixa: mais(fora.map(faixa)), tom: mais(fora.map(tomDe)), tamFora: tamanho(fora), tamTodos: tamanho(ps), ok: n >= 5},
+    hashtags: marcas(/#[\p{L}\p{N}_]+/gu), mencoes: marcas(/@[A-Za-z0-9._]+/g),
+    bio: perfil && perfil.bio!=null ? String(perfil.bio) : null, site: perfil && perfil.site ? String(perfil.site) : "", bioHist: perfil && Array.isArray(perfil.bioHist) ? perfil.bioHist : null};
+}
+function foraHtml(lista){
+  const com = lista.filter(x => x.fora && x.fora.ok);
+  if(!com.length) return "";
+  return `<h4 class="sl-sub" style="margin-top:6px">Publicações fora da curva</h4>
+    <p class="note">Publicações com pelo menos o dobro do engajamento médio do próprio perfil no período, e o que elas têm em comum.</p>
+    <div class="tablebox"><table class="an-tab"><thead><tr><th>Perfil</th><th class="num">Fora da curva</th><th class="num">% das publicações</th><th>Formato mais comum</th><th>Período mais comum</th><th>Tom mais comum</th><th class="num">Legenda (fora da curva × média)</th></tr></thead><tbody>
+    ${[...com].sort((a,b)=>b.fora.share-a.fora.share).map(x => `<tr${x.cliente?' class="sel"':""}><td>${esc(x.nome)}</td><td class="num">${num(x.fora.n)}</td><td class="num">${pct(x.fora.share,0)}</td><td>${x.fora.n ? esc(x.fora.formato||"—") : "—"}</td><td>${x.fora.n ? esc((x.fora.faixa||"—").toLowerCase()) : "—"}</td><td>${x.fora.n ? esc(x.fora.tom||"—") : "—"}</td><td class="num">${x.fora.n && x.fora.tamFora!=null ? `${num(x.fora.tamFora)} × ${num(x.fora.tamTodos)} caracteres` : "—"}</td></tr>`).join("")}
+    </tbody></table></div>`;
+}
+const linkSeguro = u => { const s = String(u||"").trim(); if(!s) return ""; const url = /^https?:\/\//i.test(s) ? s : "https://" + s; return /^https:\/\/|^http:\/\//i.test(url) ? url.replace(/^http:/i, "https:") : ""; };
+function bioHtml(lista){
+  const comBio = lista.filter(x => x.bioHist);
+  if(!comBio.length) return `<h4 class="sl-sub" style="margin-top:6px">Mudanças de bio e link</h4><p class="note">O monitor começa a registrar a partir da próxima coleta com o script atualizado (Configurar publisher › Social listening › Fonte dos dados).</p>`;
+  const mud = []; let desde = null;
+  for(const x of comBio){ const h = x.bioHist; if(h[0] && (!desde || h[0].dia < desde)) desde = h[0].dia; for(let i=1;i<h.length;i++) mud.push({x, dia:h[i].dia, antes:h[i-1], depois:h[i]}); }
+  mud.sort((a,b) => b.dia.localeCompare(a.dia));
+  const linha = m => { const mudouBio = m.antes.bio !== m.depois.bio, mudouSite = m.antes.site !== m.depois.site, lk = linkSeguro(m.depois.site);
+    return `<li><span class="bio-quando">${fmtDc(m.dia)}</span><b>${esc(m.x.nome)}</b> ${mudouBio && mudouSite ? "mudou a bio e o link" : mudouBio ? "mudou a bio" : "mudou o link"}${mudouBio ? `<span class="bio-txt">“${esc(m.depois.bio || "(bio vazia)")}”</span>` : ""}${mudouSite ? `<span class="bio-txt">Link: ${lk ? `<a href="${esc(lk)}" target="_blank" rel="noopener">${esc(m.depois.site)}</a>` : "(sem link)"}</span>` : ""}</li>`; };
+  return `<h4 class="sl-sub" style="margin-top:6px">Mudanças de bio e link</h4>
+    ${mud.length ? `<ul class="bio-lista">${mud.slice(0,8).map(linha).join("")}</ul>` : `<p class="note">Nenhuma mudança de bio ou link desde ${fmtDc(desde)}. Mudanças costumam indicar campanha ou lançamento novo.</p>`}`;
+}
+
 function detalheConcorrentes(cliC, sel, umaCasa){
   const A = perfilDetalhe(sel), C = perfilDetalhe(cliC), nA = esc(sel.nome), nC = esc(cliC.nome);
   const comp = (a, c) => { if(a==null || c==null || !c) return ""; const r = a/c; return r >= 1.95 ? `${umaCasa(r)}× ${nC}` : r <= 0.51 ? `${umaCasa(c/a)}× menos que ${nC}` : `${r>=1?"+":"−"}${pct(Math.abs(r-1),0)} vs ${nC}`; };
@@ -130,7 +169,7 @@ function detalheConcorrentes(cliC, sel, umaCasa){
   const linhaF = (nome, D) => `<div class="cc-mix"><span class="cc-mix-n">${nome}</span><span class="cc-mix-b">${todosF.map((f,i)=>{ const o = D.fmts[f]; return o ? `<i class="cc-f${i%4}" style="width:${(o.n/D.n*100).toFixed(1)}%" title="${esc(f)}: ${pct(o.n/D.n,0)} das publicações"></i>` : ""; }).join("")}</span></div>`;
   const tabF = `<div class="tablebox"><table class="an-tab cc-tab"><thead><tr><th>Formato</th><th class="num">${nA}: % dos posts</th><th class="num">${nA}: engaj. por post</th><th class="num">${nC}: % dos posts</th><th class="num">${nC}: engaj. por post</th></tr></thead><tbody>${todosF.map((f,i)=>{ const a = A.fmts[f], c = C.fmts[f]; return `<tr><td><i class="cc-dot cc-f${i%4}"></i>${esc(f)}</td><td class="num">${a?pct(a.n/A.n,0):"—"}</td><td class="num">${a?num(a.e/a.n):"—"}</td><td class="num">${c?pct(c.n/C.n,0):"—"}</td><td class="num">${c?num(c.e/c.n):"—"}</td></tr>`; }).join("")}</tbody></table></div>`;
   // tom das legendas
-  const idxTxt = t => t.idx==null ? "—" : `<span class="${t.idx>=1.1?"pos":t.idx<=0.9?"neg":""}">${t.idx>=1?"+":"−"}${pct(Math.abs(t.idx-1),0)}</span>`;
+  const idxTxt = t => t.idx==null ? "—" : `<span class="${t.idx>=1.1?"pos":t.idx<=0.9?"neg":""}">${Math.abs(t.idx-1)<0.005?"":t.idx>=1?"+":"−"}${pct(Math.abs(t.idx-1),0)}</span>`;
   const tabT = `<div class="tablebox"><table class="an-tab cc-tab"><thead><tr><th>Tom da legenda</th><th class="num">${nA}: % dos posts</th><th class="num">${nA}: engaj. vs média</th><th class="num">${nC}: % dos posts</th><th class="num">${nC}: engaj. vs média</th></tr></thead><tbody>${A.tons.map((t,i)=>{ const c = C.tons[i]; return `<tr><td>${esc(t.nome)}</td><td class="num">${pct(t.share,0)}</td><td class="num">${t.n>=2?idxTxt(t):"—"}</td><td class="num">${pct(c.share,0)}</td><td class="num">${c.n>=2?idxTxt(c):"—"}</td></tr>`; }).join("")}</tbody></table></div>`;
   // melhores publicações do concorrente
   const top = A.top.map((p,i) => { const ok = p.thumb && /^(https:\/\/|data:image\/svg\+xml)/.test(p.thumb), lk = p.link && /^https:\/\//.test(p.link), t = TIPO_IG[p.tipo] || p.tipo || "";
@@ -138,6 +177,7 @@ function detalheConcorrentes(cliC, sel, umaCasa){
     return lk ? `<a class="sl-mos" href="${esc(p.link)}" target="_blank" rel="noopener">${corpo}</a>` : `<div class="sl-mos">${corpo}</div>`; }).join("");
   const handle = sel.nome.replace(/^@/,"");
   return `<div class="cc-corpo" role="tabpanel">
+      ${sel.bio!=null ? `<div class="cc-bio"><span class="cc-bio-k">Bio</span><span>${esc(sel.bio || "(vazia)")}${linkSeguro(sel.site) ? ` · <a href="${esc(linkSeguro(sel.site))}" target="_blank" rel="noopener">${esc(sel.site)}</a>` : ""}</span>${sel.bioHist && sel.bioHist.length > 1 ? `<span class="chip warn">mudou em ${fmtDc(sel.bioHist[sel.bioHist.length-1].dia)}</span>` : ""}</div>` : ""}
       <div class="cc-topo"><span>Comparando <b>${nA}</b> com <b>${nC}</b> no período.</span><span class="cc-links"><a href="https://www.instagram.com/${encodeURIComponent(handle)}/" target="_blank" rel="noopener">Ver perfil</a><a href="https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=BR&search_type=keyword_unordered&q=${encodeURIComponent(handle)}" target="_blank" rel="noopener">Ver anúncios ativos</a></span></div>
       ${leitura}
       <div class="cards an-kpis">
@@ -147,6 +187,7 @@ function detalheConcorrentes(cliC, sel, umaCasa){
         ${card("Taxa de engajamento", pct(A.taxa,2), pct(C.taxa,2), A.taxa, C.taxa)}
         ${card("Comentários por post", A.coment!=null?umaCasa(A.coment):"—", C.coment!=null?umaCasa(C.coment):"—", A.coment, C.coment)}
         ${A.views!=null || C.views!=null ? card("Visualizações por vídeo", A.views!=null?comp_(A.views):"—", C.views!=null?comp_(C.views):"—", A.views, C.views) : ""}
+        ${sel.cres && sel.cres.dias >= 7 && cliC.cres && cliC.cres.dias >= 7 ? `<div class="card"><span class="k">Crescimento no período</span><span class="v">${sel.cres.pct>=0?"+":""}${pct(sel.cres.pct,1)}</span><span class="note">${nC}: ${cliC.cres.pct>=0?"+":""}${pct(cliC.cres.pct,1)}</span><span class="note">${sel.cres.ganho>=0?"+":"−"}${num(Math.abs(sel.cres.ganho))} seguidores em ${sel.cres.dias} dias</span></div>` : ""}
       </div>
       <div class="cc-grid">
         <div><h4 class="sl-sub">Mix de formatos</h4>${linhaF(nA, A)}${linhaF(nC, C)}${tabF}</div>
@@ -159,10 +200,28 @@ function detalheConcorrentes(cliC, sel, umaCasa){
           <p class="note">Classificação automática das legendas das publicações por palavras e sinais (ex.: pergunta, cupom, emoji de coração). Uma legenda pode ter mais de um tom. "Engaj. vs média" compara as publicações com esse tom com a média do próprio perfil.</p>
         </div>
       </div>
+      <div class="cc-grid">
+        ${sel.fora && sel.fora.ok ? `<div><h4 class="sl-sub">Publicações fora da curva</h4><div class="tablebox"><table class="an-tab cc-tab"><thead><tr><th></th><th>${nA}</th><th>${nC}</th></tr></thead><tbody>
+          <tr><td>Publicações com 2× o engajamento médio</td><td>${num(sel.fora.n)} (${pct(sel.fora.share,0)})</td><td>${cliC.fora && cliC.fora.ok ? `${num(cliC.fora.n)} (${pct(cliC.fora.share,0)})` : "—"}</td></tr>
+          <tr><td>Formato mais comum entre elas</td><td>${sel.fora.n ? esc(sel.fora.formato||"—") : "—"}</td><td>${cliC.fora && cliC.fora.n ? esc(cliC.fora.formato||"—") : "—"}</td></tr>
+          <tr><td>Período mais comum</td><td>${sel.fora.n ? esc((sel.fora.faixa||"—").toLowerCase()) : "—"}</td><td>${cliC.fora && cliC.fora.n ? esc((cliC.fora.faixa||"—").toLowerCase()) : "—"}</td></tr>
+          <tr><td>Tom mais comum</td><td>${sel.fora.n ? esc(sel.fora.tom||"—") : "—"}</td><td>${cliC.fora && cliC.fora.n ? esc(cliC.fora.tom||"—") : "—"}</td></tr>
+          <tr><td>Tamanho da legenda (fora da curva × média)</td><td>${sel.fora.n ? `${num(sel.fora.tamFora)} × ${num(sel.fora.tamTodos)}` : "—"}</td><td>${cliC.fora && cliC.fora.n ? `${num(cliC.fora.tamFora)} × ${num(cliC.fora.tamTodos)}` : "—"}</td></tr>
+        </tbody></table></div></div>` : ""}
+        <div><h4 class="sl-sub">Hashtags e menções nas legendas</h4>
+          <div class="cc-tags">${[[nA, sel], [nC, cliC]].map(([nome, x]) => `<div><span class="cc-tags-n">${nome}</span>${marcasHtml("Hashtags", x.hashtags)}${marcasHtml("Menções", x.mencoes)}</div>`).join("")}</div>
+          <p class="note">Usos no período e engajamento das publicações com cada marcação em relação à média do perfil. Menções costumam indicar parcerias, atletas e influenciadores.</p>
+        </div>
+      </div>
       <h4 class="sl-sub" style="margin-top:8px">Melhores publicações de ${nA}</h4>
       <div class="sl-mosaico">${top}</div>
       <p class="note">A Meta não libera o texto dos comentários de perfis de terceiros: por isso a análise usa as legendas e os números públicos de cada publicação.</p>
     </div>`;
+}
+function marcasHtml(titulo, lista){
+  const l = (lista||[]).slice(0, 6);
+  if(!l.length) return `<p class="note cc-tags-v">${titulo}: nenhuma no período.</p>`;
+  return `<table class="an-tab cc-tab cc-tags-t"><thead><tr><th>${titulo}</th><th class="num">Usos</th><th class="num">Engaj. vs média</th></tr></thead><tbody>${l.map(m => `<tr><td>${esc(m.t)}</td><td class="num">${num(m.n)}</td><td class="num">${m.n >= 2 && m.idx!=null ? `<span class="${m.idx>=1.1?"pos":m.idx<=0.9?"neg":""}">${Math.abs(m.idx-1)<0.005?"":m.idx>=1?"+":"−"}${pct(Math.abs(m.idx-1),0)}</span>` : "—"}</td></tr>`).join("")}</tbody></table>`;
 }
 let abaConc = "geral";   // aba dos concorrentes: só nesta visita, sempre começa na Visão geral
 const comp_ = v => v==null ? "—" : Number(v).toLocaleString("pt-BR",{notation:"compact", maximumFractionDigits:1});
@@ -279,6 +338,19 @@ function coletarInstagram() {
   }
 }
 
+/** Guarda as mudanças de bio e link de cada perfil (últimas 15) e envia junto com o perfil. */
+function historicoBio(handle, perfil) {
+  const props = PropertiesService.getScriptProperties(), chave = 'BIO_' + String(handle).toLowerCase();
+  let h = [];
+  try { h = JSON.parse(props.getProperty(chave) || '[]'); } catch (e) { h = []; }
+  const ult = h.length ? h[h.length - 1] : null, hoje = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd');
+  if (!ult || ult.bio !== perfil.bio || ult.site !== perfil.site) h.push({ dia: hoje, bio: perfil.bio, site: perfil.site });
+  h = h.slice(-15);
+  props.setProperty(chave, JSON.stringify(h));
+  perfil.bioHist = h;
+  return perfil;
+}
+
 /** Perfil profissional e público pelo @: seguidores, total de publicações e publicações recentes (com data e hora). */
 function buscarPerfil(handle) {
   const igId = PropertiesService.getScriptProperties().getProperty('IG_ID');
@@ -286,10 +358,10 @@ function buscarPerfil(handle) {
   let perfil = null, posts = [], depois = '';
   for (let p = 0; p < CONFIG.paginas; p++) {
     const media = 'media' + (depois ? '.after(' + depois + ')' : '') + '.limit(50){' + campos + '}';
-    const r = meta(igId, 'business_discovery.username(' + handle + '){username,name,followers_count,media_count,' + media + '}', '');
+    const r = meta(igId, 'business_discovery.username(' + handle + '){username,name,biography,website,followers_count,media_count,' + media + '}', '');
     const bd = r.business_discovery;
     if (!bd) throw new Error('A Meta não devolveu dados de @' + handle + '. O perfil precisa ser profissional (comercial ou criador) e público.');
-    if (!perfil) perfil = { username: bd.username, nome: bd.name || '', seguidores: bd.followers_count, publicacoes: bd.media_count };
+    if (!perfil) perfil = historicoBio(handle, { username: bd.username, nome: bd.name || '', seguidores: bd.followers_count, publicacoes: bd.media_count, bio: bd.biography || '', site: bd.website || '' });
     const lista = (bd.media && bd.media.data) || [];
     lista.forEach(function (m) {
       const quando = new Date(m.timestamp);
@@ -615,18 +687,20 @@ function render(box){
   if(concs.length && (P.rede==="todas" || P.rede==="instagram")){
     const RC = (reais[pid] && reais[pid].dados && reais[pid].dados.concorrentes) || {};
     const ini = D.dias[j0], fim = D.dias[j1], semanas = n/7;
-    const medir = (nome, perfil, postsBrutos, cliente) => {
+    const medir = (nome, perfil, postsBrutos, cliente, fotos) => {
       const ps = postsBrutos.filter(p => p.dia >= ini && p.dia <= fim);
+      const extra = medirExtra(ps, perfil, fotos, ini, fim);
       const seg = perfil && +perfil.seguidores || null;
       const eng = ps.reduce((s,p)=>s+(+p.curt||0)+(+p.coment||0)+(+p.compart||0),0);
       const tipos = {}; for(const p of ps){ const t = TIPO_IG[p.tipo] || p.tipo || "Post"; tipos[t] = (tipos[t]||0)+1; }
       const fav = Object.entries(tipos).sort((a,b)=>b[1]-a[1])[0];
       const melhor = [...ps].sort((a,b)=>((+b.curt||0)+(+b.coment||0))-((+a.curt||0)+(+a.coment||0)))[0];
-      return {nome, cliente, seg, eng, ps, n:ps.length, porSemana: ps.length/semanas, engM: ps.length ? eng/ps.length : null, taxa: ps.length && seg ? eng/ps.length/seg : null, fav: fav ? `${fav[0]} (${pct(fav[1]/ps.length,0)})` : "—", melhor, ok:true};
+      return {...extra, nome, cliente, seg, eng, ps, n:ps.length, porSemana: ps.length/semanas, engM: ps.length ? eng/ps.length : null, taxa: ps.length && seg ? eng/ps.length/seg : null, fav: fav ? `${fav[0]} (${pct(fav[1]/ps.length,0)})` : "—", melhor, ok:true};
     };
     const linhasC = [];
-    if(res.instagram) linhasC.push(medir("@" + limparArroba(cfg.instagram), {seguidores: res.instagram.seg}, D.redes.instagram.posts, true));
-    for(const h of concs){ const C = RC[h.toLowerCase()]; linhasC.push(C ? medir("@" + h, C.perfil, Object.values(C.posts||{}), false) : {nome:"@" + h, ok:false}); }
+    const RI = (reais[pid] && reais[pid].dados && reais[pid].dados.redes && reais[pid].dados.redes.instagram) || {};
+    if(res.instagram) linhasC.push(medir("@" + limparArroba(cfg.instagram), {...(RI.perfil||{}), seguidores: res.instagram.seg}, D.redes.instagram.posts, true, RI.fotos));
+    for(const h of concs){ const C = RC[h.toLowerCase()]; linhasC.push(C ? medir("@" + h, C.perfil, Object.values(C.posts||{}), false, C.fotos) : {nome:"@" + h, ok:false}); }
     const okC = linhasC.filter(x => x.ok && x.taxa!=null).sort((a,b)=>b.taxa-a.taxa);
     const posCli = okC.findIndex(x => x.cliente);
     const lider = okC[0];
@@ -638,7 +712,7 @@ function render(box){
     const cli = comDados.find(x => x.cliente), porShare = [...comDados].sort((a,b)=>b.eng-a.eng), posShare = porShare.findIndex(x => x.cliente);
     conc = {okC, posCli, lider, cli, posShare, n: comDados.length};
     const umaCasa = v => (v||0).toLocaleString("pt-BR",{maximumFractionDigits:1});
-    const barras = (titulo, nota, lista, val, fmt) => { const mx = Math.max(...lista.map(val), 0) || 1; return `<div class="sl-barras"><h4>${titulo}</h4><p class="note">${nota}</p>${lista.map(x=>`<div class="sl-bar${x.cliente?" cli":""}"><span class="sl-bar-n" title="${esc(x.nome)}">${esc(x.nome)}</span><span class="sl-bar-t"><i style="width:${Math.max(1.5, val(x)/mx*100).toFixed(1)}%"></i></span><span class="sl-bar-v">${fmt(val(x))}</span></div>`).join("")}</div>`; };
+    const barras = (titulo, nota, lista, val, fmt) => { const mx = Math.max(...lista.map(val), 0) || 1; return `<div class="sl-barras"><h4>${titulo}</h4><p class="note">${nota}</p>${lista.map(x=>`<div class="sl-bar${x.cliente?" cli":""}"><span class="sl-bar-n" title="${esc(x.nome)}">${esc(x.nome)}</span><span class="sl-bar-t"><i style="width:${Math.max(1.5, Math.max(0, val(x))/mx*100).toFixed(1)}%"></i></span><span class="sl-bar-v">${fmt(val(x), x)}</span></div>`).join("")}</div>`; };
     const posicao = pts => {
       if(pts.length < 2) return "";
       const W = 1200, H = 440, L = 72, R = 28, T = 28, B = 52, med = arr => { const a = [...arr].sort((x,y)=>x-y), m = a.length>>1; return a.length%2 ? a[m] : (a[m-1]+a[m])/2; };
@@ -662,6 +736,8 @@ function render(box){
         ${pontos}
         <text x="${(L+W-R)/2}" y="${H-8}" text-anchor="middle" class="a">Posts por semana</text><text transform="translate(16 ${(T+H-B)/2}) rotate(-90)" text-anchor="middle" class="a">Taxa de engajamento</text></svg></div>`;
     };
+    const comCres = comDados.filter(x => x.cres && x.cres.dias >= 7), maxDiasCres = Math.max(0, ...comDados.map(x => x.cres ? x.cres.dias : 0));
+    const comViews = comDados.filter(x => x.views != null);
     const leituraC = [];
     if(cli && comDados.length > 1) leituraC.push(`<b>${esc(cli.nome)}</b> fica com <b>${pct(cli.share,0)}</b> de todo o engajamento do grupo, ${posShare===0 ? "a maior fatia" : `${posShare+1}º lugar entre ${comDados.length} perfis`}`);
     if(okC.length > 1 && posCli >= 0) leituraC.push(lider.cliente ? `e lidera em taxa de engajamento (${pct(lider.taxa,2)})` : `${leituraC.length ? "e está" : `<b>${esc(linhasC[0].nome)}</b> está`} em ${posCli+1}º em taxa de engajamento; quem lidera é <b>${esc(lider.nome)}</b> (${pct(lider.taxa,2)})`);
@@ -670,8 +746,12 @@ function render(box){
       ${comDados.length > 1 ? `<div class="sl-barras-g">
         ${barras("Participação no engajamento", "Fatia de cada perfil na soma de curtidas, comentários e compartilhamentos do grupo no período.", porShare, x=>x.share||0, v=>pct(v,0))}
         ${barras("Taxa de engajamento", "Engajamento médio por publicação ÷ seguidores. Compara perfis de tamanhos diferentes.", [...comDados].filter(x=>x.taxa!=null).sort((a,b)=>b.taxa-a.taxa), x=>x.taxa||0, v=>pct(v,2))}
+        ${comCres.length > 1 ? barras("Crescimento de seguidores", `Variação entre a primeira e a última coleta do período (${maxDiasCres} dias de coleta).`, [...comCres].sort((a,b)=>b.cres.pct-a.cres.pct), x=>x.cres.pct, (v,x)=>`${v>=0?"+":""}${pct(v,1)}<small> ${x.cres.ganho>=0?"+":"−"}${comp_(Math.abs(x.cres.ganho))}</small>`) : `<div class="sl-barras"><h4>Crescimento de seguidores</h4><p class="note">Aparece quando houver pelo menos 7 dias de coleta dos perfis no período. Hoje: ${maxDiasCres} ${maxDiasCres===1?"dia":"dias"}.</p></div>`}
+        ${comViews.length ? barras("Visualizações por vídeo", "Média de visualizações dos vídeos e Reels do período. Entre parênteses, quantas vezes a base de seguidores.", [...comViews].sort((a,b)=>b.views-a.views), x=>x.views, (v,x)=>`${comp_(v)}<small> ${x.viewsRel!=null ? `(${x.viewsRel.toLocaleString("pt-BR",{maximumFractionDigits:2})}×)` : ""}</small>`) : `<div class="sl-barras"><h4>Visualizações por vídeo</h4><p class="note">Aparece depois da próxima coleta com o script atualizado (Configurar publisher › Social listening › Fonte dos dados).</p></div>`}
       </div>
-      ${posicao(comDados.filter(x=>x.taxa!=null))}` : ""}
+      ${posicao(comDados.filter(x=>x.taxa!=null))}
+      ${foraHtml(comDados)}
+      ${bioHtml(linhasC.filter(x=>x.ok))}` : ""}
       <details class="sl-det"><summary>Ver todos os números</summary>
       <div class="tablebox"><table class="an-tab"><thead><tr><th>Perfil</th><th class="num">Seguidores</th><th class="num">Publicações no período</th><th class="num">Posts por semana</th><th class="num">Participação no engajamento</th><th class="num">Engajamento por post</th><th class="num">Taxa de engajamento</th><th>Formato mais usado</th><th>Publicação de maior engajamento</th></tr></thead><tbody>
       ${linhasC.map(x => !x.ok ? `<tr><td><a href="${esc(linkPerfil("instagram", x.nome))}" target="_blank" rel="noopener">${esc(x.nome)}</a></td><td colspan="8" class="note">Aguardando a primeira coleta (copie o script novo e rode coletarInstagram).</td></tr>` :

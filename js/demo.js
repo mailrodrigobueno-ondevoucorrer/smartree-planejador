@@ -75,6 +75,14 @@
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${t[1]}"/><stop offset="1" stop-color="${t[2]}"/></linearGradient></defs><rect width="320" height="320" fill="url(#g)"/><circle cx="262" cy="58" r="90" fill="#fff" fill-opacity=".08"/><circle cx="40" cy="300" r="120" fill="#fff" fill-opacity=".06"/><text x="160" y="172" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="34" font-weight="700" fill="#fff">${t[0]}</text></svg>`;
     return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
   };
+  // bio atual, site e (opcional) uma mudança recente: [bio, site, bioNova, há quantos dias, siteNovo]
+  const BIOS = {
+    portalexemplo: ["Notícias que importam, todo dia. Siga e ative as notificações.", "portalexemplo.com.br"],
+    "diario.agora": ["O seu jornal no Instagram.", "diarioagora.com.br", "🎄 Especial de fim de ano: retrospectiva 2026 no link", 4, "diarioagora.com.br/retrospectiva"],
+    "rede.noticias": ["Jornalismo independente.", "redenoticias.com.br"],
+    "infoja": ["Informação rápida, sem enrolação.", "infoja.com", "Agora também no WhatsApp: entre no canal 👇", 11],
+    "portal.mais": ["Mais notícia, mais você.", "portalmais.com.br"]
+  };
   function gerarPerfil(user, seg0, segDia, postsDia, taxaBase, comCapa){
     const fotos = {}, posts = {}; let seg = seg0;
     for(let k = 60; k >= 0; k--){ seg += Math.round(segDia * ruido(0.6)); fotos[isoDe(diaMenos(k))] = {seg}; }
@@ -90,11 +98,17 @@
         const f = (tipo==="REELS" ? 1.35 : tipo==="CAROUSEL_ALBUM" ? 1.2 : 0.8) * (hora >= 18 ? 1.25 : hora <= 9 ? 0.85 : 1) * ([0.8,1.0,1.15,1.2,1.0,0.95,0.85][ds]) * (tema==="Esportes" ? 1.3 : tema==="Economia" ? 1.1 : 1);
         const eng = Math.round(seg * taxaBase * f * ruido(0.35));
         const coment = Math.round(eng * (0.04 + rnd()*0.05));
-        const lista = LEGENDAS[tema], legenda = lista[Math.floor(rnd()*lista.length)] + " #portalexemplo";
-        posts["p" + user + (n++)] = {dia, hora, tipo, legenda, curt: eng - coment, coment, compart: 0, link: null, thumb: comCapa ? capa(tema, tipo) : null};
+        const lista = LEGENDAS[tema], extras = ["#" + tema.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""), rnd() < 0.3 ? "#urgente" : "", rnd() < 0.15 ? "@parceiro.oficial" : "", rnd() < 0.1 ? "@atleta.exemplo" : ""].filter(Boolean).join(" ");
+        const legenda = lista[Math.floor(rnd()*lista.length)] + " #" + user.replace(/\./g,"") + " " + extras;
+        const views = tipo === "REELS" ? Math.round(seg * (0.25 + rnd()*0.9) * f) : null;
+        posts["p" + user + (n++)] = {dia, hora, tipo, legenda, curt: eng - coment, coment, compart: 0, views, link: null, thumb: comCapa ? capa(tema, tipo) : null};
       }
     }
-    return {perfil:{username:user, seguidores:seg, publicacoes: 1800 + n}, fotos, posts, coletadoEm:new Date().toISOString()};
+    const bio = BIOS[user] || ["Notícias que importam, todo dia.", "portalexemplo.com.br"];
+    const bioHist = [{dia: isoDe(diaMenos(30)), bio: bio[0], site: bio[1]}];
+    if(bio[2]) bioHist.push({dia: isoDe(diaMenos(bio[3])), bio: bio[2], site: bio[4] || bio[1]});
+    const atual = bioHist[bioHist.length-1];
+    return {perfil:{username:user, seguidores:seg, publicacoes: 1800 + n, bio: atual.bio, site: atual.site, bioHist}, fotos, posts, coletadoEm:new Date().toISOString()};
   }
   function gerarSocial(){
     const cli = gerarPerfil("portalexemplo", 126000, 38, 1.4, 0.0062, true);
