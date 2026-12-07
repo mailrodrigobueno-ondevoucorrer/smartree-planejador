@@ -273,13 +273,9 @@ function aplicarModoProp(){
 function proxSegunda(){ const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return d; }
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 function initForm(){
-  const ini = proxSegunda(), fim = new Date(ini); fim.setDate(fim.getDate()+29);
-  $("#f-cliente").value = "Exemplo — Maquininha Pague Fácil";
-  $("#f-inicio").value = iso(ini); $("#f-fim").value = iso(fim);
-  $("#f-verba").value = BRL.format(50000);
-  $("#f-imps").value = NUM.format(5000000);
+  // formulário começa vazio: sem anunciante, datas, verba ou contexto de exemplo
+  ["#f-cliente","#f-inicio","#f-fim","#f-verba","#f-imps","#f-contexto"].forEach(id => { $(id).value = ""; });
   S.modoProp = MODOS_PROP.includes(lsGet("pp:modo")) ? lsGet("pp:modo") : "verba"; aplicarModoProp();
-  $("#f-contexto").value = "Lançamento de maquininha sem mensalidade para pequenos lojistas de São Paulo e do Rio de Janeiro. Tom prático e direto, falando de controle do caixa.";
   $("#regions").innerHTML = Object.entries(REGIOES).map(([k,n]) => `<button type="button" class="btn sm" data-reg="${k}">${n}</button>`).join("") + `<button type="button" class="btn sm" data-reg="limpar">Limpar</button>`;
   $("#ufgrid").innerHTML = UFS.map(u => `<button type="button" data-uf="${u[0]}" aria-pressed="false" title="${esc(u[1])}">${u[0]}</button>`).join("");
   atualizarHints();
@@ -608,7 +604,11 @@ function renderResult(){
   { const hi = $("#h-imps"), dc = $("#desc-calc"), ded = (+pub.deducao||0)/100;
     if(hi) hi.textContent = r.erro ? "" : modo==="imps" ? `Investimento necessário: ${BRL.format(f.verba)} bruto (${BRL.format(f.verba*(1-ded))} líquido).` : modo==="custom" ? `CPM negociado médio: ${BRL.format(r.tot.imps ? r.tot.liq/r.tot.imps*1000 : 0)}.` : "";
     if(dc) dc.innerHTML = r.erro || modo!=="custom" ? "" : `<b>${descTxt(r.desc) ? descTxt(r.desc)[0].toUpperCase() + descTxt(r.desc).slice(1) : "Sem desconto"}</b> sobre o CPM tabela, aplicado a todos os formatos, para ${BRL.format(f.verba)} entregarem ${NUM.format(Math.round(r.tot.imps))} impressões.`; }
-  if(r.erro){ box.innerHTML = `<div class="panel empty">${esc(r.erro)}</div>`; return; }
+  if(r.erro){
+    const f0 = lerForm(), vazio = !f0.inicio && !f0.fim && !(f0.verba>0) && !(f0.impsAlvo>0);
+    box.innerHTML = vazio ? `<div class="panel empty"><b>A proposta aparece aqui.</b><span>Escolha como montar a proposta, informe o período e ${modo==="imps" ? "as impressões desejadas" : modo==="custom" ? "a verba e as impressões esperadas" : "a verba"}.</span></div>` : `<div class="panel empty">${esc(r.erro)}</div>`;
+    return;
+  }
   const exemplo = /^exemplo/i.test(f.cliente);
   let rows = "";
   const rotulo = g => esc(nomePraca(g.p)) + (g.s!=="*" ? `<span class="segname">${esc(segNome(pub, g.s))}</span>` : "");
