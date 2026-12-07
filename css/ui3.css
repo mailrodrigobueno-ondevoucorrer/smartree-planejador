@@ -1,7 +1,8 @@
 /* SmarTree · visual 3: menu lateral + barra superior com o caminho da página.
    Só apresentação: mesmas telas, mesmos dados. Cores e logo continuam os de cada cliente (--accent, --accent-soft…).
    Vale em telas largas; no celular e em telas estreitas fica o cabeçalho do visual 2. */
-.ui3-grp,.ui3-top{display:none}
+.ui3-grp,.ui3-top,.ui3-subs{display:none}
+.sl-sec{display:contents}
 @media (min-width:1000px){
   html.ui3 body{padding-left:248px}
   .ui3 header.top{position:fixed;top:0;bottom:0;left:0;width:248px;border-bottom:0;border-right:1px solid var(--line);box-shadow:none;overflow-y:auto;z-index:6}
@@ -32,4 +33,14 @@
   .ui3 .ui3-ajuda{margin-left:auto;font-size:13px;font-weight:600;color:var(--muted);text-decoration:none}
   .ui3 .ui3-ajuda:hover{color:var(--fg)}
   .ui3 #ui2-stamp{display:none}
+  .ui3 .ui3-subs{display:flex;flex-direction:column;gap:1px;margin:2px 0 4px 18px;padding-left:10px;border-left:1px solid var(--line)}
+  .ui3 .ui3-subs[hidden]{display:none}
+  .ui3 .ui3-sub{border:0;background:none;text-align:left;font:500 13px var(--f-body);color:var(--muted);padding:6px 10px;border-radius:6px;cursor:pointer}
+  .ui3 .ui3-sub:hover{background:var(--sunken);color:var(--fg)}
+  .ui3 .ui3-sub[aria-current="page"]{color:var(--accent-strong);font-weight:600;background:var(--accent-soft)}
+  /* uma seção por vez no Social listening */
+  html.ui3[data-slsec="overview"] #view-social .sl-sec:not([data-slsec="overview"]),
+  html.ui3[data-slsec="concorrentes"] #view-social .sl-sec:not([data-slsec="concorrentes"]),
+  html.ui3[data-slsec="performance"] #view-social .sl-sec:not([data-slsec="performance"]),
+  html.ui3[data-slsec="publicacoes"] #view-social .sl-sec:not([data-slsec="publicacoes"]){display:none}
 }

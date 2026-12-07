@@ -776,7 +776,6 @@ function render(box){
   const limiteNovo = D.dias[Math.max(0, j1-2)];   // posts dos últimos 2 dias ainda estão acumulando curtidas
   const baseLista = piores ? todosPosts.filter(p => p.dia < limiteNovo) : todosPosts;
   const top = [...baseLista].sort((a,b)=> piores ? ordens[ord][1](a)-ordens[ord][1](b) : ordens[ord][1](b)-ordens[ord][1](a)).slice(0, 10);
-  const tabela = P.vista==="tabela";
   const rotOrd = {eng:"interações", curt:"curtidas", coment:"comentários", taxa:"de taxa"};
   const mosaico = (p, i) => {
     const letra = esc(String(p.tipo||"").slice(0,1)), ok = p.thumb && /^(https:\/\/|data:image\/svg\+xml)/.test(p.thumb), lk = p.link && /^https:\/\//.test(p.link);
@@ -790,11 +789,7 @@ function render(box){
     <div class="an-dsem" role="group" aria-label="Mostrar"><span class="an-rot">Mostrar</span><button class="btn sm" data-sllado="melhores" aria-pressed="${!piores}">Melhores</button><button class="btn sm" data-sllado="piores" aria-pressed="${piores}">Piores</button></div>
     ${piores ? `<p class="note">As 10 publicações com menor resultado no período, sem contar as dos últimos 2 dias, que ainda estão recebendo curtidas e comentários. Compare com as melhores para ver o que evitar: formato, horário, tema da legenda.</p>` : ""}
     <div class="an-dsem" role="group" aria-label="Ordenar por"><span class="an-rot">Ordenar</span>${Object.entries(ordens).map(([k,[t]])=>`<button class="btn sm" data-slordem="${k}" aria-pressed="${k===ord}">${t}</button>`).join("")}</div>
-    <div class="an-dsem" role="group" aria-label="Visualização"><span class="an-rot">Ver como</span><button class="btn sm" data-slvista="mosaico" aria-pressed="${!tabela}">Mosaico</button><button class="btn sm" data-slvista="tabela" aria-pressed="${tabela}">Tabela</button></div>
-    ${tabela ? "" : `<div class="sl-mosaico">${top.map((p,i)=>mosaico(p,i)).join("")}</div>`}
-    <div class="tablebox"${tabela ? "" : " hidden"}><table class="an-tab sl-top"><thead><tr><th>#</th><th>Imagem</th><th>Data</th><th>Tipo</th><th>Publicação</th><th class="num">Curtidas</th><th class="num">Comentários</th><th class="num">Compart.</th><th class="num">Visualizações</th><th class="num">Engajamento</th><th class="num">Taxa</th></tr></thead><tbody>
-    ${top.map((p,i)=>`<tr><td>${i+1}</td><td>${thumbHtml(p)}</td><td>${fmtD(p.dia)} <span class="note">${DSEM_C[p.ds]}</span></td><td class="sl-rede">${so1?"":`<i class="sl-dot" style="background:${REDES[p.rede].cor}" title="${REDES[p.rede].nome}"></i>`}${esc(p.tipo)}</td><td class="sl-leg">${p.link && /^https:\/\//.test(p.link) ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">${esc(p.legenda || "(sem legenda)")}</a>` : esc(p.legenda)}</td><td class="num">${num(p.curt)}</td><td class="num">${num(p.coment)}</td><td class="num">${num(p.compart)}</td><td class="num">${p.views!=null?num(p.views):"—"}</td><td class="num"><b>${num(engPost(p))}</b></td><td class="num">${pct(taxaPost(p),2)}</td></tr>`).join("")}
-    </tbody></table></div></div>`;
+    <div class="sl-mosaico">${top.map((p,i)=>mosaico(p,i)).join("")}</div></div>`;
 
   /* hashtags */
   const tags = Object.keys(D.hashtags);
@@ -846,9 +841,15 @@ function render(box){
   else if(tot.ganho!=null) resumo.push(`O perfil ${tot.ganho>=0?"ganhou":"perdeu"} <b>${num(Math.abs(tot.ganho))} seguidores</b> no período.`);
   const resumoHtml = `<div class="panel sl-resumo"><span class="sl-resumo-k">Resumo do período</span><ul>${resumo.map(t=>`<li>${t}</li>`).join("")}</ul></div>`;
 
-  box.innerHTML = `<div class="an">${head}${aviso}${filtros}${resumoHtml}${kpis}${porRede}${segHtml}
+  // seções: no menu lateral (visual 3) cada uma vira uma página; nos demais visuais aparecem todas, em sequência
+  const sec = (k, html) => html ? `<div class="sl-sec" data-slsec="${k}">${html}</div>` : "";
+  box.innerHTML = `<div class="an">${head}${aviso}${filtros}
+    ${sec("overview", `${resumoHtml}${kpis}${porRede}${segHtml}
     <div class="panel section"><h3>Engajamento por dia</h3><div class="an-chart"><canvas id="sl-ch-eng" aria-label="Engajamento por dia"></canvas></div></div>
-    ${formato}${concorrentes}${semana()}${nuvemHtml}${tabTop}</div>`;
+    ${formato}`)}
+    ${sec("concorrentes", concorrentes || `<div class="panel empty">Nenhum concorrente cadastrado. Inclua até 5 perfis em Configurar publisher › Social listening.</div>`)}
+    ${sec("performance", `${semana()}${nuvemHtml}`)}
+    ${sec("publicacoes", tabTop)}</div>`;
 
   /* gráficos */
   const labels = D.dias.slice(j0, j1+1).map(fmtDc);
@@ -865,7 +866,6 @@ function render(box){
   box.querySelectorAll("[data-slrede]").forEach(el => el.onclick = () => { P.rede = el.dataset.slrede; salvar(); });
   box.querySelectorAll("[data-sllado]").forEach(el => el.onclick = () => { P.lado = el.dataset.sllado; salvar(); });
   box.querySelectorAll("[data-slordem]").forEach(el => el.onclick = () => { P.ordem = el.dataset.slordem; salvar(); });
-  box.querySelectorAll("[data-slvista]").forEach(el => el.onclick = () => { P.vista = el.dataset.slvista; salvar(); });
   box.querySelectorAll("[data-slconc]").forEach(el => el.onclick = () => { abaConc = el.dataset.slconc; const y = window.scrollY; salvar(); window.scrollTo(0, y); });
   box.querySelectorAll("[data-sltag]").forEach(el => el.onclick = () => { P.tag = el.dataset.sltag; salvar(); });
 }

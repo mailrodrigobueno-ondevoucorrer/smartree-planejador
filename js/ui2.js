@@ -86,6 +86,7 @@
     document.body.appendChild(f);
   }
   /* visual 3: grupos no menu lateral e barra superior com o caminho da página */
+  const SECOES_SL = [["overview","Overview"],["concorrentes","Concorrentes"],["performance","Performance"],["publicacoes","Análise de publicações"]];
   const GRUPOS = [["Comercial", ["planejar","salvos"]], ["BI", ["analise"]], ["Social listening", ["social"]], ["Gestão", ["equipe","publisher","usuarios"]]];
   const GRUPO_DE = {}; GRUPOS.forEach(([g, vs]) => vs.forEach(v => GRUPO_DE[v] = g));
   function ui3(){
@@ -98,11 +99,21 @@
         if(el) el.hidden = !ligado || vs.every(v => { const b = tabs.querySelector(`[data-view="${v}"]`); return !b || b.hidden; });
       });
     }
+    // subpáginas do Social listening no menu lateral
+    const E = window.SMARTREE_ESTADO || {}, raiz = document.documentElement;
+    if(!raiz.dataset.slsec) raiz.dataset.slsec = "overview";
+    const tabSocial = tabs && tabs.querySelector('[data-view="social"]');
+    if(tabSocial){
+      let sub = tabs.querySelector(".ui3-subs");
+      if(!sub){ sub = document.createElement("div"); sub.className = "ui3-subs"; sub.innerHTML = SECOES_SL.map(([k, n]) => `<button type="button" class="ui3-sub" data-slsec="${k}">${n}</button>`).join(""); tabSocial.after(sub);
+        sub.addEventListener("click", ev => { const b = ev.target.closest("[data-slsec]"); if(!b) return; raiz.dataset.slsec = b.dataset.slsec; const E2 = window.SMARTREE_ESTADO || {}; if(E2.view !== "social") tabSocial.click(); else ui3(); window.scrollTo(0, 0); }); }
+      sub.hidden = !ligado || tabSocial.hidden;
+      sub.querySelectorAll(".ui3-sub").forEach(b => { const on = E.view === "social" && b.dataset.slsec === raiz.dataset.slsec; b.setAttribute("aria-current", on ? "page" : "false"); });
+    }
     let top = document.getElementById("ui3-top");
     if(!ligado){ if(top) top.remove(); return; }
-    const E = window.SMARTREE_ESTADO || {};
     if(!top){ top = document.createElement("div"); top.id = "ui3-top"; top.className = "ui3-top"; top.innerHTML = `<div class="wrap"><nav class="ui3-trilha" aria-label="Você está em"></nav><a class="ui3-ajuda" href="https://smartree.com.br/#contato" target="_blank" rel="noopener">Ajuda</a></div>`; const h = document.querySelector("header.top"); h && h.after(top); }
-    const t = top.querySelector(".ui3-trilha"), partes = [E.pub && E.pub.nome, GRUPO_DE[E.view], NOME_VIEW[E.view]].filter(Boolean).filter((x,i,a) => i===0 || String(x).toLowerCase() !== String(a[i-1]).toLowerCase());
+    const t = top.querySelector(".ui3-trilha"), partes = [E.pub && E.pub.nome, GRUPO_DE[E.view], NOME_VIEW[E.view], E.view === "social" ? (SECOES_SL.find(x => x[0] === raiz.dataset.slsec) || [])[1] : null].filter(Boolean).filter((x,i,a) => i===0 || String(x).toLowerCase() !== String(a[i-1]).toLowerCase());
     const esc = x => String(x).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     const html = partes.map((x,i) => i === partes.length-1 ? `<b>${esc(x)}</b>` : `<span>${esc(x)}</span>`).join('<span class="ui3-sep" aria-hidden="true">/</span>');
     if(t.innerHTML !== html) t.innerHTML = html;
