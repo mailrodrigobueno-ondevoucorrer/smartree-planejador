@@ -444,8 +444,9 @@ function ocupCell(l, r){
    Volta ao visual antigo só com visual:"v1" na configuração do cliente ou ?ui=1 no endereço (para comparar). */
 const UI_FORCADO = new URLSearchParams(location.search).get("ui");
 const usaUI2 = (pid, pub) => UI_FORCADO==="1" ? false : !(pub && pub.visual==="v1");
-/* visual 3 (menu lateral + barra superior), só apresentação: em prévia com ?ui=3 até ser aprovado */
-const usaUI3 = (pid, pub) => UI_FORCADO==="3";
+/* visual 3 (menu lateral + barra superior), só apresentação: padrão para todos os clientes desde 07/12/2026.
+   ?ui=2 (cabeçalho no topo) ou ?ui=1 (visual antigo) no endereço, para comparar; visual:"v2"/"v1" na configuração fixa um cliente nele */
+const usaUI3 = (pid, pub) => UI_FORCADO==="3" ? true : (UI_FORCADO==="1" || UI_FORCADO==="2") ? false : !(pub && (pub.visual==="v1" || pub.visual==="v2"));
 function render(){
   const pr = papel(), gate = !["admin","publisher"].includes(pr) || !!S.trocaSenha;
   aplicarMarca(gate ? (S.marcaPublica || null) : (S.view==="publisher" && S.draft && S.draftFor===S.pubId ? S.draft : curPub()));
