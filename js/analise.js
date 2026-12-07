@@ -198,7 +198,7 @@ const quantil = (arr, q) => { const a = arr.filter(v=>v!=null && isFinite(v)).so
 const mediana = arr => quantil(arr, 0.5);
 
 /* janela do período escolhido */
-const MAX_PERS = 180;   // período personalizado: no máximo 180 dias
+const MAX_PERS = 365;   // período personalizado: no máximo 365 dias (12 meses)
 function janela(X, P){
   const ult = X.dias.length-1;
   if(P.periodo==="pers"){
@@ -651,7 +651,7 @@ function render(box){
   const opt = (v, t, s) => `<option value="${esc(v)}"${String(s)===String(v)?" selected":""}>${esc(t)}</option>`;
   const ordemBlocos = todos.map(b=>({b, r:agg(X,[b],w.j0,w.j1).r})).sort((a,b)=>b.r-a.r);
   const filtros = `<div class="panel an-filtros">
-    <label>Período<select class="in" data-anp="periodo">${opt("30","Últimos 30 dias",P.periodo)}${opt("60","Últimos 60 dias",P.periodo)}${opt("90","Últimos 90 dias",P.periodo)}${opt("180","Últimos 180 dias",P.periodo)}${opt("tudo","Toda a base",P.periodo)}${opt("pers","Personalizado (até 180 dias)",P.periodo)}</select></label>
+    <label>Período<select class="in" data-anp="periodo">${opt("30","Últimos 30 dias",P.periodo)}${opt("60","Últimos 60 dias",P.periodo)}${opt("90","Últimos 90 dias",P.periodo)}${opt("180","Últimos 180 dias",P.periodo)}${opt("365","Últimos 12 meses",P.periodo)}${opt("tudo","Toda a base",P.periodo)}${opt("pers","Personalizado (até 12 meses)",P.periodo)}</select></label>
     ${P.periodo==="pers" ? `<label>De<input type="date" data-anp="ini" value="${X.dias[w.j0]}" min="${X.dias[0]}" max="${X.dias[X.dias.length-1]}"></label><label>Até<input type="date" data-anp="fim" value="${X.dias[w.j1]}" min="${X.dias[0]}" max="${X.dias[X.dias.length-1]}"></label>` : ""}
     <div class="an-msel-w"><span class="an-rot">Blocos de anúncio</span><details class="an-msel" id="an-msel"><summary class="in">${esc(rotuloSel)}</summary>
       <div class="an-msel-pop">

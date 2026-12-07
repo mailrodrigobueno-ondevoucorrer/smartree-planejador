@@ -16,7 +16,7 @@
   const hoje = new Date(); hoje.setUTCHours(12,0,0,0);
   const diaMenos = k => { const d = new Date(hoje); d.setUTCDate(d.getUTCDate() - k); return d; };
 
-  /* ---------- Análise de receita: 180 dias até ontem, 10 blocos, 3 dispositivos ---------- */
+  /* ---------- Análise de receita: 365 dias até ontem, 10 blocos, 3 dispositivos ---------- */
   function gerarBI(){
     const raiz = "Portal Exemplo";
     // nome, impressões/dia, eCPM, preenchimento, viewability, tendência por 30 dias, só mobile?
@@ -35,7 +35,7 @@
     const DS_IMP = [0.78, 1.08, 1.10, 1.06, 1.04, 0.97, 0.80], DS_ECPM = [0.94, 1.02, 1.04, 1.03, 1.02, 0.99, 0.95];
     const MES_ECPM = {1:0.82, 2:0.86, 3:0.95, 4:0.96, 5:0.98, 6:1.0, 7:0.97, 8:1.0, 9:1.02, 10:1.06, 11:1.18, 12:1.22};
     const DISP = [["mobile", 0.68, 0.92, 0], ["desktop", 0.27, 1.28, 0.08], ["tablet", 0.05, 1.0, 0.02]];
-    const N = 180, linhas = [];
+    const N = 365, linhas = [];
     for(let k = N; k >= 1; k--){
       const d = diaMenos(k), dia = isoDe(d), ds = d.getUTCDay(), mes = d.getUTCMonth()+1, t = (N - k)/30;
       // queda pontual de 2 dias (problema de tag) para o alerta da linha do tempo ficar realista
