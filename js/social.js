@@ -455,10 +455,13 @@ function render(box){
     : `<div class="sysmsg sl-aviso ${exemplo.length?"":"ok"}"><b>${comReais.map(rk=>REDES[rk].nome).join(", ")}: dados reais</b> (última coleta ${new Date(D.reais[comReais[0]]).toLocaleString("pt-BR",{dateStyle:"short", timeStyle:"short"})}).${exemplo.length ? ` ${exemplo.map(rk=>REDES[rk].nome).join(" e ")}: <b>dados de exemplo</b>, até a fonte ser ligada.` : ""}</div>`;
 
   const card = (k, v, d) => `<div class="card"><span class="k">${k}</span><span class="v">${v}</span>${d||""}</div>`;
+  // uma rede só: os números do perfil entram nos cards e a tabela "Desempenho do perfil" sai
+  const r1 = so1 ? res[ativas[0]] : null;
+  const segIni = tot.ganho!=null ? tot.seg - tot.ganho : null;
   const kpis = `<div class="cards an-kpis">
-    ${card("Seguidores", comp(tot.seg), tot.ganho==null ? `<span class="note">o crescimento aparece a partir da 2ª coleta</span>` : `<span class="an-delta ${tot.ganho>=0?"up":"down"}">${tot.ganho>=0?"+":""}${num(tot.ganho)} no período</span>`)}
-    ${card("Publicações no período", num(tot.posts), totAnt ? delta(totAnt.posts, tot.posts) : "")}
-    ${card("Engajamento total", comp(tot.eng), totAnt ? delta(totAnt.eng, tot.eng) : "")}
+    ${card("Seguidores", comp(tot.seg), (tot.ganho==null ? `<span class="note">o crescimento aparece a partir da 2ª coleta</span>` : `<span class="an-delta ${tot.ganho>=0?"up":"down"}">${tot.ganho>=0?"+":""}${num(tot.ganho)} no período${segIni ? ` (${var_(tot.ganho/segIni)})` : ""}</span>`) + (r1 ? `<span class="note"><a href="${esc(linkPerfil(r1.rk, r1.perfil))}" target="_blank" rel="noopener">${esc(nomePerfil(r1.rk, r1.perfil))}</a></span>` : ""))}
+    ${card("Publicações no período", num(tot.posts), (totAnt ? delta(totAnt.posts, tot.posts) : "") + (r1 && r1.totalPosts ? `<span class="note">${num(r1.totalPosts)} no total do perfil</span>` : ""))}
+    ${card("Engajamento total", comp(tot.eng), (totAnt ? delta(totAnt.eng, tot.eng) : "") + (r1 ? `<span class="note">${num(r1.curt)} curtidas · ${num(r1.coment)} comentários</span>` : ""))}
     ${card("Engajamento por publicação", comp(tot.posts ? tot.eng/tot.posts : null), "")}
     ${card("Taxa de engajamento", pct(redesSel.length ? redesSel.reduce((s,rk)=>s+(res[rk].taxa||0)*res[rk].nPosts,0)/Math.max(1,tot.posts) : null, 2), `<span class="note">engajamento ÷ seguidores, por post</span>`)}
   </div>`;
@@ -469,7 +472,7 @@ function render(box){
   const bT = melhor(x=>x.taxa), bC = melhor(x=>x.cresc), bE = melhor(x=>x.engMedio);
   const frases = [bT && `<b>${REDES[bT.rk].nome}</b> tem a maior taxa de engajamento (${pct(bT.taxa,2)} por post)`, bC && `<b>${REDES[bC.rk].nome}</b> é a que mais cresce em seguidores (${var_(bC.cresc)} no período)`, bE && `cada publicação do <b>${REDES[bE.rk].nome}</b> gera em média ${comp(bE.engMedio)} interações`].filter(Boolean);
   const best = (x, b) => b && b.rk===x.rk ? " an-best" : "";
-  const porRede = `<div class="panel section"><h3>${so1 ? "Desempenho do perfil" : "Desempenho por rede"}</h3>${frases.length ? `<p class="an-leitura">${frases.join("; ")}.</p>` : ""}
+  const porRede = so1 ? "" : `<div class="panel section"><h3>${so1 ? "Desempenho do perfil" : "Desempenho por rede"}</h3>${frases.length ? `<p class="an-leitura">${frases.join("; ")}.</p>` : ""}
     <div class="tablebox"><table class="an-tab"><thead><tr>${so1?"":"<th>Rede</th>"}<th>Perfil</th><th class="num">Seguidores</th><th class="num">Crescimento</th><th class="num">Publicações (total)</th><th class="num">Publicações no período</th><th class="num">Curtidas</th><th class="num">Comentários</th><th class="num">Engajamento por post</th><th class="num">Taxa de engajamento</th></tr></thead><tbody>
     ${lin.map(x=>`<tr${x.rk===P.rede && !so1?' class="sel"':""}>${so1?"":`<td><button class="linkbtn" data-slrede="${x.rk}"><i class="sl-dot" style="background:${REDES[x.rk].cor}"></i>${REDES[x.rk].nome}</button></td>`}<td><a href="${esc(linkPerfil(x.rk, x.perfil))}" target="_blank" rel="noopener">${esc(nomePerfil(x.rk, x.perfil))}</a>${so1 && x.real ? "" : ` <span class="chip ${x.real?"ok":"warn"} sl-mini">${x.real?"real":"exemplo"}</span>`}</td><td class="num">${num(x.seg)}</td><td class="num${best(x,bC)}">${var_(x.cresc)}</td><td class="num">${num(x.totalPosts)}</td><td class="num">${num(x.nPosts)}</td><td class="num">${num(x.curt)}</td><td class="num">${num(x.coment)}</td><td class="num${best(x,bE)}">${num(x.engMedio)}</td><td class="num${best(x,bT)}">${pct(x.taxa,2)}</td></tr>`).join("")}
     </tbody></table></div>${so1 ? "" : `<p class="note">Em destaque, a melhor rede em cada indicador. Clique numa rede para filtrar a página.</p>`}</div>`;
