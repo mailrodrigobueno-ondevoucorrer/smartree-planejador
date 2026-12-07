@@ -562,7 +562,7 @@ function render(box){
     const barras = (titulo, nota, lista, val, fmt) => { const mx = Math.max(...lista.map(val), 0) || 1; return `<div class="sl-barras"><h4>${titulo}</h4><p class="note">${nota}</p>${lista.map(x=>`<div class="sl-bar${x.cliente?" cli":""}"><span class="sl-bar-n" title="${esc(x.nome)}">${esc(x.nome)}</span><span class="sl-bar-t"><i style="width:${Math.max(1.5, val(x)/mx*100).toFixed(1)}%"></i></span><span class="sl-bar-v">${fmt(val(x))}</span></div>`).join("")}</div>`; };
     const posicao = pts => {
       if(pts.length < 2) return "";
-      const W = 760, H = 340, L = 64, R = 24, T = 28, B = 48, med = arr => { const a = [...arr].sort((x,y)=>x-y), m = a.length>>1; return a.length%2 ? a[m] : (a[m-1]+a[m])/2; };
+      const W = 1200, H = 440, L = 72, R = 28, T = 28, B = 52, med = arr => { const a = [...arr].sort((x,y)=>x-y), m = a.length>>1; return a.length%2 ? a[m] : (a[m-1]+a[m])/2; };
       const xMax = Math.max(...pts.map(x=>x.porSemana))*1.15 || 1, yMax = Math.max(...pts.map(x=>x.taxa))*1.2 || 1;
       const X = v => L + v/xMax*(W-L-R), Y = v => H-B - v/yMax*(H-T-B), mx = med(pts.map(x=>x.porSemana)), my = med(pts.map(x=>x.taxa));
       const ticks = [0,1,2,3,4].map(i => i/4);
@@ -570,7 +570,7 @@ function render(box){
         + ticks.map(t => `<text x="${X(t*xMax)}" y="${H-B+18}" text-anchor="middle" class="t">${(t*xMax).toLocaleString("pt-BR",{maximumFractionDigits:1})}</text>`).join("");
       const ordemDesenho = [...pts].sort((a,b)=>(a.cliente?1:0)-(b.cliente?1:0));
       // rótulos: afasta os que ficariam um sobre o outro
-      const pos = pts.map(x => { const cx = X(x.porSemana), cy = Y(x.taxa), dir = cx > (L+W-R)/2, w = x.nome.length*7.2; return {x, cx, cy, dir, ly: cy+4, x0: dir ? cx-13-w : cx+13, x1: dir ? cx-13 : cx+13+w}; }).sort((a,b)=>a.cy-b.cy);
+      const pos = pts.map(x => { const cx = X(x.porSemana), cy = Y(x.taxa), dir = cx > (L+W-R)/2, w = x.nome.length*8; return {x, cx, cy, dir, ly: cy+4, x0: dir ? cx-13-w : cx+13, x1: dir ? cx-13 : cx+13+w}; }).sort((a,b)=>a.cy-b.cy);
       pos.forEach((a,i) => { for(let k=0;k<i;k++){ const b = pos[k]; if(a.x0 < b.x1 && b.x0 < a.x1 && Math.abs(a.ly-b.ly) < 16) a.ly = b.ly + 16; } });
       const lyDe = new Map(pos.map(o => [o.x, o.ly]));
       const pontos = ordemDesenho.map(x => { const cx = X(x.porSemana), cy = Y(x.taxa), dir = cx > (L+W-R)/2; return `<g class="p${x.cliente?" cli":""}"><title>${esc(x.nome)}: ${umaCasa(x.porSemana)} posts por semana · taxa ${pct(x.taxa,2)}</title><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${x.cliente?8:6}"/><text x="${(cx + (dir?-13:13)).toFixed(1)}" y="${lyDe.get(x).toFixed(1)}" text-anchor="${dir?"end":"start"}">${esc(x.nome)}</text></g>`; }).join("");
