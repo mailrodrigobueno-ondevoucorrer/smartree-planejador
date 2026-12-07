@@ -87,7 +87,7 @@
   }
   /* visual 3: grupos no menu lateral e barra superior com o caminho da página */
   const SECOES_SL = [["overview","Overview"],["concorrentes","Concorrentes"],["performance","Performance"],["publicacoes","Análise de publicações"]];
-  const SECOES_AN = [["overview","Overview"],["blocos","Blocos"],["dias","Dia e dispositivo"],["oportunidades","Oportunidades"]];
+  const SECOES_AN = [["overview","Overview"],["potencial","Potencial de receita"],["desempenho","Desempenho"],["sazonalidade","Sazonalidade"],["blocos","Desempenho por blocos"],["pisos","Regras de preço"]];
   const SUBS = [["analise", "ansec", SECOES_AN], ["social", "slsec", SECOES_SL]];
   const GRUPOS = [["Comercial", ["planejar","salvos"]], ["BI", ["analise"]], ["Social listening", ["social"]], ["Gestão", ["equipe","publisher","usuarios"]]];
   const GRUPO_DE = {}; GRUPOS.forEach(([g, vs]) => vs.forEach(v => GRUPO_DE[v] = g));

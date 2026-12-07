@@ -805,15 +805,20 @@ function render(box){
     ${resumoHtml}
     ${kpis}
     ${projHtml}
+    </div>
+    <div class="sl-sec" data-ansec="potencial">
+    ${mesaHtml}
+    </div>
+    <div class="sl-sec" data-ansec="desempenho">
+    ${porDisp}
     <div class="panel section"><h3>Linha do tempo · ${esc(MT.nome)}</h3>${chips("anmett", metT, [...MET4, ["imps","Impressões"]])}<div class="an-chart"><canvas id="an-ch-tempo" aria-label="${esc(MT.nome)} por dia"></canvas></div></div>
     </div>
-    <div class="sl-sec" data-ansec="dias">
-    ${porDisp}
+    <div class="sl-sec" data-ansec="sazonalidade">
     <div class="panel section"><h3>Dia da semana: segunda com segunda, terça com terça</h3>${chips("anmets", met, MET4)}${leitura}
       ${tabSem}</div>
+    <div class="panel section"><h3>Sazonalidade por bloco</h3>${heat}</div>
     </div>
     <div class="sl-sec" data-ansec="blocos">
-    <div class="panel section"><h3>Sazonalidade por bloco</h3>${heat}</div>
     <div class="panel section"><h3>Desempenho dos blocos${todosSel ? "" : " selecionados"}</h3>${resumoDes}${tabDes}${todosSel ? "" : `<p class="note">% da receita: participação dentro dos blocos selecionados. A situação de cada bloco continua comparada com todos os blocos do site.</p>`}
       <details class="howto"><summary>Critérios da situação</summary><ul class="an-crit">
         <li><b>Viewability</b> abaixo de ${pct(CRIT.vaBaixa,0)} pesa mais; abaixo de ${pct(CRIT.vaAtencao,0)} pede atenção. Compradores pagam menos por impressões pouco vistas.</li>
@@ -821,8 +826,7 @@ function render(box){
         <li><b>Poucas impressões:</b> menos de ${pct(CRIT.impsRel,0)} da participação média de um bloco. <b>eCPM baixo:</b> menos da metade da mediana dos blocos (${brl(D.medEcpm)}). <b>Queda:</b> receita diária das últimas 4 semanas ${pct(-CRIT.quedaRec,0)} abaixo das 4 anteriores.</li>
         <li><b>Avaliar descarte:</b> vários sinais juntos num bloco com menos de ${pct(CRIT.receitaPequena,0)} da receita. Tirar esses blocos concentra a demanda nos que sobram e ajuda o leilão a reconhecer o valor real das impressões.</li></ul></details></div>
     </div>
-    <div class="sl-sec" data-ansec="oportunidades">
-    ${mesaHtml}
+    <div class="sl-sec" data-ansec="pisos">
     <div class="panel section"><h3>Regras de preço sugeridas</h3>
       <div class="an-estrat" role="radiogroup" aria-label="Estratégia">${Object.entries(ESTRAT).map(([k,e])=>`<button class="btn sm" data-anestrat="${k}" aria-pressed="${k===E}">${e.nome} <span class="an-g">${var_(CEN[k].g)}</span></button>`).join("")}<span class="note">${esc(ESTRAT[E].txt)}.</span></div>
       <div class="cards an-kpis an-cen">
