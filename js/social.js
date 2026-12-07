@@ -164,6 +164,7 @@ function detalheConcorrentes(cliC, sel, umaCasa){
       <p class="note">A Meta não libera o texto dos comentários de perfis de terceiros: por isso a análise usa as legendas e os números públicos de cada publicação.</p>
     </div>`;
 }
+let abaConc = "geral";   // aba dos concorrentes: só nesta visita, sempre começa na Visão geral
 const comp_ = v => v==null ? "—" : Number(v).toLocaleString("pt-BR",{notation:"compact", maximumFractionDigits:1});
 
 function aplicarReais(D, real, cfg){
@@ -682,7 +683,8 @@ function render(box){
     const cliC = linhasC.find(x => x.cliente && x.ok), rivais = linhasC.filter(x => !x.cliente && x.ok && x.n);
     if(cliC && cliC.n && rivais.length){
       // abas dentro do próprio quadro: Visão geral + uma aba por concorrente
-      const sel = rivais.find(r => r.nome === P.concAba);
+      delete P.concAba;   // versões anteriores guardavam a aba; agora sempre abre na Visão geral
+      const sel = rivais.find(r => r.nome === abaConc);
       const abas = `<div class="cc-abas" role="tablist" aria-label="Concorrentes"><button class="cc-aba" role="tab" data-slconc="geral" aria-selected="${!sel}">Visão geral</button>${rivais.map(r=>`<button class="cc-aba" role="tab" data-slconc="${esc(r.nome)}" aria-selected="${r===sel}">${esc(r.nome)}</button>`).join("")}</div>`;
       const i = concorrentes.indexOf("</h3>") + 5;
       concorrentes = sel ? `<div class="panel section cc"><h3>Comparação com concorrentes${so1?"":" · Instagram"}</h3>${abas}${detalheConcorrentes(cliC, sel, umaCasa)}</div>` : concorrentes.slice(0, i) + abas + concorrentes.slice(i);
@@ -784,7 +786,7 @@ function render(box){
   box.querySelectorAll("[data-sllado]").forEach(el => el.onclick = () => { P.lado = el.dataset.sllado; salvar(); });
   box.querySelectorAll("[data-slordem]").forEach(el => el.onclick = () => { P.ordem = el.dataset.slordem; salvar(); });
   box.querySelectorAll("[data-slvista]").forEach(el => el.onclick = () => { P.vista = el.dataset.slvista; salvar(); });
-  box.querySelectorAll("[data-slconc]").forEach(el => el.onclick = () => { P.concAba = el.dataset.slconc; const y = window.scrollY; salvar(); window.scrollTo(0, y); });
+  box.querySelectorAll("[data-slconc]").forEach(el => el.onclick = () => { abaConc = el.dataset.slconc; const y = window.scrollY; salvar(); window.scrollTo(0, y); });
   box.querySelectorAll("[data-sltag]").forEach(el => el.onclick = () => { P.tag = el.dataset.sltag; salvar(); });
 }
 
