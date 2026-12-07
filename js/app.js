@@ -132,6 +132,7 @@ function lerForm(){
   return {
     cliente: $("#f-cliente").value.trim(), inicio, fim, dias,
     verba: parseMoney($("#f-verba").value), contexto: $("#f-contexto").value.trim(),
+    modoProp: S.modoProp, impsAlvo: parseInt(String($("#f-imps").value).replace(/\D/g,""), 10) || 0,
     modoPraca: $("#p-estados").checked ? "estados" : "nacional",
     ufs: UFS.map(u=>u[0]).filter(u=>S.ufs.has(u)), mix:{...S.mix}, cpm:{...S.cpm},
     fmtsSel: curPub() ? fmtsSelecionados(curPub()) : [],
@@ -215,6 +216,59 @@ function calcular(pub, f){
   return {naoAlocado, limitadas, fatorTeto, linhas, tot, ded, teto, premio, desc, inv, base, geo, porSeg, pracas, segs, grupos, fmts, mixv, msum};
 }
 
+/* ---------- três jeitos de montar a proposta ----------
+   verba: verba → impressões (calcular direto)
+   imps: impressões desejadas → verba necessária (busca a verba que entrega as impressões)
+   custom: verba + impressões → desconto (ou acréscimo) sobre o CPM tabela que fecha a conta */
+const MODOS_PROP = ["verba","imps","custom"];
+function resolverProposta(pub, f){
+  const modo = MODOS_PROP.includes(f.modoProp) ? f.modoProp : "verba";
+  if(modo==="verba") return {f, r: calcular(pub, f), modo};
+  if(!(f.impsAlvo > 0)) return {f, r:{erro:"Informe as impressões desejadas."}, modo};
+  const alvo = f.impsAlvo;
+  if(modo==="imps"){
+    const com = v => calcular(pub, {...f, verba:v});
+    let hi = 1000, r = com(hi); if(r.erro) return {f, r, modo};
+    for(let k=0; k<60 && r.tot.imps < alvo && !r.naoAlocado; k++){ hi *= 2; r = com(hi); }
+    if(r.tot.imps < alvo){
+      // inventário não comporta: usa o máximo entregável
+      const fx = {...f, verba: Math.floor(r.tot.bruto*100)/100}, rx = calcular(pub, fx);
+      return {f:fx, r:rx, modo, aviso:`O inventário entrega no máximo ${NUM.format(Math.floor(rx.tot.imps))} impressões com estas praças, segmentos, formatos e o teto por campanha. A proposta mostra esse máximo.`};
+    }
+    let lo = 0;
+    for(let k=0; k<60; k++){ const m = (lo+hi)/2; if(com(m).tot.imps >= alvo) hi = m; else lo = m; }
+    const fx = {...f, verba: Math.ceil(hi*100)/100};
+    return {f:fx, r:calcular(pub, fx), modo};
+  }
+  // custom
+  if(!(f.verba > 0)) return {f, r:{erro:"Informe a previsão de investimento."}, modo};
+  const com = d => calcular(pub, {...f, desconto:d});
+  const DMIN = -300, DMAX = 99;
+  let rMax = com(DMAX); if(rMax.erro) return {f, r:rMax, modo};
+  if(rMax.tot.imps < alvo){
+    const fx = {...f, desconto:DMAX}, rx = rMax;
+    const cheio = rx.naoAlocado > 0 || rx.limitadas > 0;
+    return {f:fx, r:rx, modo, aviso: cheio ? `O inventário não comporta ${NUM.format(alvo)} impressões com estas praças, segmentos e formatos: o máximo entregável é ${NUM.format(Math.floor(rx.tot.imps))}.` : `Com ${BRL.format(f.verba)} não dá para chegar a ${NUM.format(alvo)} impressões: o CPM ficaria abaixo de 1% da tabela.`};
+  }
+  const rMin = com(DMIN);
+  if(rMin.tot.imps > alvo){ const fx = {...f, desconto:DMIN}; return {f:fx, r:rMin, modo, aviso:`${NUM.format(alvo)} impressões para ${BRL.format(f.verba)} exigiria um CPM mais de 4 vezes acima da tabela. Aumente as impressões ou reduza a verba.`}; }
+  let lo = DMIN, hi = DMAX;
+  for(let k=0; k<60; k++){ const m = (lo+hi)/2; if(com(m).tot.imps >= alvo) hi = m; else lo = m; }
+  const fx = {...f, desconto:hi};
+  return {f:fx, r:calcular(pub, fx), modo};
+}
+const descTxt = d => d > 0.00005 ? `desconto de ${pct(d)}` : d < -0.00005 ? `acréscimo de ${pct(-d)}` : "";
+function aplicarModoProp(){
+  const m = MODOS_PROP.includes(S.modoProp) ? S.modoProp : "verba";
+  document.querySelectorAll("[data-modoprop]").forEach(b => { const on = b.dataset.modoprop===m; b.setAttribute("aria-checked", on); b.classList.toggle("on", on); });
+  const cv = $("#campo-verba"), ci = $("#campo-imps"); if(!cv) return;
+  cv.hidden = m==="imps"; ci.hidden = m==="verba";
+  cv.querySelector("label").textContent = m==="custom" ? "Previsão de investimento (verba bruta)" : "Investimento (verba bruta)";
+  ci.querySelector("label").textContent = m==="custom" ? "Impressões esperadas" : "Impressões desejadas";
+  $("#f-desc").hidden = m==="custom"; $("#desc-calc").hidden = m!=="custom"; $("#h-desc").hidden = m==="custom";
+  const lt = document.querySelector('label[for="f-desc"]'); if(lt) lt.textContent = m==="custom" ? "Desconto sobre a tabela (calculado)" : "Desconto da campanha (%)";
+}
+
 /* ---------- formulário ---------- */
 function proxSegunda(){ const d = new Date(); d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7)); return d; }
 const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
@@ -223,6 +277,8 @@ function initForm(){
   $("#f-cliente").value = "Exemplo — Maquininha Pague Fácil";
   $("#f-inicio").value = iso(ini); $("#f-fim").value = iso(fim);
   $("#f-verba").value = BRL.format(50000);
+  $("#f-imps").value = NUM.format(5000000);
+  S.modoProp = MODOS_PROP.includes(lsGet("pp:modo")) ? lsGet("pp:modo") : "verba"; aplicarModoProp();
   $("#f-contexto").value = "Lançamento de maquininha sem mensalidade para pequenos lojistas de São Paulo e do Rio de Janeiro. Tom prático e direto, falando de controle do caixa.";
   $("#regions").innerHTML = Object.entries(REGIOES).map(([k,n]) => `<button type="button" class="btn sm" data-reg="${k}">${n}</button>`).join("") + `<button type="button" class="btn sm" data-reg="limpar">Limpar</button>`;
   $("#ufgrid").innerHTML = UFS.map(u => `<button type="button" data-uf="${u[0]}" aria-pressed="false" title="${esc(u[1])}">${u[0]}</button>`).join("");
@@ -547,7 +603,11 @@ function renderResult(){
       `<div class="panel empty"><b>Nenhum publisher cadastrado.</b><span>Cadastre o publisher para montar propostas com os formatos, CPMs e inventário dele.</span>${S.canEdit?`<button class="btn primary" data-go="publisher">Configurar publisher</button>`:""}</div>`;
     return;
   }
-  const f = lerForm(), r = calcular(pub, f);
+  const res = resolverProposta(pub, lerForm()), f = res.f, r = res.r, modo = res.modo;
+  S.ultimoCalc = r.erro ? null : {f, r};
+  { const hi = $("#h-imps"), dc = $("#desc-calc"), ded = (+pub.deducao||0)/100;
+    if(hi) hi.textContent = r.erro ? "" : modo==="imps" ? `Investimento necessário: ${BRL.format(f.verba)} bruto (${BRL.format(f.verba*(1-ded))} líquido).` : modo==="custom" ? `CPM negociado médio: ${BRL.format(r.tot.imps ? r.tot.liq/r.tot.imps*1000 : 0)}.` : "";
+    if(dc) dc.innerHTML = r.erro || modo!=="custom" ? "" : `<b>${descTxt(r.desc) ? descTxt(r.desc)[0].toUpperCase() + descTxt(r.desc).slice(1) : "Sem desconto"}</b> sobre o CPM tabela, aplicado a todos os formatos, para ${BRL.format(f.verba)} entregarem ${NUM.format(Math.round(r.tot.imps))} impressões.`; }
   if(r.erro){ box.innerHTML = `<div class="panel empty">${esc(r.erro)}</div>`; return; }
   const exemplo = /^exemplo/i.test(f.cliente);
   let rows = "";
@@ -572,23 +632,25 @@ function renderResult(){
 </div>
     <div class="cards">
       <div class="card"><span class="k">Impressões entregáveis</span><span class="v">${NUM.format(r.tot.imps)}</span><span class="note">${NUM.format(r.tot.imps/f.dias)} por dia${r.tot.inv!=null?` · limite ${pct(r.fatorTeto)} do inventário`:""}</span></div>
-      <div class="card"><span class="k">Investimento bruto</span><span class="v">${BRL.format(r.tot.bruto)}</span><span class="note">${r.desc ? `desconto de ${pct(r.desc)} no CPM` : "CPM tabela, sem desconto"}</span></div>
+      <div class="card"><span class="k">Investimento bruto</span><span class="v">${BRL.format(r.tot.bruto)}</span><span class="note">${descTxt(r.desc) ? `${descTxt(r.desc)} no CPM` : "CPM tabela, sem desconto"}</span></div>
       <div class="card"><span class="k">Investimento líquido</span><span class="v">${BRL.format(r.tot.liq)}</span><span class="note">após ${pct(r.ded)} de agência e custos</span></div>
       <div class="card"><span class="k">Ocupação do inventário</span><span class="v">${r.tot.ocup==null?"—":pct(r.tot.ocup)}</span><span class="note">${r.limitadas?`${r.limitadas} linha${r.limitadas>1?"s":""} no limite do inventário`:`teto por campanha: ${pct(r.fatorTeto)}`}</span></div>
     </div>
-    ${r.naoAlocado ? `<div class="banner" style="border-color:var(--warn);background:var(--warn-soft)"><span><b style="color:var(--warn)">O inventário não comporta toda a verba.</b> Com estas praças, segmentos e o teto de ${pct(r.fatorTeto)} por campanha, dá para entregar até ${BRL.format(r.tot.bruto)} de verba bruta. Ficam sem entrega ${BRL.format(r.naoAlocado)}.</span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="btn-ajusta-verba">Ajustar verba para ${BRL.format(Math.floor(r.tot.bruto*100)/100)}</button></span></div>` : ""}
+    ${res.aviso ? `<div class="banner" style="border-color:var(--warn);background:var(--warn-soft)"><span><b style="color:var(--warn)">Atenção.</b> ${esc(res.aviso)}</span></div>` : ""}
+    ${r.naoAlocado && modo==="verba" ? `<div class="banner" style="border-color:var(--warn);background:var(--warn-soft)"><span><b style="color:var(--warn)">O inventário não comporta toda a verba.</b> Com estas praças, segmentos e o teto de ${pct(r.fatorTeto)} por campanha, dá para entregar até ${BRL.format(r.tot.bruto)} de verba bruta. Ficam sem entrega ${BRL.format(r.naoAlocado)}.</span><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="btn-ajusta-verba">Ajustar verba para ${BRL.format(Math.floor(r.tot.bruto*100)/100)}</button></span></div>` : ""}
     <div>${fonteTexto(r,pub)}</div>
     <div class="tablebox"><table class="plan">
       <tbody class="meta">
         <tr><th>Publisher</th><td colspan="9">${esc(pub.nome)}${pub.dominio?` · ${esc(pub.dominio)}`:""}</td></tr>
         <tr><th>Anunciante</th><td colspan="9">${esc(f.cliente||"—")}</td></tr>
         <tr><th>Período</th><td colspan="9">${esc(fmtData(f.inicio))} a ${esc(fmtData(f.fim))} · ${f.dias} dias</td></tr>
-        <tr><th>Verba bruta</th><td colspan="9">${BRL.format(f.verba)}</td></tr>
+        <tr><th>Objetivo</th><td colspan="9">${modo==="imps" ? `Projetar ${NUM.format(f.impsAlvo)} impressões` : modo==="custom" ? `Customizado: ${BRL.format(f.verba)} para ${NUM.format(f.impsAlvo)} impressões` : `Investimento definido de ${BRL.format(f.verba)}`}</td></tr>
+        <tr><th>Verba bruta</th><td colspan="9">${BRL.format(f.verba)}${modo==="imps" ? " (calculada pelas impressões desejadas)" : ""}</td></tr>
         <tr><th>Contexto</th><td colspan="9">${esc(f.contexto||"—")}</td></tr>
         <tr><th>Praças</th><td colspan="9">${esc(pracasTxt)}</td></tr>
         ${(pub.segmentos||[]).length ? `<tr><th>Segmentos</th><td colspan="9">${esc(segsTxt)}</td></tr>` : ""}
         ${divisao ? `<tr><th>Divisão da verba</th><td colspan="9">${esc(divisao)}</td></tr>` : ""}
-        <tr><th>Desconto</th><td colspan="9">${r.desc ? pct(r.desc)+" sobre o CPM tabela" : "Sem desconto"}</td></tr>
+        <tr><th>Desconto</th><td colspan="9">${descTxt(r.desc) ? descTxt(r.desc)[0].toUpperCase()+descTxt(r.desc).slice(1)+" sobre o CPM tabela"+(modo==="custom"?" (calculado pela verba e pelas impressões)":"") : "Sem desconto"}</td></tr>
       </tbody>
       <tbody class="cols"><tr><th>${r.porSeg ? "Praça / segmento" : "Praça"}</th><th>Formato</th><th class="num">CPM tabela</th><th class="num">Desconto</th><th class="num">CPM negociado</th><th class="num">Impressões</th><th class="num">Inventário no período</th><th class="num">Ocupação</th><th class="num">Invest. bruto</th><th class="num">Invest. líquido</th></tr></tbody>
       <tbody>${rows}</tbody>
@@ -616,7 +678,7 @@ async function salvarPlano(pub, f, r){
   r.fmts.forEach((x,i)=>{ mix[x.id] = r.mixv[i]; cpm[x.id] = +(f.cpm[x.id] ?? x.cpm)||0; });
   const doc = {publisherId:S.pubId, publisherNome:pub.nome, cliente:f.cliente, inicio:f.inicio, fim:f.fim, dias:f.dias, verba:f.verba, contexto:f.contexto,
     modoPraca:f.modoPraca, ufs:f.modoPraca==="estados"?f.ufs:[], mix, cpm, desconto:f.desconto, modoSeg:f.modoSeg, segs:f.modoSeg==="escolher"?f.segs:[], formatosSel:f.fmtsSel, status:"salvo", criadoEm:new Date().toISOString(),
-    totais:{imps:Math.round(r.tot.imps), bruto:+r.tot.bruto.toFixed(2), liq:+r.tot.liq.toFixed(2)}, fonteInventario:r.inv.fonte};
+    totais:{imps:Math.round(r.tot.imps), bruto:+r.tot.bruto.toFixed(2), liq:+r.tot.liq.toFixed(2)}, fonteInventario:r.inv.fonte, modoProp:f.modoProp||"verba", impsAlvo:f.impsAlvo||0};
   if(salvaLocal()){
     const lista = lerLocais(); lista.push({...doc, id:"l"+Date.now().toString(36)});
     const st = $("#save-status");
@@ -640,7 +702,10 @@ function carregarPlano(p, comPeriodo){
   S.mix = {}; S.cpm = {};
   S.fmtsSel = Array.isArray(p.formatosSel) ? new Set(p.formatosSel) : null;
   S.modoSeg = p.modoSeg==="escolher" ? "escolher" : "todos"; S.segs = new Set((p.segs||[]).map(String));
-  $("#f-desc").value = p.desconto||0;
+  S.modoProp = MODOS_PROP.includes(p.modoProp) ? p.modoProp : "verba";
+  $("#f-imps").value = p.impsAlvo ? NUM.format(p.impsAlvo) : (p.totais && p.totais.imps ? NUM.format(p.totais.imps) : "");
+  $("#f-desc").value = S.modoProp==="custom" ? 0 : Math.max(0, p.desconto||0);
+  aplicarModoProp();
   S.view = "planejar"; S.saveMsg = "";
   renderMix(); atualizarHints(); render();
 }
@@ -938,7 +1003,7 @@ async function exportarPPT(pub, f, r){
   { const s = base("Entrega projetada", r.naoAlocado ? `O inventário comporta ${BRL.format(r.tot.bruto)} da verba nestas praças e públicos` : "Impressões que o inventário entrega no período");
     const w = (W-1.2-0.75)/4;
     cartao(s, 0.6, 1.95, w, 1.9, "Impressões", NUM.format(r.tot.imps), `${NUM.format(r.tot.imps/f.dias)} por dia`);
-    cartao(s, 0.6+(w+0.25), 1.95, w, 1.9, "Investimento bruto", BRL.format(r.tot.bruto), r.desc ? `desconto de ${pct(r.desc)} no CPM` : "CPM tabela");
+    cartao(s, 0.6+(w+0.25), 1.95, w, 1.9, "Investimento bruto", BRL.format(r.tot.bruto), descTxt(r.desc) ? `${descTxt(r.desc)} no CPM` : "CPM tabela");
     cartao(s, 0.6+2*(w+0.25), 1.95, w, 1.9, "Investimento líquido", BRL.format(r.tot.liq), `após ${pct(r.ded)} de agência e custos`);
     cartao(s, 0.6+3*(w+0.25), 1.95, w, 1.9, "CPM médio", BRL.format(cpmMedio), "sobre o investimento líquido");
     if(fmtLista.length){
@@ -976,7 +1041,7 @@ async function exportarPPT(pub, f, r){
   /* 8. condições e próximos passos */
   { const s = base("Condições e próximos passos");
     const cond = [
-      `Investimento bruto de ${BRL.format(f.verba)}${r.desc ? `, com desconto de ${pct(r.desc)} sobre o CPM tabela` : ", em CPM tabela"}.`,
+      `Investimento bruto de ${BRL.format(f.verba)}${descTxt(r.desc) ? `, com ${descTxt(r.desc)} sobre o CPM tabela` : ", em CPM tabela"}.`,
       `Investimento líquido de ${BRL.format(r.tot.liq)}, após ${pct(r.ded)} de agência e demais custos.`,
       `Entrega estimada de ${NUM.format(r.tot.imps)} impressões, limitada a ${pct(r.fatorTeto)} do inventário de cada formato no período.`,
       pub.inventario && pub.inventario.fonte==="gam" ? `Inventário do Google Ad Manager atualizado em ${fmtData(pub.inventario.importadoEm)}.` : "Inventário estimado; os volumes serão confirmados com dados do Google Ad Manager.",
@@ -1608,6 +1673,13 @@ async function buscarPessoas(q){
 document.addEventListener("click", e => {
   const t = e.target.closest("button, [data-go]"); if(!t) return;
   if(t.dataset.view){ S.view = t.dataset.view; S.confirmDel = null; S.confirmRm = null; render(); return; }
+  if(t.dataset.modoprop){
+    const novo = t.dataset.modoprop; if(novo===S.modoProp) return;
+    // leva os números da proposta atual para o novo modo, para não começar do zero
+    const u = S.ultimoCalc;
+    if(u){ if(novo!=="verba") $("#f-imps").value = NUM.format(Math.round(u.r.tot.imps)); if(novo!=="imps") $("#f-verba").value = BRL.format(u.f.verba); if(S.modoProp==="custom" && novo!=="custom") $("#f-desc").value = Math.max(0, Math.round((u.f.desconto||0)*10)/10); }
+    S.modoProp = novo; lsSet("pp:modo", novo); aplicarModoProp(); S.saveMsg = ""; atualizarHints(); renderResult(); return;
+  }
   if(t.id==="btn-preview"){ S.preview = true; S.view = "planejar"; render(); return; }
   if(t.id==="btn-preview-sair"){ S.preview = false; S.previewPerfil = null; S.view = ""; render(); return; }
   if(t.dataset.eqrm){
@@ -1726,6 +1798,7 @@ document.addEventListener("change", e => {
   if(t.dataset.fsel!=null){ const pub = curPub(); if(!S.fmtsSel) S.fmtsSel = new Set(fmtsSelecionados(pub)); t.checked ? S.fmtsSel.add(t.dataset.fsel) : S.fmtsSel.delete(t.dataset.fsel); atualizarHintFsel(); renderResult(); return; }
   if(t.dataset.seg!=null && t.closest("#form")){ const id = String(t.dataset.seg); t.checked ? S.segs.add(id) : S.segs.delete(id); atualizarHintSegs(); sugerirSegs(); renderResult(); return; }
   if(t.id==="f-verba"){ const v = parseMoney(t.value); t.value = v ? BRL.format(v) : ""; return; }
+  if(t.id==="f-imps"){ const v = parseInt(String(t.value).replace(/\D/g,""), 10); t.value = v ? NUM.format(v) : ""; return; }
   if(t.id==="pub-select"){
     if(t.value==="__novo"){ S.creating = true; S.view = "publisher"; render(); return; }
     S.pubId = t.value; lsSet("pp:pub", S.pubId); if(AN) AN.limpar(); if(SL) SL.limpar(); S.mix = {}; S.cpm = {}; S.segs = new Set(); S.modoSeg = "todos"; S.fmtsSel = null; S.imp = null; S.dirty = false; S.creating = false; S.pubMsg = ""; S.saveMsg = "";

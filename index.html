@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="css/app.css?v=20261207f">
+<link rel="stylesheet" href="css/app.css?v=20261207g">
 </head>
 <body>
 <div class="previewbar" id="previewbar" hidden><div class="wrap"><span id="preview-txt"></span><button class="btn" id="btn-preview-sair" style="margin-left:auto">Voltar ao admin</button></div></div>
@@ -41,6 +41,11 @@
     <div class="grid">
       <form class="panel steps" id="form" novalidate>
         <div class="formhead"><h2>Dados da proposta</h2><span class="hint">Preencha de cima para baixo; a proposta abaixo se atualiza a cada alteração.</span></div>
+        <div class="modo-prop" role="radiogroup" aria-label="Como montar a proposta">
+          <button type="button" class="modo-op" role="radio" data-modoprop="verba"><b>Já sei o investimento</b><span>Digite a verba e escolha os formatos: calculamos as impressões compradas.</span></button>
+          <button type="button" class="modo-op" role="radio" data-modoprop="imps"><b>Quero projetar impressões</b><span>Digite as impressões desejadas e escolha os formatos: calculamos o investimento necessário.</span></button>
+          <button type="button" class="modo-op" role="radio" data-modoprop="custom"><b>Quero customizar</b><span>Defina a verba e as impressões esperadas: calculamos o CPM e o desconto que fecham a conta.</span></button>
+        </div>
         <div class="step"><span class="n">1</span><div>
           <label class="t" for="f-cliente">Anunciante</label>
           <input type="text" id="f-cliente" autocomplete="off" placeholder="Nome do anunciante">
@@ -54,10 +59,13 @@
           </div>
           <div class="hint" id="h-dias"></div>
         </div></div>
-        <div class="step"><span class="n">3</span><div>
-          <label class="t" for="f-verba">Investimento (verba bruta)</label>
+        <div class="step"><span class="n">3</span><div class="campos-modo">
+          <div id="campo-verba"><label class="t" for="f-verba">Investimento (verba bruta)</label>
           <input type="text" id="f-verba" inputmode="decimal" placeholder="R$ 0,00">
-          <div class="hint" id="h-verba"></div>
+          <div class="hint" id="h-verba"></div></div>
+          <div id="campo-imps" hidden><label class="t" for="f-imps">Impressões desejadas</label>
+          <input type="text" id="f-imps" inputmode="numeric" placeholder="0">
+          <div class="hint" id="h-imps"></div></div>
         </div></div>
         <div class="step wide"><span class="n">4</span><div>
           <label class="t" for="f-contexto">Contexto da campanha</label>
@@ -85,6 +93,7 @@
         <div class="step"><span class="n" id="n-desc">6</span><div>
           <label class="t" for="f-desc">Desconto da campanha (%)</label>
           <input type="number" id="f-desc" min="0" max="100" step="1" value="0" inputmode="decimal">
+          <div class="desc-calc" id="desc-calc" hidden></div>
           <div class="hint" id="h-desc">Aplicado sobre o CPM tabela de todos os formatos.</div>
         </div></div>
         <div class="step"><span class="n" id="n-fsel">7</span><div>
@@ -260,15 +269,15 @@ function chamar(metodo, caminho, corpo) {
 }
 </script>
 
-<script src="config.js?v=20261207f"></script>
+<script src="config.js?v=20261207g"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.88.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="js/demo.js?v=20261207f"></script>
-<script src="js/analise.js?v=20261207f"></script>
-<script src="js/social.js?v=20261207f"></script>
-<script src="js/app.js?v=20261207f"></script>
+<script src="js/demo.js?v=20261207g"></script>
+<script src="js/analise.js?v=20261207g"></script>
+<script src="js/social.js?v=20261207g"></script>
+<script src="js/app.js?v=20261207g"></script>
 </body>
 </html>
