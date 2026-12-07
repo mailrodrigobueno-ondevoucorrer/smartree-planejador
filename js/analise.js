@@ -735,9 +735,75 @@ function render(box){
       <td class="note">${[l.status==="descarte" && "Avalie o descarte antes de definir piso", p.ajusteVA && "Piso reduzido em 10% pela viewability baixa", p.prev.fator>1.03 && "Tendência de alta", p.prev.fator<0.97 && "Tendência de queda"].filter(Boolean).join(" · ")}</td></tr>`; }).join("")}
   </tbody></table></div>`;
 
+  /* projeção do mês: acumulado até o último dia da base + média dos mesmos dias da semana nas últimas 4 semanas */
+  const jU = X.dias.length-1, dU = X.dias[jU], mesU = dU.slice(0,7), [anoU, mU] = mesU.split("-").map(Number);
+  const diasMes = new Date(Date.UTC(anoU, mU, 0)).getUTCDate(), diaU = +dU.slice(8);
+  const jMes0 = X.pos[mesU + "-01"] ?? 0, mesParcial = X.pos[mesU + "-01"] == null;
+  const recDia = j => { const a = agg(X, sel, j, j); return a.dias ? a.r : null; };
+  const acumMes = []; { let s = 0; for(let d=1; d<=diaU; d++){ const j = X.pos[`${mesU}-${String(d).padStart(2,"0")}`]; if(j!=null) s += recDia(j)||0; acumMes.push(s); } }
+  const mtd = acumMes[acumMes.length-1] || 0;
+  const estDs = {}; for(const ds of ORDEM_SEM){ const v = []; for(let j=jU; j>=0 && v.length<4; j--) if(X.dsem[j]===ds){ const r = recDia(j); if(r!=null) v.push(r); } estDs[ds] = v.length ? v.reduce((a,b)=>a+b,0)/v.length : 0; }
+  const projAcum = [...acumMes]; { let s = mtd; for(let d=diaU+1; d<=diasMes; d++){ s += estDs[dataDe(`${mesU}-${String(d).padStart(2,"0")}`).getUTCDay()]; projAcum.push(s); } }
+  const projMes = projAcum[projAcum.length-1], fechado = diaU === diasMes;
+  const pmDate = new Date(Date.UTC(anoU, mU-2, 1)), mesP = isoDe(pmDate).slice(0,7), diasMesP = new Date(Date.UTC(anoU, mU-1, 0)).getUTCDate();
+  const jP0 = X.pos[mesP + "-01"], jP1 = X.pos[`${mesP}-${String(diasMesP).padStart(2,"0")}`];
+  const acumP = []; if(jP0!=null && jP1!=null){ let s = 0; for(let d=1; d<=diasMesP; d++){ const j = X.pos[`${mesP}-${String(d).padStart(2,"0")}`]; if(j!=null) s += recDia(j)||0; acumP.push(s); } }
+  const totP = acumP.length ? acumP[acumP.length-1] : null, mtdP = acumP.length ? acumP[Math.min(diaU, acumP.length)-1] : null;
+  const MESES_N = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+  const nomeMes = MESES_N[mU-1], nomeMesP = MESES_N[pmDate.getUTCMonth()];
+  const dProj = totP ? projMes/totP - 1 : null, dMtd = mtdP ? mtd/mtdP - 1 : null;
+  const projHtml = `<div class="panel section"><h3>Projeção de ${nomeMes}</h3>
+    <p class="an-leitura">${fechado ? `${nomeMes[0].toUpperCase()+nomeMes.slice(1)} fechou em <b>${brl(mtd)}</b>` : `${nomeMes[0].toUpperCase()+nomeMes.slice(1)} deve fechar em <b>${brl(projMes)}</b>`}${dProj!=null ? `, <b class="${dProj>=0?"pos":"neg"}">${var_(dProj)}</b> sobre ${nomeMesP} (${brl(totP)})` : ""}.${!fechado && dMtd!=null ? ` Até o dia ${diaU}, a receita está ${var_(dMtd)} em relação ao mesmo ponto de ${nomeMesP}.` : ""}</p>
+    <div class="cards an-kpis">
+      <div class="card"><span class="k">Receita até ${fmtDc(dU)}</span><span class="v">${brl(mtd)}</span>${dMtd!=null?`<span class="an-delta ${dMtd>=0?"up":"down"}">${var_(dMtd)} vs mesmo ponto de ${nomeMesP}</span>`:""}</div>
+      <div class="card an-proj"><span class="k">${fechado ? "Total do mês" : "Projeção para o mês"}</span><span class="v">${brl(projMes)}</span>${dProj!=null?`<span class="an-delta ${dProj>=0?"up":"down"}">${var_(dProj)} vs ${nomeMesP}</span>`:""}</div>
+      <div class="card"><span class="k">${nomeMesP[0].toUpperCase()+nomeMesP.slice(1)} (mês completo)</span><span class="v">${totP!=null ? brl(totP) : "—"}</span>${totP==null?`<span class="note">mês fora da base</span>`:""}</div>
+      ${fechado ? "" : `<div class="card"><span class="k">Faltam ${diasMes-diaU} dias</span><span class="v">${brl(projMes-mtd)}</span><span class="note">receita estimada até o fim do mês</span></div>`}
+    </div>
+    <div class="an-chart an-chart-sm"><canvas id="an-ch-proj" aria-label="Receita acumulada no mês"></canvas></div>
+    <p class="note">${fechado ? "" : "A projeção soma, a cada dia que falta, a receita média do mesmo dia da semana nas últimas 4 semanas. "}${mesParcial ? "A base começa no meio do mês: o acumulado conta só os dias importados. " : ""}Considera os blocos e o dispositivo filtrados acima, independentemente do período escolhido.</p></div>`;
+
+  /* receita deixada na mesa: solicitações não preenchidas × eCPM do próprio bloco */
+  const META_OPC = [0.7, 0.85, 1], metaFill = META_OPC.includes(+P.metaFill) ? +P.metaFill : 0.85;
+  let mesaHtml = "", mesa = null;
+  if(X.temQ){
+    const lm = sel.map(b => { const a = agg(X, [b], w.j0, w.j1); if(!a.qok || !a.i || !a.q) return null; const ecpm = a.r/a.i*1000, fill = a.i/a.q, extra = Math.max(0, metaFill*a.q - a.i); return {b, nome:X.nomes[b], a, ecpm, fill, extra, pot: extra*ecpm/1000}; }).filter(Boolean).sort((x,y)=>y.pot-x.pot);
+    const potTot = lm.reduce((s,x)=>s+x.pot,0), naoPre = lm.reduce((s,x)=>s+Math.max(0,x.a.q-x.a.i),0), solic = lm.reduce((s,x)=>s+x.a.q,0), potMes = w.n ? potTot/w.n*30 : 0;
+    const comPot = lm.filter(x=>x.pot>0), top2 = comPot.slice(0,2), share2 = potTot ? top2.reduce((s,x)=>s+x.pot,0)/potTot : 0;
+    mesa = {potTot, potMes, top2, share2};
+    const mx = comPot.length ? comPot[0].pot : 1;
+    mesaHtml = `<div class="panel section"><h3>Receita deixada na mesa</h3>
+      <div class="an-dsem" role="group" aria-label="Meta de preenchimento"><span class="an-rot">Se o preenchimento chegasse a</span>${META_OPC.map(m=>`<button class="btn sm" data-anmeta="${m}" aria-pressed="${m===metaFill}">${m===1?"100% (teto)":pct(m,0)}</button>`).join("")}</div>
+      ${potTot > 0 ? `<p class="an-leitura">Com preenchimento de ${pct(metaFill,0)}, ${todosSel ? "os blocos" : "os blocos selecionados"} teriam rendido mais <b>${brl(potTot)}</b> no período, cerca de <b>${brl(potMes)} por mês</b>.${top2.length ? ` ${top2.map(x=>`<b>${esc(x.nome)}</b>`).join(" e ")} concentra${top2.length>1?"m":""} ${pct(share2,0)} desse potencial.` : ""}</p>` : `<p class="an-leitura">Todos os blocos já estão com preenchimento de ${pct(metaFill,0)} ou mais no período.</p>`}
+      <div class="cards an-kpis">
+        <div class="card"><span class="k">Solicitações não preenchidas</span><span class="v">${num(naoPre)}</span><span class="note">${pct(solic ? naoPre/solic : null,0)} das solicitações do período</span></div>
+        <div class="card an-proj"><span class="k">Receita potencial no período</span><span class="v">${brl(potTot)}</span><span class="note">${w.n} dias, ao eCPM de cada bloco</span></div>
+        <div class="card"><span class="k">Por mês</span><span class="v">${brl(potMes)}</span><span class="note">média do período × 30 dias</span></div>
+      </div>
+      ${comPot.length ? `<div class="an-bars"><div class="an-bars-h"><span>Bloco</span><span>Preench. atual</span><span></span><span>Potencial no período</span></div>${comPot.slice(0,8).map(x=>`<div class="an-bar"><span class="an-bar-n" title="${esc(x.nome)}">${esc(x.nome)}</span><span class="an-bar-f">${pct(x.fill,0)}</span><span class="an-bar-t"><i style="width:${Math.max(1.5, x.pot/mx*100).toFixed(1)}%"></i></span><span class="an-bar-v">${brl(x.pot)}</span></div>`).join("")}</div>${comPot.length>8?`<p class="note">Mostrando os 8 blocos de maior potencial, de ${comPot.length}.</p>`:""}` : ""}
+      <p class="note">Estimativa: impressões que faltam para o preenchimento chegar à meta, vendidas ao eCPM médio do próprio bloco no período. Na prática, a demanda extra costuma pagar menos que a média: use o número como o tamanho da oportunidade, não como receita garantida. Melhorar o preenchimento passa por mais demanda (Open Bidding, novos compradores) e por pisos ajustados.</p></div>`;
+  }
+
+  /* resumo do período */
+  const resumo = [];
+  { const rDia = cur.dias ? cur.r/cur.dias : null, rDiaA = ant && ant.dias >= w.n*0.5 ? ant.r/ant.dias : null, vr = rDia && rDiaA ? rDia/rDiaA - 1 : null;
+    let motor = "";
+    if(vr!=null && Math.abs(vr) >= 0.01 && sel.length > 1){
+      const dl = sel.map(b => { const c1 = agg(X,[b],w.j0,w.j1), c0 = agg(X,[b],w.ant.j0,w.ant.j1); return {b, d: (c1.dias?c1.r/w.n:0) - (c0.dias?c0.r/w.n:0)}; }).sort((a,b)=> vr>=0 ? b.d-a.d : a.d-b.d)[0];
+      if(dl && (vr>=0 ? dl.d>0 : dl.d<0)) motor = `, ${vr>=0 ? "puxada" : "pressionada"} por <b>${esc(X.nomes[dl.b])}</b> (${dl.d>=0?"+":"−"}${brl(Math.abs(dl.d))} por dia)`;
+    }
+    resumo.push(`A receita foi de <b>${brl(cur.r)}</b> em ${w.n} dias${vr!=null ? `, <b class="${vr>=0?"pos":"neg"}">${var_(vr)}</b> por dia sobre o período anterior` : ""}${motor}.`); }
+  resumo.push(fechado ? `${nomeMes[0].toUpperCase()+nomeMes.slice(1)} fechou em <b>${brl(mtd)}</b>${dProj!=null ? ` (${var_(dProj)} sobre ${nomeMesP})` : ""}.` : `${nomeMes[0].toUpperCase()+nomeMes.slice(1)} deve fechar em <b>${brl(projMes)}</b>${dProj!=null ? `, <b class="${dProj>=0?"pos":"neg"}">${var_(dProj)}</b> sobre ${nomeMesP}` : ""}.`);
+  if(mesa && mesa.potTot > 0) resumo.push(`Com preenchimento de ${pct(metaFill,0)}, haveria cerca de <b>${brl(mesa.potMes)} por mês</b> a mais${mesa.top2.length ? `, ${pct(mesa.share2,0)} disso em ${mesa.top2.map(x=>`<b>${esc(x.nome)}</b>`).join(" e ")}` : ""}.`);
+  else if(cen && cen.com > prevTot) resumo.push(`A estratégia ${esc(ESTRAT[E].nome.toLowerCase())} de pisos pode render cerca de <b>${brl((cen.com-prevTot)/7*30)} por mês</b> a mais.`);
+  const resumoHtml = `<div class="panel an-resumo"><span class="an-resumo-k">Resumo</span><ul>${resumo.map(t=>`<li>${t}</li>`).join("")}</ul></div>`;
+
   box.innerHTML = `<div class="an">${head}
     ${filtros}
+    ${resumoHtml}
     ${kpis}
+    ${projHtml}
+    ${mesaHtml}
     ${porDisp}
     <div class="panel section"><h3>Linha do tempo · ${esc(MT.nome)}</h3>${chips("anmett", metT, [...MET4, ["imps","Impressões"]])}<div class="an-chart"><canvas id="an-ch-tempo" aria-label="${esc(MT.nome)} por dia"></canvas></div></div>
     <div class="panel section"><h3>Dia da semana: segunda com segunda, terça com terça</h3>${chips("anmets", met, MET4)}${leitura}
@@ -781,6 +847,13 @@ function render(box){
     {label:"Diário", data:serieT, borderColor:ac, backgroundColor:ac, borderWidth:1.5, pointRadius:0, pointHoverRadius:4, spanGaps:false},
     {label:"Média de 7 dias", data:mm7, borderColor:"#3B4B42", backgroundColor:"#3B4B42", borderWidth:2, borderDash:[5,4], pointRadius:0, pointHoverRadius:4}]},
     options:{plugins:{tooltip:tipT}, scales:{y:{ticks:tickT}}}});
+  { const L = Array.from({length: Math.max(diasMes, acumP.length)}, (_,i) => String(i+1));
+    const real = L.map((_,i) => i < acumMes.length ? acumMes[i] : null);
+    const proj = fechado ? [] : L.map((_,i) => i >= acumMes.length-1 && i < projAcum.length ? projAcum[i] : null);
+    const dsP = [{label:nomeMes[0].toUpperCase()+nomeMes.slice(1), data:real, borderColor:ac, backgroundColor:ac, borderWidth:2.5, pointRadius:0, pointHoverRadius:4}];
+    if(!fechado) dsP.push({label:"Projeção", data:proj, borderColor:ac, backgroundColor:ac, borderWidth:2, borderDash:[6,5], pointRadius:0, pointHoverRadius:4});
+    if(acumP.length) dsP.push({label:nomeMesP[0].toUpperCase()+nomeMesP.slice(1), data:L.map((_,i)=>i<acumP.length?acumP[i]:null), borderColor:"#9AA39C", backgroundColor:"#9AA39C", borderWidth:1.5, pointRadius:0, pointHoverRadius:4});
+    grafico("an-ch-proj", {type:"line", data:{labels:L, datasets:dsP}, options:{plugins:{tooltip:{callbacks:{title: it => `Dia ${it[0].label}`, label: it => `${it.dataset.label}: ${brl(it.parsed.y)}`}}}, scales:{x:{title:{display:true, text:"Dia do mês"}}, y:{beginAtZero:true, ticks:{callback: fmtEixo("receita")}}}}}); }
   const ps = porDs[+P.dsem] || [], ls = linhasSem.find(l=>l.ds===+P.dsem);
   grafico("an-ch-sem", {type:"line", data:{labels:ps.map(x=>fmtDc(x.dia)), datasets:[
     {label:DSEM[+P.dsem], data:ps.map(x=>x.v), borderColor:acs, backgroundColor:acs, borderWidth:2, pointRadius:4, pointHoverRadius:6},
@@ -820,6 +893,7 @@ function ligar(box, pid, c, dados){
   box.querySelectorAll("[data-anmett]").forEach(el => el.onclick = () => { P.metrica = el.dataset.anmett; salvar(); });
   box.querySelectorAll("[data-anmets]").forEach(el => el.onclick = () => { P.metSem = el.dataset.anmets; salvar(); });
   box.querySelectorAll("[data-anheat]").forEach(el => el.onclick = () => { P.metHeat = el.dataset.anheat; salvar(); });
+  box.querySelectorAll("[data-anmeta]").forEach(el => el.onclick = () => { P.metaFill = +el.dataset.anmeta; salvar(); });
   box.querySelectorAll("[data-anprem]").forEach(el => el.onchange = () => { const v = Math.max(0, +el.value||0); P.prem = P.prem || {}; P.prem[dados.E] = {...premissas(P, dados.E), [el.dataset.anprem]: el.dataset.anprem==="rec" ? Math.min(100, v) : Math.min(50, v)}; salvar(); });
   on("an-prem-padrao", () => { if(P.prem) delete P.prem[dados.E]; salvar(); });
   box.querySelectorAll("[data-anestrat]").forEach(el => el.onclick = () => { P.estrat = el.dataset.anestrat; salvar(); });

@@ -1,0 +1,189 @@
+/* SmarTree · modo demonstração
+   Ativa em demo.smartree.com.br ou com ?demo=1 no endereço.
+   Troca o banco (Supabase) por um banco em memória com o publisher fictício "Portal Exemplo",
+   com os três módulos e dados simulados. Nada é lido nem gravado no banco real. */
+(function(){
+  const host = location.hostname.toLowerCase();
+  const DEMO = /^demo\./.test(host) || new URLSearchParams(location.search).has("demo");
+  if(!DEMO) return;
+  window.SMARTREE_DEMO = true;
+
+  /* ---------- números aleatórios repetíveis ---------- */
+  let semente = 20261207;
+  const rnd = () => { semente |= 0; semente = semente + 0x6D2B79F5 | 0; let t = Math.imul(semente ^ semente >>> 15, 1 | semente); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const ruido = a => 1 + (rnd()*2 - 1)*a;
+  const isoDe = d => d.toISOString().slice(0,10);
+  const hoje = new Date(); hoje.setUTCHours(12,0,0,0);
+  const diaMenos = k => { const d = new Date(hoje); d.setUTCDate(d.getUTCDate() - k); return d; };
+
+  /* ---------- Análise de receita: 180 dias até ontem, 10 blocos, 3 dispositivos ---------- */
+  function gerarBI(){
+    const raiz = "Portal Exemplo";
+    // nome, impressões/dia, eCPM, preenchimento, viewability, tendência por 30 dias, só mobile?
+    const BL = [
+      ["Home › Topo 970x250", 150000, 5.4, 0.88, 0.72, 0.02],
+      ["Home › Lateral 300x250", 120000, 3.2, 0.82, 0.58, 0.00],
+      ["Matéria › Topo", 300000, 4.5, 0.90, 0.70, 0.03],
+      ["Matéria › Meio 300x250", 240000, 3.7, 0.86, 0.64, 0.01],
+      ["Matéria › Sticky mobile", 280000, 2.5, 0.93, 0.82, 0.04, true],
+      ["Matéria › Intersticial", 55000, 8.6, 0.58, 0.90, 0.02, true],
+      ["Matéria › Rodapé", 140000, 1.5, 0.52, 0.34, -0.12],
+      ["Galeria › Topo", 65000, 3.0, 0.78, 0.61, 0.00],
+      ["Galeria › Lateral", 22000, 1.1, 0.35, 0.30, -0.14],
+      ["Vídeo › Outstream", 38000, 12.5, 0.46, 0.76, 0.05]
+    ];
+    const DS_IMP = [0.78, 1.08, 1.10, 1.06, 1.04, 0.97, 0.80], DS_ECPM = [0.94, 1.02, 1.04, 1.03, 1.02, 0.99, 0.95];
+    const MES_ECPM = {1:0.82, 2:0.86, 3:0.95, 4:0.96, 5:0.98, 6:1.0, 7:0.97, 8:1.0, 9:1.02, 10:1.06, 11:1.18, 12:1.22};
+    const DISP = [["mobile", 0.68, 0.92, 0], ["desktop", 0.27, 1.28, 0.08], ["tablet", 0.05, 1.0, 0.02]];
+    const N = 180, linhas = [];
+    for(let k = N; k >= 1; k--){
+      const d = diaMenos(k), dia = isoDe(d), ds = d.getUTCDay(), mes = d.getUTCMonth()+1, t = (N - k)/30;
+      // queda pontual de 2 dias (problema de tag) para o alerta da linha do tempo ficar realista
+      const tropeco = (k === 41 || k === 40) ? 0.55 : 1;
+      for(const b of BL){
+        const [nome, imp, ecpm, fill, va, tend, soMobile] = b;
+        const impDia = imp * DS_IMP[ds] * Math.pow(1 + tend, t) * ruido(0.07) * (nome.startsWith("Matéria") ? tropeco : 1);
+        const ecpmDia = ecpm * DS_ECPM[ds] * (MES_ECPM[mes] || 1) * ruido(0.08);
+        const fillDia = Math.min(0.99, fill * ruido(0.04));
+        for(const [dv, parte, fe, fva] of DISP){
+          if(soMobile && dv !== "mobile") continue;
+          const i = Math.round(impDia * (soMobile ? 1 : parte) * ruido(0.05));
+          if(i < 50) continue;
+          const r = Math.round(i * ecpmDia * fe * ruido(0.05) / 1000 * 100) / 100;
+          const q = Math.round(i / Math.min(0.99, fillDia * (dv === "desktop" ? 1.03 : 1)));
+          const m = Math.round(i * 0.96), v = Math.round(m * Math.min(0.97, (va + fva) * ruido(0.05))), c = Math.round(i * 0.0016 * ruido(0.3));
+          linhas.push([dia, `${raiz} » ${nome.replace(/ › /g, " » ")}`, i, r, q, v, m, c, dv]);
+        }
+      }
+    }
+    return {v:2, linhas, arquivos:[{nome:"demonstracao.csv", em:new Date().toISOString(), registros:linhas.length}]};
+  }
+
+  /* ---------- Social listening: Instagram do cliente e 4 concorrentes, 60 dias ---------- */
+  const TEMAS = [["Esportes","#1F6FB2","#0B3D6B"],["Economia","#2E7D4F","#14452B"],["Política","#7A4E2D","#3F2815"],["Tecnologia","#5A2ED8","#2A1170"],["Cultura","#B4313B","#5E1219"],["Saúde","#0F8A8A","#064545"],["Cidades","#9A6414","#4E3208"]];
+  const LEGENDAS = {
+    Esportes:["Os bastidores da rodada que ninguém viu","Quem leva o clássico do fim de semana? Vote nos comentários","Os 5 gols mais bonitos da semana"],
+    Economia:["O que muda no seu bolso com a nova taxa de juros","Dólar hoje: entenda a alta em 1 minuto","Como montar uma reserva de emergência"],
+    "Política":["Resumo da semana em Brasília em 60 segundos","O que foi votado hoje e como isso afeta você","Entenda a nova proposta em 3 pontos"],
+    Tecnologia:["Testamos o celular mais vendido do ano","5 recursos escondidos do seu celular","Inteligência artificial no dia a dia: o que já funciona"],
+    Cultura:["A agenda cultural do fim de semana","Os filmes mais aguardados do mês","Show gratuito no centro: veja como chegar"],
+    "Saúde":["Sono: quantas horas você precisa de verdade","Vacinação: calendário atualizado","3 hábitos simples para o coração"],
+    Cidades:["Trânsito: as mudanças a partir de segunda","Chuva forte: veja as regiões em alerta","Novo parque abre neste sábado"]
+  };
+  const capa = (tema, tipo) => {
+    const t = TEMAS.find(x => x[0]===tema) || TEMAS[0];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${t[1]}"/><stop offset="1" stop-color="${t[2]}"/></linearGradient></defs><rect width="320" height="320" fill="url(#g)"/><circle cx="262" cy="58" r="90" fill="#fff" fill-opacity=".08"/><circle cx="40" cy="300" r="120" fill="#fff" fill-opacity=".06"/><text x="160" y="172" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" font-size="34" font-weight="700" fill="#fff">${t[0]}</text></svg>`;
+    return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  };
+  function gerarPerfil(user, seg0, segDia, postsDia, taxaBase, comCapa){
+    const fotos = {}, posts = {}; let seg = seg0;
+    for(let k = 60; k >= 0; k--){ seg += Math.round(segDia * ruido(0.6)); fotos[isoDe(diaMenos(k))] = {seg}; }
+    let n = 0;
+    for(let k = 60; k >= 1; k--){
+      const d = diaMenos(k), dia = isoDe(d), ds = d.getUTCDay();
+      const qtd = rnd() < postsDia % 1 ? Math.ceil(postsDia) : Math.floor(postsDia);
+      for(let q = 0; q < qtd; q++){
+        const tipo = rnd() < 0.4 ? "REELS" : rnd() < 0.55 ? "CAROUSEL_ALBUM" : "IMAGE";
+        const hora = [7,9,12,13,18,19,20,21][Math.floor(rnd()*8)];
+        const tema = TEMAS[Math.floor(rnd()*TEMAS.length)][0];
+        // Reels e carrosséis engajam mais; noite e terça/quarta também
+        const f = (tipo==="REELS" ? 1.35 : tipo==="CAROUSEL_ALBUM" ? 1.2 : 0.8) * (hora >= 18 ? 1.25 : hora <= 9 ? 0.85 : 1) * ([0.8,1.0,1.15,1.2,1.0,0.95,0.85][ds]) * (tema==="Esportes" ? 1.3 : tema==="Economia" ? 1.1 : 1);
+        const eng = Math.round(seg * taxaBase * f * ruido(0.35));
+        const coment = Math.round(eng * (0.04 + rnd()*0.05));
+        const lista = LEGENDAS[tema], legenda = lista[Math.floor(rnd()*lista.length)] + " #portalexemplo";
+        posts["p" + user + (n++)] = {dia, hora, tipo, legenda, curt: eng - coment, coment, compart: 0, link: null, thumb: comCapa ? capa(tema, tipo) : null};
+      }
+    }
+    return {perfil:{username:user, seguidores:seg, publicacoes: 1800 + n}, fotos, posts, coletadoEm:new Date().toISOString()};
+  }
+  function gerarSocial(){
+    const cli = gerarPerfil("portalexemplo", 126000, 38, 1.4, 0.0062, true);
+    const conc = {
+      "diario.agora": gerarPerfil("diario.agora", 210000, 25, 2.6, 0.0031, false),
+      "rede.noticias": gerarPerfil("rede.noticias", 88000, 30, 1.1, 0.0079, false),
+      "infoja": gerarPerfil("infoja", 54000, 9, 0.6, 0.0045, false),
+      "portal.mais": gerarPerfil("portal.mais", 160000, 12, 1.9, 0.0024, false)
+    };
+    return {redes:{instagram: cli}, concorrentes: conc};
+  }
+
+  /* ---------- publisher fictício ---------- */
+  const UF_POP = {SP:21.9,MG:10.0,RJ:8.0,BA:6.9,PR:5.6,RS:5.3,PE:4.6,CE:4.3,PA:4.0,SC:3.7,GO:3.5,MA:3.3,AM:1.9,ES:1.9,PB:2.0,RN:1.6,MT:1.8,AL:1.6,PI:1.6,DF:1.4,MS:1.4,SE:1.1,RO:0.8,TO:0.7,AC:0.4,AP:0.4,RR:0.3};
+  const FORMATOS = [
+    {id:"display", nome:"Display padrão", cpm:12, mix:55, impPorPv:2, ativo:true, chaves:["300x250","728x90","970x250","topo","lateral","display"]},
+    {id:"diferenciado", nome:"Formatos diferenciados", cpm:22, mix:35, impPorPv:0.6, ativo:true, chaves:["intersticial","sticky","rodape"]},
+    {id:"video", nome:"Vídeo", cpm:30, mix:10, impPorPv:0.2, ativo:true, chaves:["video","outstream"]}
+  ];
+  const IMPS_DIA = {display:1150000, diferenciado:420000, video:38000};
+  const porFormatoUF = {}; const totPop = Object.values(UF_POP).reduce((a,b)=>a+b,0);
+  for(const f of FORMATOS){ porFormatoUF[f.id] = {}; for(const [uf, p] of Object.entries(UF_POP)) porFormatoUF[f.id][uf] = Math.round(IMPS_DIA[f.id] * p / totPop); }
+  const PUB = {nome:"Portal Exemplo", dominio:"portalexemplo.com.br", modulos:["planejador","analise","social"], modulo:"planejador",
+    marca:{cor:"#1F5FAD", logoUrl:"", logoAsset:"", logoArquivo:""}, formatos:FORMATOS, segmentos:[], deducao:20, tetoOcupacao:30, premioGeo:0, premioSeg:0,
+    cpmValidado:true, pageviewsMes:24000000, ignorar:[],
+    inventario:{fonte:"gam", porFormatoUF, porFormatoUFSeg:null, importadoEm:new Date().toISOString(), dias:28, totalPeriodo:Math.round(Object.values(IMPS_DIA).reduce((a,b)=>a+b,0)*28), semRegiaoPct:0.03, arquivo:"demonstracao.csv"},
+    social:{facebook:"", instagram:"@portalexemplo", tiktok:"", hashtags:[], concorrentes:["diario.agora","rede.noticias","infoja","portal.mais"]}};
+
+  const USER = {id:"demo-user", email:"visitante@demo.smartree.com.br"};
+  const agora = new Date().toISOString();
+  const DB = {
+    perfis:[{id:USER.id, email:USER.email, nome:"Visitante", empresa:"Portal Exemplo", admin:false, criado_em:agora}],
+    publishers:[{id:"demo", dados:PUB}],
+    acessos:[{user_id:USER.id, publisher_id:"demo", perfil:"master", concedido_em:agora}],
+    propostas:[], convites:[], integracoes:[],
+    analise_bases:[{publisher_id:"demo", dados:gerarBI(), atualizado_em:agora}],
+    social_bases:[{publisher_id:"demo", dados:gerarSocial(), atualizado_em:agora}]
+  };
+  const EQUIPE = {usuarios:[{id:USER.id, email:USER.email, nome:"Visitante", perfil:"master", desde:agora.slice(0,10)},{id:"d2", email:"ana.comercial@portalexemplo.com.br", nome:"Ana Souza", perfil:"comercial", desde:"2026-10-02"},{id:"d3", email:"bruno.bi@portalexemplo.com.br", nome:"Bruno Lima", perfil:"bi", desde:"2026-10-15"},{id:"d4", email:"carla.mkt@portalexemplo.com.br", nome:"Carla Dias", perfil:"marketing", desde:"2026-11-03"}], convites:[]};
+
+  /* ---------- cliente em memória com a mesma interface usada pela aplicação ---------- */
+  const ok = data => ({data, error:null});
+  function consulta(tab){
+    let filtros = [], ordem = null, op = "select", valor = null;
+    const linhas = () => { let r = (DB[tab] || []).filter(x => filtros.every(([c,v]) => x[c] === v)); if(ordem) r = [...r].sort((a,b) => (a[ordem.c] < b[ordem.c] ? -1 : 1) * (ordem.asc ? 1 : -1)); return r; };
+    const executar = () => {
+      if(op === "update"){ linhas().forEach(x => Object.assign(x, valor)); return ok(null); }
+      if(op === "delete"){ const alvo = new Set(linhas()); DB[tab] = (DB[tab]||[]).filter(x => !alvo.has(x)); return ok(null); }
+      return ok(linhas());
+    };
+    const api = {
+      select(){ return api; }, eq(c, v){ filtros.push([c, v]); return api; }, order(c, o){ ordem = {c, asc: !o || o.ascending !== false}; return api; },
+      async maybeSingle(){ return ok(linhas()[0] || null); }, async single(){ return ok(linhas()[0] || null); },
+      update(v){ op = "update"; valor = v; return api; }, delete(){ op = "delete"; return api; },
+      async insert(o){ const lista = Array.isArray(o) ? o : [o]; for(const x of lista){ if(tab === "propostas"){ x.id = x.id || "demo-" + Math.random().toString(36).slice(2); x.criado_em = x.criado_em || new Date().toISOString(); } (DB[tab] = DB[tab] || []).push(x); } return ok(lista); },
+      async upsert(o){ const chave = {publishers:"id", acessos:"user_id", analise_bases:"publisher_id", social_bases:"publisher_id", integracoes:"publisher_id", convites:"email", perfis:"id"}[tab] || "id"; const lista = Array.isArray(o) ? o : [o]; for(const x of lista){ DB[tab] = (DB[tab]||[]).filter(r => r[chave] !== x[chave]); DB[tab].push(x); } return ok(lista); },
+      then(res, rej){ return Promise.resolve(executar()).then(res, rej); }
+    };
+    return api;
+  }
+  const cliente = {
+    auth:{
+      async getSession(){ return ok({session:{user:USER}}); },
+      onAuthStateChange(){ return {data:{subscription:{unsubscribe(){}}}}; },
+      async signOut(){ location.href = "https://smartree.com.br/"; return ok(null); },
+      async signInWithPassword(){ return ok({session:{user:USER}}); }, async signUp(){ return ok(null); },
+      async updateUser(){ return ok(null); }, async resetPasswordForEmail(){ return ok(null); }
+    },
+    from: consulta,
+    async rpc(nome, args){
+      if(nome === "marca_publica") return ok({nome:PUB.nome, marca:PUB.marca, modulo:PUB.modulo, modulos:PUB.modulos});
+      if(nome === "equipe_listar") return ok(EQUIPE);
+      if(nome === "equipe_convidar"){ EQUIPE.convites.push({email:args && args.p_email, perfil:args && args.p_perfil, em:new Date().toISOString().slice(0,10)}); return ok({ok:true, jaTemConta:false}); }
+      if(nome === "equipe_perfil"){ const u = EQUIPE.usuarios.find(x => x.id === (args && args.p_user)); if(u) u.perfil = args.p_perfil; return ok({ok:true}); }
+      if(nome === "equipe_remover"){ EQUIPE.usuarios = EQUIPE.usuarios.filter(x => x.id !== (args && args.p_user)); return ok({ok:true}); }
+      if(nome === "equipe_cancelar_convite"){ EQUIPE.convites = EQUIPE.convites.filter(x => x.email !== (args && args.p_email)); return ok({ok:true}); }
+      return ok(null);
+    },
+    storage:{from(){ return {getPublicUrl(){ return {data:{publicUrl:""}}; }, async upload(){ return {data:null, error:{message:"Envio de arquivos desativado na demonstração."}}; }}; }}
+  };
+  window.supabase = {createClient(){ return cliente; }};
+
+  /* ---------- faixa de demonstração ---------- */
+  const faixa = () => {
+    if(document.getElementById("demo-faixa")) return;
+    const el = document.createElement("div");
+    el.id = "demo-faixa";
+    el.innerHTML = `<span><b>Demonstração</b> · O Portal Exemplo é um publisher fictício e todos os números são simulados. Nada do que você fizer aqui é gravado.</span><a href="https://smartree.com.br/#contato" target="_blank" rel="noopener">Quero conhecer a SmarTree</a>`;
+    document.body.prepend(el);
+  };
+  if(document.body) faixa(); else document.addEventListener("DOMContentLoaded", faixa);
+})();

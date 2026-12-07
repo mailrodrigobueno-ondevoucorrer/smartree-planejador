@@ -295,7 +295,7 @@ function agendar() {
 
 /* miniatura da publicação: imagem do Instagram (o endereço da Meta expira em alguns dias e é renovado a cada coleta) */
 const thumbHtml = p => {
-  const ok = p.thumb && /^https:\/\//.test(p.thumb);
+  const ok = p.thumb && /^(https:\/\/|data:image\/svg\+xml)/.test(p.thumb);
   const ph = `<span class="sl-thumb sl-ph" style="--c:${REDES[p.rede].cor}">${esc(String(p.tipo||"").slice(0,1))}</span>`;
   const img = ok ? `<img class="sl-thumb" src="${esc(p.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'sl-thumb sl-ph',textContent:'${esc(String(p.tipo||"").slice(0,1))}'}))">` : ph;
   return p.link && /^https:\/\//.test(p.link) ? `<a href="${esc(p.link)}" target="_blank" rel="noopener" aria-label="Abrir publicação">${img}</a>` : img;
@@ -611,7 +611,7 @@ function render(box){
   const tabela = P.vista==="tabela";
   const rotOrd = {eng:"interações", curt:"curtidas", coment:"comentários", taxa:"de taxa"};
   const mosaico = (p, i) => {
-    const letra = esc(String(p.tipo||"").slice(0,1)), ok = p.thumb && /^https:\/\//.test(p.thumb), lk = p.link && /^https:\/\//.test(p.link);
+    const letra = esc(String(p.tipo||"").slice(0,1)), ok = p.thumb && /^(https:\/\/|data:image\/svg\+xml)/.test(p.thumb), lk = p.link && /^https:\/\//.test(p.link);
     const val = ord==="taxa" ? pct(taxaPost(p),2) : comp(ordens[ord][1](p));
     const corpo = `<span class="sl-mos-img"><span class="sl-mos-ph">${letra}</span>${ok ? `<img src="${esc(p.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<span class="sl-mos-rank">${i+1}</span><span class="sl-mos-eng">${val} <small>${rotOrd[ord]}</small></span></span>
       <span class="sl-mos-cap"><b>${so1?"":`<i class="sl-dot" style="background:${REDES[p.rede].cor}"></i>`}${esc(p.tipo)}</b><span>${fmtDc(p.dia)} · ${DSEM_C[p.ds]}${p.hora!=null?` · ${p.hora}h`:""}</span></span>
