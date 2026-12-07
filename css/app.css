@@ -365,3 +365,27 @@ a.sl-mos:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .campos-modo{display:flex;flex-direction:column;gap:14px}
 .desc-calc{font-size:14px;padding:10px 12px;border-radius:8px;background:var(--sunken);border:1px solid var(--line)}
 @media (max-width:700px){.modo-prop{grid-template-columns:1fr}}
+/* Social listening: concorrentes em detalhe */
+.cc-abas{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:4px 0 14px}
+.cc-aba{border:0;background:none;font:600 13.5px var(--f-body);color:var(--muted);padding:9px 12px;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer}
+.cc-aba:hover{color:var(--fg)}
+.cc-aba[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+.cc-aba:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.cc-corpo{display:flex;flex-direction:column;gap:14px}
+.cc-topo{display:flex;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.cc-links{display:flex;gap:14px}
+.cc-links a{color:var(--accent-strong);font-weight:600;text-decoration:none}
+.cc-links a:hover{text-decoration:underline}
+.cc-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+.cc-grid>div{min-width:0;display:flex;flex-direction:column;gap:8px}
+.cc-mix{display:grid;grid-template-columns:minmax(90px,150px) 1fr;gap:10px;align-items:center;font-size:13px}
+.cc-mix-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+.cc-mix-b{display:flex;height:16px;border-radius:4px;overflow:hidden;background:var(--sunken);gap:2px}
+.cc-mix-b i{display:block;height:100%}
+.cc-f0{background:var(--accent)}.cc-f1{background:var(--accent);opacity:.6}.cc-f2{background:var(--muted);opacity:.55}.cc-f3{background:var(--muted);opacity:.3}
+.cc-dot{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:7px;vertical-align:baseline}
+.cc-tab{font-size:13px}
+.cc-tab th{white-space:normal;vertical-align:bottom}
+.panel.cc{min-width:0;overflow:hidden}
+.cc-tab .pos{color:var(--ok);font-weight:600}.cc-tab .neg{color:var(--bad);font-weight:600}
+@media (max-width:700px){.cc-grid{grid-template-columns:1fr}}

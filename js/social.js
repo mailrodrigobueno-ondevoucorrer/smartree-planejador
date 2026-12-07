@@ -88,6 +88,87 @@ async function carregarReais(pid, forcar){
   return reais[pid];
 }
 const TIPO_IG = {REELS:"Reels", CAROUSEL_ALBUM:"Carrossel", IMAGE:"Imagem", VIDEO:"Vídeo", FEED:"Imagem", STORY:"Story"};
+/* ---------- concorrentes em detalhe: uma aba por concorrente, sempre comparando com o cliente ---------- */
+const TONS = [
+  ["Oferta e venda", /\b(cupom|desconto|off|promo|promocao|frete|compre|comprar|loja|site|link na bio|aproveite|oferta|preco|r\$|parcel)/],
+  ["Pergunta ao público", /\?|\b(comente|comenta|conta pra gente|conta aqui|marque|marca (um|uma|quem)|qual (o|a|e) seu|qual sua|voce prefere|me conta)/],
+  ["Emoção e inspiração", /\b(amor|amo|gratidao|sonho|feliz|felicidade|inspira|energia|vida|coracao|paixao|especial)|❤|💚|💜|🧡|✨|🥰|😍/],
+  ["Dica e conteúdo", /\b(dica|dicas|como fazer|passo a passo|beneficio|aprenda|receita|guia|saiba|voce sabia|entenda)/],
+  ["Lançamento e produto", /\b(lancamento|lancou|chegou|novidade|novo sabor|nova linha|colecao|edicao limitada|conheca)/],
+  ["Parceria e influência", /\b(parceria|parceiro|collab|publi|embaixador|embaixadora|atleta|time)|@\w/]
+];
+const normTom = t => String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+const engDe = p => (+p.curt||0) + (+p.coment||0) + (+p.compart||0);
+function perfilDetalhe(x){
+  const ps = x.ps || [], n = ps.length, engT = ps.reduce((s,p)=>s+engDe(p),0), engM = n ? engT/n : 0;
+  const coment = n ? ps.reduce((s,p)=>s+(+p.coment||0),0)/n : null;
+  const vs = ps.filter(p => p.views!=null && +p.views > 0), views = vs.length ? vs.reduce((s,p)=>s+(+p.views),0)/vs.length : null;
+  const fmts = {}; for(const p of ps){ const t = TIPO_IG[p.tipo] || p.tipo || "Imagem"; (fmts[t] = fmts[t] || {n:0, e:0}); fmts[t].n++; fmts[t].e += engDe(p); }
+  const melhorDe = chave => { const g = {}; for(const p of ps){ const k = chave(p); if(k==null) continue; (g[k] = g[k] || {n:0, e:0}); g[k].n++; g[k].e += engDe(p); } const v = Object.entries(g).filter(([,o]) => o.n >= 2).map(([k,o]) => ({k, m:o.e/o.n})).sort((a,b)=>b.m-a.m); return v[0] || null; };
+  const dsDe = p => { const d = new Date(p.dia + "T12:00:00Z"); return isNaN(d) ? null : d.getUTCDay(); };
+  const bDia = melhorDe(dsDe), bFx = melhorDe(p => p.hora==null ? null : FAIXAS.findIndex(f => +p.hora >= f[2] && +p.hora <= f[3]));
+  const tons = TONS.map(([nome, re]) => { const com = ps.filter(p => re.test(normTom(p.legenda))); const m = com.length ? com.reduce((s,p)=>s+engDe(p),0)/com.length : null; return {nome, share: n ? com.length/n : 0, idx: m!=null && engM ? m/engM : null, n: com.length}; });
+  const top = [...ps].sort((a,b)=>engDe(b)-engDe(a)).slice(0,5);
+  return {n, engM, coment, views, fmts, bDia, bFx, tons, top, seg: x.seg, taxa: x.taxa, porSemana: x.porSemana};
+}
+function detalheConcorrentes(cliC, rivais, P, umaCasa){
+  const sel = rivais.find(r => r.nome === P.concAba) || rivais[0];
+  const A = perfilDetalhe(sel), C = perfilDetalhe(cliC), nA = esc(sel.nome), nC = esc(cliC.nome);
+  const comp = (a, c) => { if(a==null || c==null || !c) return ""; const r = a/c; return r >= 1.95 ? `${umaCasa(r)}× ${nC}` : r <= 0.51 ? `${umaCasa(c/a)}× menos que ${nC}` : `${r>=1?"+":"−"}${pct(Math.abs(r-1),0)} vs ${nC}`; };
+  const card = (k, va, vc, a, c) => `<div class="card"><span class="k">${k}</span><span class="v">${va}</span><span class="note">${nC}: ${vc}</span>${a!=null && c ? `<span class="an-delta ${a>=c?"up":"down"}">${comp(a,c)}</span>` : ""}</div>`;
+  const fx = o => o ? `${DSEM[o.k].toLowerCase()}` : "—", fxF = o => o ? `${FAIXAS[o.k][0].toLowerCase()}` : "—";
+  // leitura
+  const lei = [];
+  if(sel.porSemana && cliC.porSemana) lei.push(`${nA} publica ${sel.porSemana >= cliC.porSemana*1.15 ? `${umaCasa(sel.porSemana/cliC.porSemana)}× mais que` : sel.porSemana <= cliC.porSemana*0.85 ? `${umaCasa(cliC.porSemana/sel.porSemana)}× menos que` : "no mesmo ritmo de"} ${nC}`);
+  if(sel.taxa!=null && cliC.taxa){ const r = sel.taxa/cliC.taxa; lei.push(`com taxa de engajamento ${r >= 1.5 ? `${umaCasa(r)}× maior` : r >= 1.1 ? `${pct(r-1,0)} maior` : r <= 1/1.5 ? `${umaCasa(1/r)}× menor` : r <= 0.9 ? `${pct(1-r,0)} menor` : "parecida"} (${pct(sel.taxa,2)} contra ${pct(cliC.taxa,2)})`); }
+  const fA = Object.entries(A.fmts).filter(([,o])=>o.n>=2).map(([k,o])=>({k, m:o.e/o.n})).sort((a,b)=>b.m-a.m)[0];
+  const tomA = A.tons.filter(t => t.n >= 3 && t.idx!=null).sort((a,b)=>b.idx-a.idx)[0];
+  let lei2 = fA ? `O formato que mais rende para ${nA} é <b>${esc(fA.k)}</b>` : "";
+  if(tomA && tomA.idx >= 1.1) lei2 += `${lei2 ? ", e as" : "As"} legendas de <b>${esc(tomA.nome.toLowerCase())}</b> engajam ${pct(tomA.idx-1,0)} acima da média do perfil`;
+  const leitura = `<p class="an-leitura">${lei.length ? lei.join(", ") + "." : ""}${lei2 ? " " + lei2 + "." : ""}</p>`;
+  // formatos
+  const todosF = [...new Set([...Object.keys(A.fmts), ...Object.keys(C.fmts)])].sort((a,b)=>((A.fmts[b]||{n:0}).n+(C.fmts[b]||{n:0}).n)-((A.fmts[a]||{n:0}).n+(C.fmts[a]||{n:0}).n));
+  const linhaF = (nome, D) => `<div class="cc-mix"><span class="cc-mix-n">${nome}</span><span class="cc-mix-b">${todosF.map((f,i)=>{ const o = D.fmts[f]; return o ? `<i class="cc-f${i%4}" style="width:${(o.n/D.n*100).toFixed(1)}%" title="${esc(f)}: ${pct(o.n/D.n,0)} das publicações"></i>` : ""; }).join("")}</span></div>`;
+  const tabF = `<div class="tablebox"><table class="an-tab cc-tab"><thead><tr><th>Formato</th><th class="num">${nA}: % dos posts</th><th class="num">${nA}: engaj. por post</th><th class="num">${nC}: % dos posts</th><th class="num">${nC}: engaj. por post</th></tr></thead><tbody>${todosF.map((f,i)=>{ const a = A.fmts[f], c = C.fmts[f]; return `<tr><td><i class="cc-dot cc-f${i%4}"></i>${esc(f)}</td><td class="num">${a?pct(a.n/A.n,0):"—"}</td><td class="num">${a?num(a.e/a.n):"—"}</td><td class="num">${c?pct(c.n/C.n,0):"—"}</td><td class="num">${c?num(c.e/c.n):"—"}</td></tr>`; }).join("")}</tbody></table></div>`;
+  // tom das legendas
+  const idxTxt = t => t.idx==null ? "—" : `<span class="${t.idx>=1.1?"pos":t.idx<=0.9?"neg":""}">${t.idx>=1?"+":"−"}${pct(Math.abs(t.idx-1),0)}</span>`;
+  const tabT = `<div class="tablebox"><table class="an-tab cc-tab"><thead><tr><th>Tom da legenda</th><th class="num">${nA}: % dos posts</th><th class="num">${nA}: engaj. vs média</th><th class="num">${nC}: % dos posts</th><th class="num">${nC}: engaj. vs média</th></tr></thead><tbody>${A.tons.map((t,i)=>{ const c = C.tons[i]; return `<tr><td>${esc(t.nome)}</td><td class="num">${pct(t.share,0)}</td><td class="num">${t.n>=2?idxTxt(t):"—"}</td><td class="num">${pct(c.share,0)}</td><td class="num">${c.n>=2?idxTxt(c):"—"}</td></tr>`; }).join("")}</tbody></table></div>`;
+  // melhores publicações do concorrente
+  const top = A.top.map((p,i) => { const ok = p.thumb && /^(https:\/\/|data:image\/svg\+xml)/.test(p.thumb), lk = p.link && /^https:\/\//.test(p.link), t = TIPO_IG[p.tipo] || p.tipo || "";
+    const corpo = `<span class="sl-mos-img"><span class="sl-mos-ph">${esc(String(t).slice(0,1))}</span>${ok ? `<img src="${esc(p.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<span class="sl-mos-rank">${i+1}</span><span class="sl-mos-eng">${num(engDe(p))} <small>interações</small></span></span><span class="sl-mos-cap"><b>${esc(t)}</b><span>${fmtDc(p.dia)}${p.hora!=null?` · ${p.hora}h`:""}</span></span><span class="sl-mos-leg">${esc(String(p.legenda||"(sem legenda)").slice(0,90))}</span>`;
+    return lk ? `<a class="sl-mos" href="${esc(p.link)}" target="_blank" rel="noopener">${corpo}</a>` : `<div class="sl-mos">${corpo}</div>`; }).join("");
+  const handle = sel.nome.replace(/^@/,"");
+  return `<div class="panel section cc"><h3>Concorrentes em detalhe</h3>
+    <div class="cc-abas" role="tablist" aria-label="Concorrentes">${rivais.map(r=>`<button class="cc-aba" role="tab" data-slconc="${esc(r.nome)}" aria-selected="${r===sel}">${esc(r.nome)}</button>`).join("")}</div>
+    <div class="cc-corpo" role="tabpanel">
+      <div class="cc-topo"><span>Comparando <b>${nA}</b> com <b>${nC}</b> no período.</span><span class="cc-links"><a href="https://www.instagram.com/${encodeURIComponent(handle)}/" target="_blank" rel="noopener">Ver perfil</a><a href="https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=BR&search_type=keyword_unordered&q=${encodeURIComponent(handle)}" target="_blank" rel="noopener">Ver anúncios ativos</a></span></div>
+      ${leitura}
+      <div class="cards an-kpis">
+        ${card("Seguidores", comp_(A.seg), comp_(C.seg), A.seg, C.seg)}
+        ${card("Posts por semana", umaCasa(A.porSemana), umaCasa(C.porSemana), A.porSemana, C.porSemana)}
+        ${card("Engajamento por post", num(A.engM), num(C.engM), A.engM, C.engM)}
+        ${card("Taxa de engajamento", pct(A.taxa,2), pct(C.taxa,2), A.taxa, C.taxa)}
+        ${card("Comentários por post", A.coment!=null?umaCasa(A.coment):"—", C.coment!=null?umaCasa(C.coment):"—", A.coment, C.coment)}
+        ${A.views!=null || C.views!=null ? card("Visualizações por vídeo", A.views!=null?comp_(A.views):"—", C.views!=null?comp_(C.views):"—", A.views, C.views) : ""}
+      </div>
+      <div class="cc-grid">
+        <div><h4 class="sl-sub">Mix de formatos</h4>${linhaF(nA, A)}${linhaF(nC, C)}${tabF}</div>
+        <div><h4 class="sl-sub">Quando engaja mais</h4>
+          <div class="tablebox"><table class="an-tab cc-tab"><thead><tr><th></th><th>${nA}</th><th>${nC}</th></tr></thead><tbody>
+            <tr><td>Melhor dia</td><td>${fx(A.bDia)}</td><td>${fx(C.bDia)}</td></tr>
+            <tr><td>Melhor período</td><td>${fxF(A.bFx)}</td><td>${fxF(C.bFx)}</td></tr>
+            <tr><td>Publicações no período</td><td>${num(A.n)}</td><td>${num(C.n)}</td></tr></tbody></table></div>
+          <h4 class="sl-sub" style="margin-top:16px">Tom das legendas</h4>${tabT}
+          <p class="note">Classificação automática das legendas das publicações por palavras e sinais (ex.: pergunta, cupom, emoji de coração). Uma legenda pode ter mais de um tom. "Engaj. vs média" compara as publicações com esse tom com a média do próprio perfil.</p>
+        </div>
+      </div>
+      <h4 class="sl-sub" style="margin-top:8px">Melhores publicações de ${nA}</h4>
+      <div class="sl-mosaico">${top}</div>
+      <p class="note">A Meta não libera o texto dos comentários de perfis de terceiros: por isso a análise usa as legendas e os números públicos de cada publicação.</p>
+    </div></div>`;
+}
+const comp_ = v => v==null ? "—" : Number(v).toLocaleString("pt-BR",{notation:"compact", maximumFractionDigits:1});
+
 function aplicarReais(D, real, cfg){
   D.reais = {};
   if(!real || !real.redes) return D;
@@ -203,7 +284,7 @@ function coletarInstagram() {
 /** Perfil profissional e público pelo @: seguidores, total de publicações e publicações recentes (com data e hora). */
 function buscarPerfil(handle) {
   const igId = PropertiesService.getScriptProperties().getProperty('IG_ID');
-  const campos = 'id,caption,like_count,comments_count,media_type,media_product_type,timestamp,permalink,media_url,thumbnail_url';
+  const campos = 'id,caption,like_count,comments_count,view_count,media_type,media_product_type,timestamp,permalink,media_url,thumbnail_url';
   let perfil = null, posts = [], depois = '';
   for (let p = 0; p < CONFIG.paginas; p++) {
     const media = 'media' + (depois ? '.after(' + depois + ')' : '') + '.limit(50){' + campos + '}';
@@ -217,7 +298,7 @@ function buscarPerfil(handle) {
       posts.push({
         id: m.id, dia: Utilities.formatDate(quando, 'America/Sao_Paulo', 'yyyy-MM-dd'), hora: Number(Utilities.formatDate(quando, 'America/Sao_Paulo', 'H')),
         tipo: m.media_product_type === 'REELS' ? 'REELS' : m.media_type, legenda: String(m.caption || '').slice(0, 400),
-        curt: m.like_count == null ? null : m.like_count, coment: m.comments_count == null ? null : m.comments_count, link: m.permalink,
+        curt: m.like_count == null ? null : m.like_count, coment: m.comments_count == null ? null : m.comments_count, views: m.view_count == null ? null : m.view_count, link: m.permalink,
         thumb: m.thumbnail_url || m.media_url || null
       });
     });
@@ -543,7 +624,7 @@ function render(box){
       const tipos = {}; for(const p of ps){ const t = TIPO_IG[p.tipo] || p.tipo || "Post"; tipos[t] = (tipos[t]||0)+1; }
       const fav = Object.entries(tipos).sort((a,b)=>b[1]-a[1])[0];
       const melhor = [...ps].sort((a,b)=>((+b.curt||0)+(+b.coment||0))-((+a.curt||0)+(+a.coment||0)))[0];
-      return {nome, cliente, seg, eng, n:ps.length, porSemana: ps.length/semanas, engM: ps.length ? eng/ps.length : null, taxa: ps.length && seg ? eng/ps.length/seg : null, fav: fav ? `${fav[0]} (${pct(fav[1]/ps.length,0)})` : "—", melhor, ok:true};
+      return {nome, cliente, seg, eng, ps, n:ps.length, porSemana: ps.length/semanas, engM: ps.length ? eng/ps.length : null, taxa: ps.length && seg ? eng/ps.length/seg : null, fav: fav ? `${fav[0]} (${pct(fav[1]/ps.length,0)})` : "—", melhor, ok:true};
     };
     const linhasC = [];
     if(res.instagram) linhasC.push(medir("@" + limparArroba(cfg.instagram), {seguidores: res.instagram.seg}, D.redes.instagram.posts, true));
@@ -601,6 +682,8 @@ function render(box){
       </tbody></table></div><p class="note">Em destaque, o melhor em cada indicador.</p></details>
       <p class="note">Dados públicos dos perfis profissionais, no período escolhido.</p></div>`;
     conc.pontos = comDados.filter(x => x.taxa!=null);
+    const cliC = linhasC.find(x => x.cliente && x.ok), rivais = linhasC.filter(x => !x.cliente && x.ok && x.n);
+    if(cliC && cliC.n && rivais.length) concorrentes += detalheConcorrentes(cliC, rivais, P, umaCasa);
   }
   const ordens = {eng:["Engajamento", engPost], curt:["Curtidas", p=>p.curt], coment:["Comentários", p=>p.coment], taxa:["Taxa", taxaPost]};
   const ord = ordens[P.ordem] ? P.ordem : "eng";
@@ -698,6 +781,7 @@ function render(box){
   box.querySelectorAll("[data-sllado]").forEach(el => el.onclick = () => { P.lado = el.dataset.sllado; salvar(); });
   box.querySelectorAll("[data-slordem]").forEach(el => el.onclick = () => { P.ordem = el.dataset.slordem; salvar(); });
   box.querySelectorAll("[data-slvista]").forEach(el => el.onclick = () => { P.vista = el.dataset.slvista; salvar(); });
+  box.querySelectorAll("[data-slconc]").forEach(el => el.onclick = () => { P.concAba = el.dataset.slconc; const y = window.scrollY; salvar(); window.scrollTo(0, y); });
   box.querySelectorAll("[data-sltag]").forEach(el => el.onclick = () => { P.tag = el.dataset.sltag; salvar(); });
 }
 
