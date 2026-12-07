@@ -85,6 +85,28 @@
     f.innerHTML = `<div class="wrap"><span><b>SmarTree</b> · plataforma para publishers</span><nav><a href="https://smartree.com.br/#contato" target="_blank" rel="noopener">Ajuda</a><a href="https://smartree.com.br/privacidade.html" target="_blank" rel="noopener">Privacidade</a><a href="https://smartree.com.br/termos.html" target="_blank" rel="noopener">Termos</a></nav></div>`;
     document.body.appendChild(f);
   }
+  /* visual 3: grupos no menu lateral e barra superior com o caminho da página */
+  const GRUPOS = [["Comercial", ["planejar","salvos"]], ["BI", ["analise"]], ["Social listening", ["social"]], ["Gestão", ["equipe","publisher","usuarios"]]];
+  const GRUPO_DE = {}; GRUPOS.forEach(([g, vs]) => vs.forEach(v => GRUPO_DE[v] = g));
+  function ui3(){
+    const tabs = document.getElementById("tabs"), ligado = document.documentElement.classList.contains("ui3");
+    if(tabs){
+      GRUPOS.forEach(([g, vs]) => {
+        let el = tabs.querySelector(`.ui3-grp[data-grp="${g}"]`);
+        const primeiro = vs.map(v => tabs.querySelector(`[data-view="${v}"]`)).find(Boolean);
+        if(!el && primeiro){ el = document.createElement("span"); el.className = "ui3-grp"; el.dataset.grp = g; el.setAttribute("role","presentation"); el.textContent = g; tabs.insertBefore(el, primeiro); }
+        if(el) el.hidden = !ligado || vs.every(v => { const b = tabs.querySelector(`[data-view="${v}"]`); return !b || b.hidden; });
+      });
+    }
+    let top = document.getElementById("ui3-top");
+    if(!ligado){ if(top) top.remove(); return; }
+    const E = window.SMARTREE_ESTADO || {};
+    if(!top){ top = document.createElement("div"); top.id = "ui3-top"; top.className = "ui3-top"; top.innerHTML = `<div class="wrap"><nav class="ui3-trilha" aria-label="Você está em"></nav><a class="ui3-ajuda" href="https://smartree.com.br/#contato" target="_blank" rel="noopener">Ajuda</a></div>`; const h = document.querySelector("header.top"); h && h.after(top); }
+    const t = top.querySelector(".ui3-trilha"), partes = [E.pub && E.pub.nome, GRUPO_DE[E.view], NOME_VIEW[E.view]].filter(Boolean).filter((x,i,a) => i===0 || String(x).toLowerCase() !== String(a[i-1]).toLowerCase());
+    const esc = x => String(x).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    const html = partes.map((x,i) => i === partes.length-1 ? `<b>${esc(x)}</b>` : `<span>${esc(x)}</span>`).join('<span class="ui3-sep" aria-hidden="true">/</span>');
+    if(t.innerHTML !== html) t.innerHTML = html;
+  }
   function tituloAba(){
     const E = window.SMARTREE_ESTADO || {};
     if(E.pub && NOME_VIEW[E.view]) document.title = `${NOME_VIEW[E.view]} · ${E.pub.nome} · SmarTree`;
@@ -95,11 +117,12 @@
     if(!ativo()) return;
     const main = document.querySelector("main") || document.body;
     obs.disconnect();
-    try{ icones(); titulos(main); notas(main); vazios(main); rodape(); tituloAba(); }
+    try{ icones(); titulos(main); notas(main); vazios(main); rodape(); tituloAba(); ui3(); }
     finally{ obs.observe(document.body, {childList:true, subtree:true}); }
   }
   const obs = new MutationObserver(() => { if(!agendado && ativo()){ agendado = true; requestAnimationFrame(aplicar); } });
-  const iniciar = () => { obs.observe(document.body, {childList:true, subtree:true}); new MutationObserver(() => { if(ativo()) aplicar(); }).observe(document.documentElement, {attributes:true, attributeFilter:["class"]}); if(ativo()) aplicar(); };
+  const limparUI3 = () => { if(!document.documentElement.classList.contains("ui3")){ const t = document.getElementById("ui3-top"); if(t) t.remove(); document.querySelectorAll(".ui3-grp").forEach(g => g.hidden = true); } };
+  const iniciar = () => { obs.observe(document.body, {childList:true, subtree:true}); new MutationObserver(() => { limparUI3(); if(ativo()) aplicar(); }).observe(document.documentElement, {attributes:true, attributeFilter:["class"]}); if(ativo()) aplicar(); };
   if(document.body) iniciar(); else document.addEventListener("DOMContentLoaded", iniciar);
   window.SmarTreeUI2 = {aplicar};
 })();

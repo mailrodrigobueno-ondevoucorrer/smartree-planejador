@@ -444,10 +444,13 @@ function ocupCell(l, r){
    Volta ao visual antigo só com visual:"v1" na configuração do cliente ou ?ui=1 no endereço (para comparar). */
 const UI_FORCADO = new URLSearchParams(location.search).get("ui");
 const usaUI2 = (pid, pub) => UI_FORCADO==="1" ? false : !(pub && pub.visual==="v1");
+/* visual 3 (menu lateral + barra superior), só apresentação: em prévia com ?ui=3 até ser aprovado */
+const usaUI3 = (pid, pub) => UI_FORCADO==="3";
 function render(){
   const pr = papel(), gate = !["admin","publisher"].includes(pr) || !!S.trocaSenha;
   aplicarMarca(gate ? (S.marcaPublica || null) : (S.view==="publisher" && S.draft && S.draftFor===S.pubId ? S.draft : curPub()));
-  document.documentElement.classList.toggle("ui2", usaUI2(S.pubId, gate ? null : curPub()));
+  document.documentElement.classList.toggle("ui2", UI_FORCADO==="3" || usaUI2(S.pubId, gate ? null : curPub()));
+  document.documentElement.classList.toggle("ui3", !gate && usaUI3(S.pubId, curPub()));
   window.SMARTREE_ESTADO = {pub: gate ? null : curPub(), view: S.view};
   renderHeader();
   const mods = gate ? [] : modsVisiveis(curPub());

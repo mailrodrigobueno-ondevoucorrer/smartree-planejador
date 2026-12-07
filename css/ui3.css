@@ -1,0 +1,35 @@
+/* SmarTree · visual 3: menu lateral + barra superior com o caminho da página.
+   Só apresentação: mesmas telas, mesmos dados. Cores e logo continuam os de cada cliente (--accent, --accent-soft…).
+   Vale em telas largas; no celular e em telas estreitas fica o cabeçalho do visual 2. */
+.ui3-grp,.ui3-top{display:none}
+@media (min-width:1000px){
+  html.ui3 body{padding-left:248px}
+  .ui3 header.top{position:fixed;top:0;bottom:0;left:0;width:248px;border-bottom:0;border-right:1px solid var(--line);box-shadow:none;overflow-y:auto;z-index:6}
+  .ui3 header.top .wrap{flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:12px;min-height:100%;box-sizing:border-box;padding:18px 12px 14px;max-width:none;margin:0}
+  .ui3 .brand{flex-direction:column;align-items:flex-start;gap:8px;padding:2px 8px 14px;border-bottom:1px solid var(--line)}
+  .ui3 .brand .sep{display:none}
+  .ui3 .brand .logo{height:40px;max-width:200px}
+  .ui3 .brand .logotext{font-size:17px;white-space:normal}
+  .ui3 .brand > div:not(.sep){display:none}
+  .ui3 .pubname{display:none !important}
+  .ui3 .pubpick,.ui3 .pubname{padding:0 4px}
+  .ui3 .pubpick select{width:100%}
+  .ui3 nav.tabs{flex-direction:column;flex-wrap:nowrap;gap:2px;margin:0}
+  .ui3 nav.tabs button{width:100%;justify-content:flex-start;padding:8px 10px;font-size:13.5px;font-weight:500;border-radius:6px;color:var(--muted)}
+  .ui3 nav.tabs button:hover{background:var(--sunken);color:var(--fg)}
+  .ui3 nav.tabs button[aria-selected="true"]{background:var(--accent-soft);color:var(--accent-strong);font-weight:600}
+  .ui3 nav.tabs .count{margin-left:auto}
+  .ui3 .ui3-grp{display:block;font-size:11.5px;font-weight:600;color:var(--muted);padding:12px 10px 4px}
+  .ui3 .ui3-grp[hidden]{display:none}
+  .ui3 .userchip{margin:auto 0 0;flex-wrap:wrap;gap:8px;padding:12px 4px 0;border-top:1px solid var(--line)}
+  .ui3 .userchip > div{display:block}
+  .ui3 .userchip select{max-width:100%}
+  .ui3 .ui3-top{display:block;position:sticky;top:0;z-index:5;background:var(--surface);border-bottom:3px solid var(--accent)}
+  .ui3 .ui3-top .wrap{display:flex;align-items:center;gap:12px;min-height:52px}
+  .ui3 .ui3-trilha{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted);min-width:0;flex-wrap:wrap}
+  .ui3 .ui3-trilha b{color:var(--fg);font-weight:600}
+  .ui3 .ui3-sep{color:var(--line)}
+  .ui3 .ui3-ajuda{margin-left:auto;font-size:13px;font-weight:600;color:var(--muted);text-decoration:none}
+  .ui3 .ui3-ajuda:hover{color:var(--fg)}
+  .ui3 #ui2-stamp{display:none}
+}
