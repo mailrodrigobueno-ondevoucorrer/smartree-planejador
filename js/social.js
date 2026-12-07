@@ -111,8 +111,7 @@ function perfilDetalhe(x){
   const top = [...ps].sort((a,b)=>engDe(b)-engDe(a)).slice(0,5);
   return {n, engM, coment, views, fmts, bDia, bFx, tons, top, seg: x.seg, taxa: x.taxa, porSemana: x.porSemana};
 }
-function detalheConcorrentes(cliC, rivais, P, umaCasa){
-  const sel = rivais.find(r => r.nome === P.concAba) || rivais[0];
+function detalheConcorrentes(cliC, sel, umaCasa){
   const A = perfilDetalhe(sel), C = perfilDetalhe(cliC), nA = esc(sel.nome), nC = esc(cliC.nome);
   const comp = (a, c) => { if(a==null || c==null || !c) return ""; const r = a/c; return r >= 1.95 ? `${umaCasa(r)}× ${nC}` : r <= 0.51 ? `${umaCasa(c/a)}× menos que ${nC}` : `${r>=1?"+":"−"}${pct(Math.abs(r-1),0)} vs ${nC}`; };
   const card = (k, va, vc, a, c) => `<div class="card"><span class="k">${k}</span><span class="v">${va}</span><span class="note">${nC}: ${vc}</span>${a!=null && c ? `<span class="an-delta ${a>=c?"up":"down"}">${comp(a,c)}</span>` : ""}</div>`;
@@ -138,9 +137,7 @@ function detalheConcorrentes(cliC, rivais, P, umaCasa){
     const corpo = `<span class="sl-mos-img"><span class="sl-mos-ph">${esc(String(t).slice(0,1))}</span>${ok ? `<img src="${esc(p.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}<span class="sl-mos-rank">${i+1}</span><span class="sl-mos-eng">${num(engDe(p))} <small>interações</small></span></span><span class="sl-mos-cap"><b>${esc(t)}</b><span>${fmtDc(p.dia)}${p.hora!=null?` · ${p.hora}h`:""}</span></span><span class="sl-mos-leg">${esc(String(p.legenda||"(sem legenda)").slice(0,90))}</span>`;
     return lk ? `<a class="sl-mos" href="${esc(p.link)}" target="_blank" rel="noopener">${corpo}</a>` : `<div class="sl-mos">${corpo}</div>`; }).join("");
   const handle = sel.nome.replace(/^@/,"");
-  return `<div class="panel section cc"><h3>Concorrentes em detalhe</h3>
-    <div class="cc-abas" role="tablist" aria-label="Concorrentes">${rivais.map(r=>`<button class="cc-aba" role="tab" data-slconc="${esc(r.nome)}" aria-selected="${r===sel}">${esc(r.nome)}</button>`).join("")}</div>
-    <div class="cc-corpo" role="tabpanel">
+  return `<div class="cc-corpo" role="tabpanel">
       <div class="cc-topo"><span>Comparando <b>${nA}</b> com <b>${nC}</b> no período.</span><span class="cc-links"><a href="https://www.instagram.com/${encodeURIComponent(handle)}/" target="_blank" rel="noopener">Ver perfil</a><a href="https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=BR&search_type=keyword_unordered&q=${encodeURIComponent(handle)}" target="_blank" rel="noopener">Ver anúncios ativos</a></span></div>
       ${leitura}
       <div class="cards an-kpis">
@@ -165,7 +162,7 @@ function detalheConcorrentes(cliC, rivais, P, umaCasa){
       <h4 class="sl-sub" style="margin-top:8px">Melhores publicações de ${nA}</h4>
       <div class="sl-mosaico">${top}</div>
       <p class="note">A Meta não libera o texto dos comentários de perfis de terceiros: por isso a análise usa as legendas e os números públicos de cada publicação.</p>
-    </div></div>`;
+    </div>`;
 }
 const comp_ = v => v==null ? "—" : Number(v).toLocaleString("pt-BR",{notation:"compact", maximumFractionDigits:1});
 
@@ -683,7 +680,13 @@ function render(box){
       <p class="note">Dados públicos dos perfis profissionais, no período escolhido.</p></div>`;
     conc.pontos = comDados.filter(x => x.taxa!=null);
     const cliC = linhasC.find(x => x.cliente && x.ok), rivais = linhasC.filter(x => !x.cliente && x.ok && x.n);
-    if(cliC && cliC.n && rivais.length) concorrentes += detalheConcorrentes(cliC, rivais, P, umaCasa);
+    if(cliC && cliC.n && rivais.length){
+      // abas dentro do próprio quadro: Visão geral + uma aba por concorrente
+      const sel = rivais.find(r => r.nome === P.concAba);
+      const abas = `<div class="cc-abas" role="tablist" aria-label="Concorrentes"><button class="cc-aba" role="tab" data-slconc="geral" aria-selected="${!sel}">Visão geral</button>${rivais.map(r=>`<button class="cc-aba" role="tab" data-slconc="${esc(r.nome)}" aria-selected="${r===sel}">${esc(r.nome)}</button>`).join("")}</div>`;
+      const i = concorrentes.indexOf("</h3>") + 5;
+      concorrentes = sel ? `<div class="panel section cc"><h3>Comparação com concorrentes${so1?"":" · Instagram"}</h3>${abas}${detalheConcorrentes(cliC, sel, umaCasa)}</div>` : concorrentes.slice(0, i) + abas + concorrentes.slice(i);
+    }
   }
   const ordens = {eng:["Engajamento", engPost], curt:["Curtidas", p=>p.curt], coment:["Comentários", p=>p.coment], taxa:["Taxa", taxaPost]};
   const ord = ordens[P.ordem] ? P.ordem : "eng";
