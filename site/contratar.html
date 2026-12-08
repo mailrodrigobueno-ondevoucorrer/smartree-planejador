@@ -235,8 +235,43 @@ a:focus-visible,button:focus-visible,input:focus-visible,label:focus-within{outl
     if (!gam) falha(f.querySelector('[name="Tem GAM"]'));
     const lr = !logoOk(); marca(logo, lr); if (lr) falha(logo);
     if (primeiro) { ev.preventDefault(); primeiro.focus(); primeiro.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+    if (enviandoNativo) return;              // plano B: envio tradicional direto ao FormSubmit
+    ev.preventDefault();
     const b = document.getElementById("f-enviar"); b.disabled = true; b.textContent = "Enviando…";
+    enviar().then(ok => {
+      if (ok) { document.getElementById("bloco-form").hidden = true; document.getElementById("bloco-ok").hidden = false; window.scrollTo(0, 0); return; }
+      enviandoNativo = true; f.submit();     // banco indisponível: envia do jeito antigo para não perder o pedido
+    });
   });
+
+  // Grava o pedido no banco (fonte principal) e avisa por e-mail via FormSubmit (melhor esforço).
+  const SB = "https://gxjnomqlekryssubmeyf.supabase.co", KEY = "sb_publishable_CvIbFbMojwmPrrxGiuLAbQ_pfSgU4NO";
+  const H = { apikey: KEY, Authorization: "Bearer " + KEY };
+  let enviandoNativo = false;
+  const comPrazo = (p, ms) => Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error("tempo")), ms))]);
+  async function enviar() {
+    try {
+      const id = (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16))), arq = logo.files[0];
+      const ext = { "image/png": "png", "image/jpeg": "jpg", "image/svg+xml": "svg", "image/webp": "webp" }[arq.type];
+      const caminho = id + "." + ext;
+      const up = await comPrazo(fetch(`${SB}/storage/v1/object/contratacoes/${caminho}`, { method: "POST", headers: { ...H, "Content-Type": arq.type, "x-upsert": "false" }, body: arq }), 20000);
+      if (!up.ok) throw new Error("logo " + up.status);
+      const gam = f.querySelector('[name="Tem GAM"]:checked').value === "Sim";
+      const linha = {
+        id, nome: document.getElementById("f-nome").value.trim(), email: document.getElementById("f-email").value.trim(),
+        whatsapp: whats.value.trim(), publisher: document.getElementById("f-pub").value.trim(), dominio: dom.value.trim(),
+        instagram: insta.value.trim() || null, tem_gam: gam, codigo_rede: gam ? rede.value.trim() : null, logo_path: caminho,
+        modulos: mods.filter(c => c.checked).map(c => c.value), valor_ref: document.getElementById("f-valor").value || null
+      };
+      const ins = await comPrazo(fetch(`${SB}/rest/v1/contratacoes`, { method: "POST", headers: { ...H, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(linha) }), 15000);
+      if (!ins.ok) throw new Error("pedido " + ins.status);
+      try {                                   // aviso por e-mail com o logo anexado; se o FormSubmit estiver fora, o pedido já está salvo
+        const fd = new FormData(f); fd.append("Pedido nº", id.slice(0, 8));
+        await comPrazo(fetch(f.action, { method: "POST", mode: "no-cors", body: fd }), 12000);
+      } catch (e) { /* o pedido segue salvo no painel */ }
+      return true;
+    } catch (e) { console.warn("Contratação: banco indisponível, usando envio direto.", e); return false; }
+  }
 })();
 </script>
 </body>

@@ -1599,6 +1599,9 @@ async function renderUsuarios(){
   box.innerHTML = `<div class="pubview">
     <div class="result-head"><h2>Usuários e acessos</h2></div>
     <div class="status ${S.uMsg.startsWith("Não")?"bad":"ok"}">${esc(S.uMsg)}</div>
+    <div class="panel section"><h3>Contratações pelo site</h3>
+      <p class="note">Pedidos enviados no formulário de smartree.com.br/contratar.html. Atualize o status conforme o atendimento avança.</p>
+      <div id="u-contr"><p class="note">Carregando…</p></div></div>
     <div class="panel section"><h3>Convidar colaborador</h3>
       <p class="note">Registre o e-mail e o publisher e envie a mensagem gerada (WhatsApp ou e-mail). A pessoa cria a senha com esse e-mail e entra direto no publisher, sem precisar pedir liberação.</p>
       <form class="fields" id="conv-form" novalidate>
@@ -1628,7 +1631,26 @@ async function renderUsuarios(){
     </div>
   </div>`;
   if(ativo){ const el = document.getElementById(ativo); if(el) el.focus(); }
-  renderPendentes();
+  renderPendentes(); renderContratacoes();
+}
+/* ---------- Contratações enviadas pelo site (só admin; tabela public.contratacoes) ---------- */
+const STATUS_CONTR = ["nova","em contato","fechada","descartada"];
+async function renderContratacoes(){
+  const box = $("#u-contr"); if(!box || !sb) return;
+  let r; try{ r = await sb.from("contratacoes").select("*").order("criado_em", {ascending:false}).limit(200); }catch(err){ r = {error:err}; }
+  if(!$("#u-contr")) return;
+  if(r.error || !Array.isArray(r.data)){ box.innerHTML = `<p class="note">Ainda não foi possível ler os pedidos. Se a migração 011_contratacoes.sql não foi rodada no Supabase, rode-a uma vez.</p>`; return; }
+  if(!r.data.length){ box.innerHTML = `<p class="note">Nenhum pedido ainda.</p>`; return; }
+  const zap = w => { const d = String(w||"").replace(/\D/g,""); return d ? "https://wa.me/55" + d : ""; };
+  const novas = r.data.filter(c => c.status==="nova").length;
+  box.innerHTML = `${novas ? `<p><span class="chip">${novas} nova${novas>1?"s":""}</span></p>` : ""}<div class="tablebox"><table class="users"><thead><tr><th>Data</th><th>Publisher</th><th>Contato</th><th>Módulos</th><th>GAM</th><th>Logo</th><th>Status</th></tr></thead><tbody>${r.data.map(c => `<tr>
+    <td>${esc(fmtData(c.criado_em))}</td>
+    <td><b>${esc(c.publisher)}</b><br><span class="note">${esc(c.dominio)}${c.instagram ? " · @"+esc(c.instagram) : ""}</span></td>
+    <td>${esc(c.nome)}<br><span class="note">${esc(c.email)} · ${zap(c.whatsapp) ? `<a href="${esc(zap(c.whatsapp))}" target="_blank" rel="noopener">${esc(c.whatsapp)}</a>` : esc(c.whatsapp)}</span></td>
+    <td>${esc((c.modulos||[]).join(", "))}${c.valor_ref ? `<br><span class="note">${esc(String(c.valor_ref).split(" (")[0])}</span>` : ""}</td>
+    <td>${c.tem_gam ? "Sim" + (c.codigo_rede ? `<br><span class="note">Rede ${esc(c.codigo_rede)}</span>` : "") : "Não"}</td>
+    <td>${c.logo_path ? `<button class="btn sm" data-contrlogo="${esc(c.logo_path)}">Baixar</button>` : "—"}</td>
+    <td><select class="in" data-contrstatus="${esc(c.id)}" style="width:auto" aria-label="Status do pedido">${STATUS_CONTR.map(st => `<option value="${st}"${st===c.status?" selected":""}>${st[0].toUpperCase()+st.slice(1)}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table></div>`;
 }
 /* ---------- Equipe: o Master convida o time e define o perfil de cada pessoa ---------- */
 async function renderEquipe(){
@@ -1706,6 +1728,14 @@ document.addEventListener("click", e => {
     const pre = $("#eq-texto"), ok = () => { t.textContent = "Copiado"; setTimeout(()=>{ t.textContent = "Copiar mensagem"; }, 1500); };
     const fb = () => { const sel = window.getSelection(), rg = document.createRange(); rg.selectNodeContents(pre); sel.removeAllRanges(); sel.addRange(rg); t.textContent = "Selecionado: use Ctrl+C"; };
     try{ navigator.clipboard.writeText(pre.textContent).then(ok, fb); }catch(err){ fb(); }
+    return;
+  }
+  if(t.dataset.contrlogo){
+    const w = window.open("", "_blank");
+    sb.storage.from("contratacoes").createSignedUrl(t.dataset.contrlogo, 600, {download:true}).then(r => {
+      if(r.error || !r.data){ if(w) w.close(); S.uMsg = "Não foi possível baixar o logo agora."; renderUsuarios(); return; }
+      if(w) w.location = r.data.signedUrl; else location.href = r.data.signedUrl;
+    });
     return;
   }
   if(t.id==="btn-sair"){ DATA.sair(); return; }
@@ -1821,6 +1851,10 @@ document.addEventListener("change", e => {
   }
   if(t.dataset.eqperfil){
     sb.rpc("equipe_perfil", {p_user:t.dataset.eqperfil, p_perfil:t.value}).then(r => { S.eqMsg = r.error ? "Não foi possível alterar: " + r.error.message : `Perfil alterado para ${PERFIS[t.value].nome}.`; S.equipe = null; renderEquipe(); });
+    return;
+  }
+  if(t.dataset.contrstatus){
+    sb.from("contratacoes").update({status:t.value}).eq("id", t.dataset.contrstatus).then(r => { S.uMsg = r.error ? "Não foi possível atualizar o status agora." : "Status do pedido atualizado."; renderUsuarios(); });
     return;
   }
   if(t.dataset.trocapub){
