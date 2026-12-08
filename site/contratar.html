@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contratar · SmarTree</title>
+<meta name="description" content="Contrate os módulos Comercial, BI e Social Listening da SmarTree.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<meta name="robots" content="noindex">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:#F5F7F2}
+[hidden]{display:none!important}
+a{color:#1F6B45}a:hover{color:#0E3B26}
+a:focus-visible,button:focus-visible,input:focus-visible,label:focus-within{outline:3px solid #C8F25A;outline-offset:2px}
+.f-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px}
+.f-full{grid-column:1/-1}
+.f-campo{display:flex;flex-direction:column;gap:6px;min-width:0}
+.f-campo>label,.f-leg{font-weight:600;font-size:14.5px;color:#0E1A14}
+.f-opc{font-weight:400;color:#5B6B62;font-size:13.5px}
+.f-campo input[type=text],.f-campo input[type=email],.f-campo input[type=tel],.f-campo input[type=url]{font:inherit;font-size:16px;padding:12px 14px;border:1px solid #C9D4C2;border-radius:10px;background:#FFFFFF;color:#0E1A14;min-height:48px;width:100%}
+.f-campo input:focus{border-color:#1F6B45;outline:none;box-shadow:0 0 0 3px rgba(31,107,69,.18)}
+.f-ajuda{font-size:13px;color:#5B6B62}
+.f-erro{font-size:13px;color:#A3261B;font-weight:500}
+.f-campo.erro input{border-color:#A3261B}
+.f-pref{display:flex;align-items:stretch;border:1px solid #C9D4C2;border-radius:10px;background:#FFF;overflow:hidden}
+.f-pref span{display:flex;align-items:center;padding:0 12px;background:#EEF2EA;color:#3B4B42;font-size:15px;border-right:1px solid #C9D4C2}
+.f-pref input{border:0!important;border-radius:0!important;box-shadow:none!important}
+.f-pref:focus-within{border-color:#1F6B45;box-shadow:0 0 0 3px rgba(31,107,69,.18)}
+.f-seg{display:flex;gap:10px;flex-wrap:wrap}
+.f-seg label{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border:1px solid #C9D4C2;border-radius:10px;background:#FFF;cursor:pointer;min-height:46px;font-size:15px}
+.f-seg label:has(input:checked){border-color:#1F6B45;background:#EAF3E3;font-weight:600}
+.f-seg input{accent-color:#1F6B45;width:18px;height:18px;margin:0}
+.f-mods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.f-mod{display:flex;gap:12px;align-items:flex-start;padding:16px;border:1px solid #C9D4C2;border-radius:12px;background:#FFF;cursor:pointer}
+.f-mod:has(input:checked){border-color:#1F6B45;background:#EAF3E3;box-shadow:inset 0 0 0 1px #1F6B45}
+.f-mod input{accent-color:#1F6B45;width:20px;height:20px;margin:2px 0 0;flex:none}
+.f-mod b{display:block;font-family:'Space Grotesk',sans-serif;font-size:17px}
+.f-mod small{display:block;color:#3B4B42;font-size:13.5px;margin-top:2px}
+.f-file{display:flex;align-items:center;gap:14px;padding:14px;border:1px dashed #9FB397;border-radius:12px;background:#FFF;flex-wrap:wrap}
+.f-file input{font:inherit;font-size:14px;max-width:100%}
+.f-file img{width:56px;height:56px;object-fit:contain;border-radius:8px;border:1px solid #DCE4D6;background:#F5F7F2}
+.f-total{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;padding:16px 18px;border-radius:12px;background:#0E3B26;color:#FFF}
+.f-total b{font-family:'Space Grotesk',sans-serif;font-size:26px}
+.f-btn{font:inherit;font-weight:700;font-size:16px;background:#0E3B26;color:#FFF;border:0;border-radius:10px;padding:15px 26px;min-height:52px;cursor:pointer}
+.f-btn:hover{background:#1F6B45}
+.f-btn[disabled]{opacity:.6;cursor:wait}
+@media (max-width:760px){.f-grid{grid-template-columns:minmax(0,1fr)}.f-mods{grid-template-columns:minmax(0,1fr)}h1{font-size:34px!important}#caixa{padding:24px!important}}
+</style>
+</head>
+<body>
+<div style="font-family: Inter, system-ui, sans-serif; color: #0E1A14; background: #F5F7F2; line-height: 1.55">
+  <header style="background: #F5F7F2; border-bottom: 1px solid #DCE4D6">
+    <div style="max-width: 1200px; margin: 0 auto; padding: 18px 24px; display: flex; align-items: center; gap: 24px; flex-wrap: wrap">
+      <a href="./" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #0E1A14">
+        <svg width="36" height="36" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" stroke="#1F6B45" stroke-width="4" fill="none" stroke-dasharray="99.7 38.5" stroke-linecap="round" transform="rotate(-50 32 32)"></circle><circle cx="32" cy="32" r="14" stroke="#0E3B26" stroke-width="4" fill="none" stroke-dasharray="62 26" stroke-linecap="round" transform="rotate(130 32 32)"></circle><circle cx="32" cy="32" r="6" fill="#C8F25A" stroke="#0E3B26" stroke-width="2"></circle></svg>
+        <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 22px; letter-spacing: -0.02em">Smar<span style="color: #1F6B45">Tree</span></span>
+      </a>
+      <nav aria-label="Principal" style="display: flex; gap: 22px; flex-wrap: wrap; margin-left: auto; font-size: 15px; font-weight: 500">
+        <a href="./#modulos" style="color: #33433A; text-decoration: none">Módulos</a>
+        <a href="./#comercial" style="color: #33433A; text-decoration: none">Comercial</a>
+        <a href="./#bi" style="color: #33433A; text-decoration: none">BI</a>
+        <a href="./#social" style="color: #33433A; text-decoration: none">Social Listening</a>
+        <a href="./#planos" style="color: #33433A; text-decoration: none">Como contratar</a>
+      </nav>
+      <a href="./#contato" style="background: #0E3B26; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 15px; padding: 12px 20px; border-radius: 10px; min-height: 44px; box-sizing: border-box; display: inline-flex; align-items: center">Fale com a gente</a>
+    </div>
+  </header>
+
+<main style="padding: 56px 24px 96px; min-height: calc(100vh - 190px)">
+  <div style="max-width: 880px; margin: 0 auto">
+    <a href="./#precos" style="font-size: 14.5px; font-weight: 600; text-decoration: none">← Voltar para os módulos</a>
+    <div id="bloco-form">
+      <span style="display: block; margin-top: 24px; font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #1F6B45">Contratação</span>
+      <h1 style="margin: 8px 0 12px; font-family: 'Space Grotesk', sans-serif; font-size: 44px; line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance">Vamos preparar a sua plataforma</h1>
+      <p style="margin: 0 0 32px; font-size: 17px; color: #3B4B42; max-width: 62ch">Preencha os dados abaixo. Com eles já deixamos o ambiente com a sua marca e entramos em contato pelo WhatsApp em até 1 dia útil para combinar a ativação.</p>
+
+      <form id="form-contratar" action="https://formsubmit.co/rodrigo.bueno.smartree@gmail.com" method="POST" enctype="multipart/form-data" novalidate>
+        <input type="hidden" name="_subject" value="Nova contratação · SmarTree">
+        <input type="hidden" name="_template" value="table">
+        <input type="hidden" name="_captcha" value="false">
+        <input type="hidden" name="_next" id="f-next" value="https://smartree.com.br/contratar.html?enviado=1">
+        <input type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px">
+        <input type="hidden" name="Módulos escolhidos" id="f-modsel">
+        <input type="hidden" name="Valor de referência (mensal)" id="f-valor">
+
+        <div id="caixa" style="background: #FFFFFF; border: 1px solid #DCE4D6; border-radius: 16px; padding: 32px; display: flex; flex-direction: column; gap: 32px">
+
+          <fieldset style="border: 0; margin: 0; padding: 0">
+            <legend style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 700; margin-bottom: 16px; padding: 0">1. Quais módulos você quer contratar?</legend>
+            <div class="f-mods" id="f-mods">
+              <label class="f-mod"><input type="checkbox" value="Comercial" data-mod="comercial" data-preco="690"><span><b>Comercial</b><small>Propostas, inventário e controle</small><small>a partir de R$ 690/mês</small></span></label>
+              <label class="f-mod"><input type="checkbox" value="BI" data-mod="bi" data-preco="890"><span><b>BI</b><small>Receita, blocos e regras de preço</small><small>a partir de R$ 890/mês</small></span></label>
+              <label class="f-mod"><input type="checkbox" value="Social Listening" data-mod="social" data-preco="250"><span><b>Social Listening</b><small>Seu perfil e os concorrentes</small><small>a partir de R$ 250/mês</small></span></label>
+            </div>
+            <p class="f-erro" id="e-mods" hidden style="margin: 8px 0 0">Escolha pelo menos um módulo.</p>
+            <div class="f-total" id="f-total" style="margin-top: 14px" hidden><span>Valor de referência</span><span><b id="f-total-v">R$ 0</b> /mês</span></div>
+          </fieldset>
+
+          <fieldset style="border: 0; margin: 0; padding: 0">
+            <legend style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 700; margin-bottom: 16px; padding: 0">2. Seus dados</legend>
+            <div class="f-grid">
+              <div class="f-campo f-full"><label for="f-nome">Nome completo</label><input type="text" id="f-nome" name="Nome completo" autocomplete="name" required><span class="f-erro" hidden>Informe o seu nome completo.</span></div>
+              <div class="f-campo"><label for="f-email">E-mail</label><input type="email" id="f-email" name="email" autocomplete="email" required><span class="f-erro" hidden>Informe um e-mail válido.</span></div>
+              <div class="f-campo"><label for="f-whats">WhatsApp</label><input type="tel" id="f-whats" name="WhatsApp" autocomplete="tel-national" inputmode="numeric" placeholder="(11) 91234-5678" required><span class="f-erro" hidden>Informe o WhatsApp com DDD.</span></div>
+            </div>
+          </fieldset>
+
+          <fieldset style="border: 0; margin: 0; padding: 0">
+            <legend style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 700; margin-bottom: 16px; padding: 0">3. Sobre o publisher</legend>
+            <div class="f-grid">
+              <div class="f-campo"><label for="f-pub">Nome do publisher</label><input type="text" id="f-pub" name="Publisher" autocomplete="organization" required><span class="f-erro" hidden>Informe o nome do publisher.</span></div>
+              <div class="f-campo"><label for="f-dom">Domínio do site</label><input type="text" id="f-dom" name="Domínio do site" inputmode="url" placeholder="seusite.com.br" required><span class="f-erro" hidden>Informe um domínio válido, como seusite.com.br.</span></div>
+              <div class="f-campo"><label for="f-insta">@ no Instagram <span class="f-opc" id="insta-opc">(opcional)</span></label><div class="f-pref"><span>@</span><input type="text" id="f-insta" name="Instagram" autocapitalize="none" spellcheck="false"></div><span class="f-ajuda" id="insta-ajuda">Usamos no Social Listening.</span><span class="f-erro" hidden>Informe o @ do Instagram para o Social Listening.</span></div>
+              <div class="f-campo"><span class="f-leg" id="gam-leg">Tem Google Ad Manager (GAM)?</span>
+                <div class="f-seg" role="radiogroup" aria-labelledby="gam-leg">
+                  <label><input type="radio" name="Tem GAM" value="Sim" required> Sim</label>
+                  <label><input type="radio" name="Tem GAM" value="Não"> Não</label>
+                </div><span class="f-erro" hidden>Responda se vocês usam o GAM.</span>
+              </div>
+              <div class="f-campo f-full" id="campo-rede" hidden><label for="f-rede">Código de rede do GAM</label><input type="text" id="f-rede" name="Código de rede GAM" inputmode="numeric" placeholder="Ex.: 21234567890" disabled><span class="f-ajuda">Fica no GAM, em Admin › Configurações globais, e também na URL (admanager.google.com/<b>código</b>).</span><span class="f-erro" hidden>Informe o código de rede, somente números.</span></div>
+              <div class="f-campo f-full"><label for="f-logo">Logo da empresa</label>
+                <div class="f-file"><img id="logo-prev" alt="" hidden><input type="file" id="f-logo" name="attachment" accept="image/png,image/jpeg,image/svg+xml,image/webp" required></div>
+                <span class="f-ajuda">PNG, JPG, SVG ou WEBP, até 5 MB. De preferência com fundo transparente.</span><span class="f-erro" hidden>Anexe o logo (até 5 MB).</span></div>
+            </div>
+          </fieldset>
+
+          <div style="display: flex; flex-direction: column; gap: 14px; border-top: 1px solid #DCE4D6; padding-top: 24px">
+            <p style="margin: 0; font-size: 14px; color: #3B4B42">Ao enviar, você concorda com o uso desses dados para a contratação, conforme a nossa <a href="privacidade.html">Política de privacidade</a>. O envio não gera cobrança: a proposta final é confirmada com você antes.</p>
+            <div><button type="submit" class="f-btn" id="f-enviar">Enviar contratação</button></div>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <div id="bloco-ok" hidden style="margin-top: 32px; background: #FFFFFF; border: 1px solid #DCE4D6; border-radius: 16px; padding: 40px; text-align: center">
+      <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#1F6B45" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M8 12.5l2.5 2.5L16 9.5"></path></svg>
+      <h1 style="margin: 12px 0 8px; font-family: 'Space Grotesk', sans-serif; font-size: 34px; letter-spacing: -0.02em">Recebemos a sua contratação</h1>
+      <p style="margin: 0 auto 24px; color: #3B4B42; font-size: 17px; max-width: 52ch">Obrigado! Vamos falar com você pelo WhatsApp em até 1 dia útil para confirmar os módulos e começar a ativação.</p>
+      <a href="./" style="background: #0E3B26; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 14px 22px; border-radius: 10px; display: inline-flex">Voltar ao site</a>
+    </div>
+  </div>
+</main>
+
+  <footer style="background: #0E1A14; color: #B9C6BD; padding: 40px 24px">
+    <div style="max-width: 1200px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 16px 32px; align-items: center">
+      <span style="display: inline-flex; align-items: center; gap: 10px; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 20px; color: #FFFFFF"><svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" stroke="#7FC79A" stroke-width="4" fill="none" stroke-dasharray="99.7 38.5" stroke-linecap="round" transform="rotate(-50 32 32)"></circle><circle cx="32" cy="32" r="14" stroke="#FFFFFF" stroke-width="4" fill="none" stroke-dasharray="62 26" stroke-linecap="round" transform="rotate(130 32 32)"></circle><circle cx="32" cy="32" r="6" fill="#C8F25A"></circle></svg><span>Smar<span style="color: #C8F25A">Tree</span></span></span>
+      <span style="font-size: 14px">Comercial · BI · Social Listening · smartree.com.br</span>
+      <a href="privacidade.html" style="font-size: 14px; color: #D7E5DB">Política de privacidade</a>
+      <a href="termos.html" style="font-size: 14px; color: #D7E5DB">Termos de uso</a>
+      <span style="font-size: 14px; margin-left: auto">© 2026 SmarTree</span>
+    </div>
+  </footer>
+</div>
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  if (q.get("enviado") === "1") { document.getElementById("bloco-form").hidden = true; document.getElementById("bloco-ok").hidden = false; return; }
+  const f = document.getElementById("form-contratar");
+  document.getElementById("f-next").value = location.origin.startsWith("http") ? location.origin + location.pathname + "?enviado=1" : "https://smartree.com.br/contratar.html?enviado=1";
+  const mods = [...f.querySelectorAll("[data-mod]")];
+  (q.get("modulo") || "").split(",").forEach(m => { const c = mods.find(x => x.dataset.mod === m.trim()); if (c) c.checked = true; });
+  const brl = v => "R$ " + v.toLocaleString("pt-BR");
+  const insta = document.getElementById("f-insta");
+  const atualiza = () => {
+    const sel = mods.filter(c => c.checked);
+    const tot = sel.reduce((s, c) => s + +c.dataset.preco, 0);
+    document.getElementById("f-total").hidden = !sel.length;
+    document.getElementById("f-total-v").textContent = brl(tot);
+    document.getElementById("f-modsel").value = sel.map(c => c.value).join(", ");
+    document.getElementById("f-valor").value = sel.length ? brl(tot) + "/mês (" + sel.map(c => c.value).join(" + ") + ")" : "";
+    const precisaInsta = mods.find(c => c.dataset.mod === "social").checked;
+    insta.required = precisaInsta;
+    document.getElementById("insta-opc").hidden = precisaInsta;
+    if (sel.length) document.getElementById("e-mods").hidden = true;
+  };
+  mods.forEach(c => c.addEventListener("change", atualiza)); atualiza();
+
+  const whats = document.getElementById("f-whats");
+  whats.addEventListener("input", () => {
+    const d = whats.value.replace(/\D/g, "").slice(0, 11);
+    whats.value = d.length > 6 ? `(${d.slice(0,2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}` : d.length > 2 ? `(${d.slice(0,2)}) ${d.slice(2)}` : d;
+  });
+  insta.addEventListener("input", () => { insta.value = insta.value.replace(/^@+/, "").replace(/\s/g, ""); });
+  const dom = document.getElementById("f-dom");
+  dom.addEventListener("blur", () => { dom.value = dom.value.trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/.*$/, "").toLowerCase(); });
+
+  const rede = document.getElementById("f-rede"), campoRede = document.getElementById("campo-rede");
+  f.querySelectorAll('[name="Tem GAM"]').forEach(r => r.addEventListener("change", () => {
+    const sim = f.querySelector('[name="Tem GAM"]:checked').value === "Sim";
+    campoRede.hidden = !sim; rede.disabled = !sim; rede.required = sim;
+    if (sim) rede.focus(); else rede.value = "";
+    r.closest(".f-campo").classList.remove("erro"); r.closest(".f-campo").querySelector(".f-erro").hidden = true;
+  }));
+  rede.addEventListener("input", () => { rede.value = rede.value.replace(/\D/g, ""); });
+
+  const logo = document.getElementById("f-logo"), prev = document.getElementById("logo-prev");
+  const logoOk = () => logo.files[0] && logo.files[0].size <= 5 * 1024 * 1024 && /^image\//.test(logo.files[0].type);
+  logo.addEventListener("change", () => {
+    const fl = logo.files[0];
+    if (fl && /^image\//.test(fl.type)) { prev.src = URL.createObjectURL(fl); prev.hidden = false; } else prev.hidden = true;
+    marca(logo, !logoOk());
+  });
+
+  function marca(el, ruim) {
+    const c = el.closest(".f-campo"); if (!c) return;
+    c.classList.toggle("erro", ruim);
+    const e = c.querySelector(".f-erro"); if (e) e.hidden = !ruim;
+    const a = c.querySelector(".f-ajuda"); if (a && el.id === "f-insta") a.hidden = ruim;
+    el.setAttribute("aria-invalid", ruim ? "true" : "false");
+  }
+  const regras = {
+    "f-nome": v => v.trim().split(/\s+/).length >= 2,
+    "f-email": v => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim()),
+    "f-whats": v => v.replace(/\D/g, "").length >= 10,
+    "f-pub": v => v.trim().length >= 2,
+    "f-dom": v => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(v.trim()),
+    "f-insta": v => !insta.required || /^[a-z0-9._]{1,30}$/i.test(v),
+    "f-rede": v => rede.disabled || /^\d{4,15}$/.test(v),
+  };
+  Object.keys(regras).forEach(id => { const el = document.getElementById(id); el.addEventListener("blur", () => { if (el.value) marca(el, !regras[id](el.value)); }); });
+
+  f.addEventListener("submit", ev => {
+    dom.dispatchEvent(new Event("blur"));
+    let primeiro = null;
+    const falha = el => { if (!primeiro) primeiro = el; };
+    if (!mods.some(c => c.checked)) { document.getElementById("e-mods").hidden = false; falha(mods[0]); }
+    Object.entries(regras).forEach(([id, ok]) => { const el = document.getElementById(id); const ruim = !ok(el.value); marca(el, ruim); if (ruim) falha(el); });
+    const gam = f.querySelector('[name="Tem GAM"]:checked');
+    const gamC = f.querySelector('[name="Tem GAM"]').closest(".f-campo");
+    gamC.classList.toggle("erro", !gam); gamC.querySelector(".f-erro").hidden = !!gam;
+    if (!gam) falha(f.querySelector('[name="Tem GAM"]'));
+    const lr = !logoOk(); marca(logo, lr); if (lr) falha(logo);
+    if (primeiro) { ev.preventDefault(); primeiro.focus(); primeiro.scrollIntoView({ block: "center", behavior: "smooth" }); return; }
+    const b = document.getElementById("f-enviar"); b.disabled = true; b.textContent = "Enviando…";
+  });
+})();
+</script>
+</body>
+</html>
