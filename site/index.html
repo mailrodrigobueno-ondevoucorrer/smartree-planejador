@@ -24,6 +24,64 @@ section[id]{scroll-margin-top:16px}
 a{color:#1F6B45}a:hover{color:#0E3B26}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #C8F25A;outline-offset:2px}
 @media (max-width:640px){h1{font-size:40px!important}h2{font-size:30px!important}#bi>div{padding:32px!important}#form-contato{grid-template-columns:minmax(0,1fr)!important}#form-contato>*{grid-column:auto!important}}
+.dm{position:relative;background:#FFFFFF;border:1px solid #DCE4D6;border-radius:18px;box-shadow:0 24px 60px rgba(14,59,38,0.12);overflow:hidden}
+.dm-topo{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:3px solid #C8F25A;flex-wrap:wrap}
+.dm-abas{display:inline-flex;gap:4px;background:#F0F4EC;border-radius:999px;padding:3px}
+.dm-aba{font:inherit;font-size:12px;font-weight:600;border:0;background:transparent;color:#5D6B63;padding:5px 10px;border-radius:999px;cursor:pointer;transition:background .25s,color .25s,box-shadow .25s}
+.dm-aba:hover{color:#0E1A14}
+.dm-aba[aria-selected=true]{background:#FFFFFF;color:#0E1A14;box-shadow:0 1px 2px rgba(0,0,0,0.08)}
+.dm-palco{display:grid}
+.dm-cena{grid-area:1/1;display:flex;flex-direction:column;opacity:0;visibility:hidden;transform:translateY(6px);transition:opacity .45s,transform .45s,visibility 0s .45s}
+.dm-cena.dm-on{opacity:1;visibility:visible;transform:none;transition:opacity .45s,transform .45s}
+.dm-pad{padding:18px;display:flex;flex-direction:column;gap:12px;flex:1}
+.dm-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.dm-kpi{background:#F5F7F2;border-radius:10px;padding:12px;min-width:0}
+.dm-kt{font-size:11px;color:#5D6B63;text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+.dm-kv{font-family:'Space Grotesk',sans-serif;font-size:22px;font-weight:700;white-space:nowrap}
+.dm-kd{font-size:11px;font-weight:600}
+.dm-linhas{display:flex;flex-direction:column;gap:10px;font-size:13px}
+.dm-linha{display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:10px;align-items:center}
+.dm-trilho{height:8px;background:#EEF3E8;border-radius:4px;display:block;overflow:hidden}
+.dm-barra{display:block;height:8px;width:0;background:#1F6B45;border-radius:4px;transition:width .9s cubic-bezier(.2,.7,.2,1)}
+.dm-chip{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;transition:opacity .35s,transform .35s}
+.dm-chip.dm-esc{opacity:0;transform:scale(.9)}
+.dm-val{font-size:12px;font-weight:600;color:#3B4B42;min-width:34px;text-align:right}
+.dm-sub{font-size:11px;color:#5D6B63;text-transform:uppercase;letter-spacing:.04em;font-weight:600;margin-bottom:-2px}
+.dm-dias{display:flex;align-items:flex-end;gap:4px;height:44px}
+.dm-dia{flex:1;height:0;background:#C9DEC4;border-radius:3px 3px 0 0;transition:height .7s cubic-bezier(.2,.7,.2,1)}
+.dm-dia:last-child{background:#1F6B45}
+.dm-aposta{font-size:12.5px;color:#3B4B42;display:flex;gap:8px;align-items:center;flex-wrap:wrap;transition:opacity .4s}
+.dm-rodape{display:flex;gap:8px;padding:12px 18px;border-top:1px solid #E5EBE0;background:#FAFBF8;align-items:center;flex-wrap:wrap;font-size:12px;color:#3B4B42}
+.dm-acoes{margin-left:auto;display:flex;gap:6px}
+.dm-rodape>.dm-btn{margin-left:auto}
+.dm-btn{font-size:12px;font-weight:600;padding:8px 12px;border-radius:8px;border:1px solid #C9D5C0;background:#FFFFFF;color:#0E1A14;transition:transform .15s,background .2s}
+.dm-prim{background:#0E3B26;border-color:#0E3B26;color:#FFFFFF}
+.dm-tit{font-family:'Space Grotesk',sans-serif;font-size:17px;font-weight:700}
+.dm-modos{display:flex;gap:6px;flex-wrap:wrap}
+.dm-modo{font-size:11.5px;font-weight:600;padding:6px 10px;border-radius:999px;border:1px solid #DCE4D6;color:#3B4B42;transition:all .25s}
+.dm-modo.dm-sel{background:#EAF3E3;border-color:#1F6B45;color:#0E3B26}
+.dm-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dm-f{display:flex;flex-direction:column;gap:4px;min-width:0}
+.dm-f small{font-size:11px;font-weight:600;color:#5D6B63}
+.dm-full{grid-column:1/-1}
+.dm-in{display:block;min-height:34px;padding:8px 10px;border:1px solid #DCE4D6;border-radius:8px;font-size:13px;background:#FFFFFF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:border-color .2s,box-shadow .2s}
+.dm-in.dm-foco{border-color:#1F6B45;box-shadow:0 0 0 3px rgba(31,107,69,.15)}
+.dm-in.dm-foco::after{content:"";display:inline-block;width:1px;height:14px;background:#0E1A14;vertical-align:-2px;margin-left:1px;animation:dmPisca 1s steps(1) infinite}
+@keyframes dmPisca{50%{opacity:0}}
+.dm-res{display:flex;flex-direction:column;gap:8px;animation:dmEntra .45s both}
+@keyframes dmEntra{from{opacity:0;transform:translateY(6px)}}
+.dm-rh{font-size:12.5px;color:#3B4B42}
+.dm-tab{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr));font-size:12.5px;border:1px solid #E5EBE0;border-radius:10px;overflow:hidden}
+.dm-th{font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;font-weight:600;color:#5D6B63;background:#F5F7F2;padding:8px 10px}
+.dm-tr{padding:8px 10px;border-top:1px solid #EEF2EA;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dm-n{text-align:right;font-variant-numeric:tabular-nums}
+.dm-tot{font-weight:700;background:#F5F7F2}
+.dm-cursor{position:absolute;left:0;top:0;z-index:5;pointer-events:none;opacity:0;transform:translate(70%,80%);transition:transform .7s cubic-bezier(.4,.1,.2,1),opacity .3s;filter:drop-shadow(0 2px 3px rgba(0,0,0,.25))}
+.dm-clique{position:absolute;z-index:4;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:rgba(200,242,90,.7);pointer-events:none;animation:dmClique .5s ease-out forwards}
+@keyframes dmClique{from{transform:scale(.3);opacity:1}to{transform:scale(1.6);opacity:0}}
+.dm-btn.dm-aperta{transform:scale(.95)}
+@media (max-width:480px){.dm-linha{grid-template-columns:96px minmax(0,1fr) auto}.dm-kv{font-size:18px}.dm-tab{font-size:11.5px}.dm-th,.dm-tr{padding:7px 6px}.dm-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.dm-tab{grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr))}.dm-liq{display:none}.dm-kpis{gap:6px}.dm-kpi{padding:10px}}
+@media (prefers-reduced-motion:reduce){.dm-cena,.dm-barra,.dm-chip,.dm-cursor{transition:none}.dm-cursor{display:none}}
 </style>
 </head>
 <body>
@@ -59,33 +117,62 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
       </div>
 
       <div style="flex: 1 1 440px; min-width: 0">
-        <div style="background: #FFFFFF; border: 1px solid #DCE4D6; border-radius: 18px; box-shadow: 0 24px 60px rgba(14,59,38,0.12); overflow: hidden">
-          <div style="display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 3px solid #C8F25A; flex-wrap: wrap">
+        <div class="dm" id="demo">
+          <div class="dm-topo">
             <span style="width: 26px; height: 26px; border-radius: 7px; background: #0E3B26; display: inline-block"></span>
             <b style="font-size: 14px; margin-right: auto">Portal Exemplo</b>
-            <span style="display: inline-flex; gap: 4px; background: #F0F4EC; border-radius: 999px; padding: 3px; font-size: 12px; font-weight: 600">
-              <span style="padding: 5px 10px; border-radius: 999px; color: #5D6B63">Comercial</span>
-              <span style="padding: 5px 10px; border-radius: 999px; background: #FFFFFF; color: #0E1A14; box-shadow: 0 1px 2px rgba(0,0,0,0.08)">BI</span>
-              <span style="padding: 5px 10px; border-radius: 999px; color: #5D6B63">Social Listening</span>
+            <span class="dm-abas" role="tablist" aria-label="Prévia dos módulos">
+              <button type="button" role="tab" class="dm-aba" data-aba="comercial" aria-selected="false">Comercial</button>
+              <button type="button" role="tab" class="dm-aba" data-aba="bi" aria-selected="true">BI</button>
+              <button type="button" role="tab" class="dm-aba" data-aba="social" aria-selected="false">Social Listening</button>
             </span>
           </div>
-          <div style="padding: 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
-            <div style="background: #F5F7F2; border-radius: 10px; padding: 12px"><div style="font-size: 11px; color: #5D6B63; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600">Receita</div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">R$ 48 mil</div><div style="font-size: 11px; color: #1F6B45; font-weight: 600">+8,4% vs período anterior</div></div>
-            <div style="background: #F5F7F2; border-radius: 10px; padding: 12px"><div style="font-size: 11px; color: #5D6B63; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600">eCPM</div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">R$ 2,31</div><div style="font-size: 11px; color: #1F6B45; font-weight: 600">+3,1%</div></div>
-            <div style="background: #F5F7F2; border-radius: 10px; padding: 12px"><div style="font-size: 11px; color: #5D6B63; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600">Viewability</div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">74%</div><div style="font-size: 11px; color: #5D6B63; font-weight: 600">meta 70%</div></div>
+          <div class="dm-palco" aria-hidden="true">
+            <div class="dm-cena" data-cena="comercial">
+              <div class="dm-pad">
+                <div class="dm-tit">Nova proposta</div>
+                <div class="dm-modos"><span class="dm-modo" id="dm-modo1">Já sei o investimento</span><span class="dm-modo">Projetar impressões</span><span class="dm-modo">Customizar</span></div>
+                <div class="dm-form" id="dm-form">
+                  <span class="dm-f"><small>Cliente</small><span class="dm-in" id="dm-cli"></span></span>
+                  <span class="dm-f"><small>Período</small><span class="dm-in" id="dm-per"></span></span>
+                  <span class="dm-f"><small>Investimento bruto</small><span class="dm-in" id="dm-inv"></span></span>
+                  <span class="dm-f"><small>Praça</small><span class="dm-in" id="dm-pra"></span></span>
+                  <span class="dm-f dm-full"><small>Contexto da campanha</small><span class="dm-in" id="dm-ctx"></span></span>
+                </div>
+                <div class="dm-res" id="dm-res" hidden>
+                  <div class="dm-rh"><b>Loja Aurora</b> · fevereiro · R$ 50.000</div>
+                  <div class="dm-tab">
+                    <span class="dm-th">Formato</span><span class="dm-th dm-n">Impressões</span><span class="dm-th dm-n">Bruto</span><span class="dm-th dm-n dm-liq">Líquido</span>
+                    <span class="dm-tr">Topo 970x250</span><span class="dm-tr dm-n">2,08 mi</span><span class="dm-tr dm-n">R$ 25.000</span><span class="dm-tr dm-n dm-liq">R$ 20.000</span>
+                    <span class="dm-tr">Matéria · meio</span><span class="dm-tr dm-n">1,50 mi</span><span class="dm-tr dm-n">R$ 15.000</span><span class="dm-tr dm-n dm-liq">R$ 12.000</span>
+                    <span class="dm-tr">Vídeo</span><span class="dm-tr dm-n">400 mil</span><span class="dm-tr dm-n">R$ 10.000</span><span class="dm-tr dm-n dm-liq">R$ 8.000</span>
+                    <span class="dm-tr dm-tot">Total</span><span class="dm-tr dm-tot dm-n">3,98 mi</span><span class="dm-tr dm-tot dm-n">R$ 50.000</span><span class="dm-tr dm-tot dm-n dm-liq">R$ 40.000</span>
+                  </div>
+                </div>
+              </div>
+              <div class="dm-rodape"><span id="dm-c-status">Preencha os dados da campanha</span><span class="dm-acoes"><span class="dm-btn" id="dm-ppt" hidden>PPT</span><span class="dm-btn" id="dm-excel" hidden>Excel</span><span class="dm-btn dm-prim" id="dm-gerar">Gerar proposta</span></span></div>
+            </div>
+            <div class="dm-cena dm-on" data-cena="bi">
+              <div class="dm-pad">
+                <div class="dm-kpis"><div class="dm-kpi"><div class="dm-kt">Receita</div><div class="dm-kv" id="dm-rec">R$ 48 mil</div><div class="dm-kd" style="color:#1F6B45">+8,4% vs período anterior</div></div><div class="dm-kpi"><div class="dm-kt">eCPM</div><div class="dm-kv" id="dm-ecpm">R$ 2,31</div><div class="dm-kd" style="color:#1F6B45">+3,1%</div></div><div class="dm-kpi"><div class="dm-kt">Viewability</div><div class="dm-kv" id="dm-view">74%</div><div class="dm-kd" style="color:#5D6B63">meta 70%</div></div></div>
+                <div class="dm-sub">Receita diária · últimos 14 dias</div><div class="dm-dias"><span class="dm-dia" data-h="52"></span><span class="dm-dia" data-h="61"></span><span class="dm-dia" data-h="48"></span><span class="dm-dia" data-h="70"></span><span class="dm-dia" data-h="66"></span><span class="dm-dia" data-h="58"></span><span class="dm-dia" data-h="44"></span><span class="dm-dia" data-h="63"></span><span class="dm-dia" data-h="72"></span><span class="dm-dia" data-h="68"></span><span class="dm-dia" data-h="80"></span><span class="dm-dia" data-h="74"></span><span class="dm-dia" data-h="59"></span><span class="dm-dia" data-h="86"></span></div>
+                <div class="dm-linhas"><div class="dm-linha"><span>Topo 970x250</span><span class="dm-trilho"><span class="dm-barra" data-w="82"></span></span><span class="dm-chip" data-i="0" style="color:#2C4A10;background:#E4F3C4">Manter</span></div><div class="dm-linha"><span>Matéria · meio</span><span class="dm-trilho"><span class="dm-barra" data-w="61"></span></span><span class="dm-chip" data-i="1" style="color:#2C4A10;background:#E4F3C4">Manter</span></div><div class="dm-linha"><span>Intersticial</span><span class="dm-trilho"><span class="dm-barra" data-w="44"></span></span><span class="dm-chip" data-i="2" style="color:#7A4B00;background:#FBEBC8">Otimizar</span></div><div class="dm-linha"><span>Rodapé</span><span class="dm-trilho"><span class="dm-barra" data-w="12"></span></span><span class="dm-chip" data-i="3" style="color:#8A1C12;background:#F8D8D3">Avaliar descarte</span></div></div>
+              </div>
+              <div class="dm-rodape"><span>Piso sugerido · estratégia equilibrada: <b style="color: #1F6B45">+4,2% de receita</b></span><span class="dm-btn" id="dm-bi-excel">Exportar Excel</span></div>
+            </div>
+            <div class="dm-cena" data-cena="social">
+              <div class="dm-pad">
+                <div class="dm-kpis"><div class="dm-kpi"><div class="dm-kt">Seguidores</div><div class="dm-kv" id="dm-seg">182 mil</div><div class="dm-kd" style="color:#1F6B45">+2.140 no mês</div></div><div class="dm-kpi"><div class="dm-kt">Engajamento</div><div class="dm-kv" id="dm-eng">3,4%</div><div class="dm-kd" style="color:#1F6B45">+0,6 p.p.</div></div><div class="dm-kpi"><div class="dm-kt">Views médias</div><div class="dm-kv" id="dm-views">41 mil</div><div class="dm-kd" style="color:#1F6B45">nos Reels</div></div></div>
+                <div class="dm-sub">Engajamento frente aos concorrentes</div>
+                <div class="dm-linhas"><div class="dm-linha"><span style="font-weight:700">@portalexemplo</span><span class="dm-trilho"><span class="dm-barra" data-w="85" style="background:#1F6B45"></span></span><span class="dm-val">3,4%</span></div><div class="dm-linha"><span>@rival_um</span><span class="dm-trilho"><span class="dm-barra" data-w="68" style="background:#9DB59A"></span></span><span class="dm-val">2,7%</span></div><div class="dm-linha"><span>@rival_dois</span><span class="dm-trilho"><span class="dm-barra" data-w="48" style="background:#9DB59A"></span></span><span class="dm-val">1,9%</span></div><div class="dm-linha"><span>@rival_tres</span><span class="dm-trilho"><span class="dm-barra" data-w="30" style="background:#9DB59A"></span></span><span class="dm-val">1,2%</span></div></div>
+                <div class="dm-aposta" id="dm-aposta"><span class="dm-chip" style="color:#2C4A10;background:#E4F3C4">Fora da curva</span><span>Reels de bastidores rendem <b>2,3× a média</b>: vale virar aposta.</span></div>
+              </div>
+              <div class="dm-rodape"><span>Melhor horário para postar: <b style="color: #1F6B45">terça, 19h</b></span><span class="dm-btn" id="dm-pubs">Ver publicações</span></div>
+            </div>
           </div>
-          <div style="padding: 0 18px 18px; display: flex; flex-direction: column; gap: 10px; font-size: 13px">
-            <div style="display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 10px; align-items: center"><span>Topo 970x250</span><span style="height: 8px; background: #EEF3E8; border-radius: 4px; display: block"><span style="display: block; height: 8px; width: 82%; background: #1F6B45; border-radius: 4px"></span></span><span style="font-size: 11px; font-weight: 600; color: #2C4A10; background: #E4F3C4; padding: 2px 8px; border-radius: 999px">Manter</span></div>
-            <div style="display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 10px; align-items: center"><span>Matéria · meio</span><span style="height: 8px; background: #EEF3E8; border-radius: 4px; display: block"><span style="display: block; height: 8px; width: 61%; background: #1F6B45; border-radius: 4px"></span></span><span style="font-size: 11px; font-weight: 600; color: #2C4A10; background: #E4F3C4; padding: 2px 8px; border-radius: 999px">Manter</span></div>
-            <div style="display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 10px; align-items: center"><span>Intersticial</span><span style="height: 8px; background: #EEF3E8; border-radius: 4px; display: block"><span style="display: block; height: 8px; width: 44%; background: #1F6B45; border-radius: 4px"></span></span><span style="font-size: 11px; font-weight: 600; color: #7A4B00; background: #FBEBC8; padding: 2px 8px; border-radius: 999px">Otimizar</span></div>
-            <div style="display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 10px; align-items: center"><span>Rodapé</span><span style="height: 8px; background: #EEF3E8; border-radius: 4px; display: block"><span style="display: block; height: 8px; width: 12%; background: #1F6B45; border-radius: 4px"></span></span><span style="font-size: 11px; font-weight: 600; color: #8A1C12; background: #F8D8D3; padding: 2px 8px; border-radius: 999px">Avaliar descarte</span></div>
-          </div>
-          <div style="display: flex; gap: 8px; padding: 12px 18px; border-top: 1px solid #E5EBE0; background: #FAFBF8; align-items: center; flex-wrap: wrap">
-            <span style="font-size: 12px; color: #3B4B42">Piso sugerido · estratégia equilibrada: <b style="color: #1F6B45">+4,2% de receita</b></span>
-            <span style="margin-left: auto; font-size: 12px; font-weight: 600; padding: 8px 12px; border-radius: 8px; border: 1px solid #C9D5C0">Exportar Excel</span>
-          </div>
+          <svg class="dm-cursor" id="dm-cursor" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l15 9-6.6 1.6L9 19z" fill="#0E1A14" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/></svg>
         </div>
-        <p style="margin: 10px 0 0; font-size: 12px; color: #5D6B63">Tela ilustrativa do módulo de BI, com dados de exemplo.</p>
+        <p style="margin: 10px 0 0; font-size: 12px; color: #5D6B63" id="dm-legenda">Tela ilustrativa do módulo de BI, com dados de exemplo.</p>
       </div>
     </div>
   </section>
@@ -413,6 +500,120 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
       avisar("Não foi possível enviar agora. Verifique sua conexão e tente de novo.", true);
     } finally { enviar.disabled = false; enviar.textContent = "Enviar mensagem"; }
   });
+})();
+</script>
+<script>
+/* Prévia animada dos módulos no topo do site: navega sozinha entre Comercial, BI e Social. */
+(() => {
+  const demo = document.getElementById("demo"); if (!demo) return;
+  const $ = id => document.getElementById(id);
+  const cenas = ["comercial", "bi", "social"];
+  const legendas = { comercial: "Tela ilustrativa do módulo Comercial, com dados de exemplo.", bi: "Tela ilustrativa do módulo de BI, com dados de exemplo.", social: "Tela ilustrativa do módulo de Social Listening, com dados de exemplo." };
+  const reduz = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const cursor = $("dm-cursor");
+  let token = 0, pausado = false, visivel = true;
+
+  const espera = (ms, t) => new Promise((ok, nao) => {
+    let resta = ms, antes = performance.now();
+    (function tic() {
+      if (t !== token) return nao("cancelado");
+      const agora = performance.now();
+      if (!pausado && visivel && !document.hidden) resta -= agora - antes;
+      antes = agora;
+      if (resta <= 0) return ok();
+      setTimeout(tic, 40);
+    })();
+  });
+  const pos = el => { const a = demo.getBoundingClientRect(), b = el.getBoundingClientRect(); return [b.left - a.left + Math.min(b.width * 0.6, 60), b.top - a.top + b.height * 0.55]; };
+  async function vai(el, t) { const [x, y] = pos(el); cursor.style.opacity = 1; cursor.style.transform = `translate(${x}px,${y}px)`; await espera(750, t); }
+  async function clica(el, t) {
+    await vai(el, t);
+    const [x, y] = pos(el), r = document.createElement("span"); r.className = "dm-clique"; r.style.left = x + "px"; r.style.top = y + "px"; demo.appendChild(r); setTimeout(() => r.remove(), 600);
+    el.classList.add("dm-aperta"); setTimeout(() => el.classList.remove("dm-aperta"), 160); await espera(250, t);
+  }
+  async function digita(el, txt, t) {
+    el.classList.add("dm-foco"); el.textContent = "";
+    for (const ch of txt) { el.textContent += ch; await espera(ch === " " ? 70 : 42, t); }
+    el.classList.remove("dm-foco");
+  }
+  const conta = (el, fim, fmt, t, ms = 900) => new Promise(ok => {
+    const ini = performance.now();
+    (function f(agora) { if (t !== token) return ok(); const p = Math.min(1, (agora - ini) / ms), e = 1 - Math.pow(1 - p, 3); el.textContent = fmt(fim * e); p < 1 ? requestAnimationFrame(f) : ok(); })(ini);
+  });
+  const brl = (v, d = 0) => v.toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+  function mostra(nome) {
+    demo.querySelectorAll(".dm-aba").forEach(b => b.setAttribute("aria-selected", b.dataset.aba === nome ? "true" : "false"));
+    demo.querySelectorAll(".dm-cena").forEach(c => c.classList.toggle("dm-on", c.dataset.cena === nome));
+    $("dm-legenda").textContent = legendas[nome];
+  }
+  function prepara(nome, final) {
+    const c = demo.querySelector(`[data-cena="${nome}"]`);
+    c.querySelectorAll(".dm-barra").forEach(b => { b.style.width = final ? b.dataset.w + "%" : "0"; });
+    c.querySelectorAll(".dm-dia").forEach(b => { b.style.height = final ? b.dataset.h + "%" : "0"; });
+    c.querySelectorAll(".dm-linhas .dm-chip").forEach(x => x.classList.toggle("dm-esc", !final));
+    if (nome === "comercial") {
+      const dados = { "dm-cli": "Loja Aurora", "dm-per": "01/02 a 28/02", "dm-inv": "R$ 50.000", "dm-pra": "São Paulo", "dm-ctx": "Liquidação de verão, foco em moda feminina" };
+      Object.entries(dados).forEach(([id, v]) => { $(id).textContent = final ? v : ""; $(id).classList.remove("dm-foco"); });
+      $("dm-modo1").classList.toggle("dm-sel", final);
+      $("dm-form").hidden = final; $("dm-res").hidden = !final;
+      $("dm-gerar").hidden = final; $("dm-excel").hidden = $("dm-ppt").hidden = !final;
+      $("dm-c-status").textContent = final ? "Proposta pronta para enviar" : "Preencha os dados da campanha";
+    }
+    if (nome === "social") $("dm-aposta").style.opacity = final ? 1 : 0;
+  }
+  const passaAba = async (nome, t) => { await clica(demo.querySelector(`[data-aba="${nome}"]`), t); prepara(nome, false); mostra(nome); await espera(450, t); };
+
+  const roteiro = {
+    async comercial(t) {
+      await clica($("dm-modo1"), t); $("dm-modo1").classList.add("dm-sel"); await espera(300, t);
+      for (const [id, v] of [["dm-cli", "Loja Aurora"], ["dm-per", "01/02 a 28/02"], ["dm-inv", "R$ 50.000"], ["dm-pra", "São Paulo"], ["dm-ctx", "Liquidação de verão, foco em moda feminina"]]) { await vai($(id), t); await digita($(id), v, t); }
+      $("dm-c-status").textContent = "Tudo pronto"; await clica($("dm-gerar"), t);
+      $("dm-c-status").textContent = "Calculando a entrega…"; await espera(700, t);
+      prepara("comercial", true); await espera(900, t);
+      await vai($("dm-excel"), t); await espera(1400, t);
+    },
+    async bi(t) {
+      cursor.style.opacity = 0;
+      const c = demo.querySelector('[data-cena="bi"]');
+      conta($("dm-rec"), 48, v => `R$ ${Math.round(v)} mil`, t); conta($("dm-ecpm"), 2.31, v => `R$ ${brl(v, 2)}`, t); conta($("dm-view"), 74, v => `${Math.round(v)}%`, t);
+      c.querySelectorAll(".dm-dia").forEach((b, k) => setTimeout(() => { if (t === token) b.style.height = b.dataset.h + "%"; }, k * 45));
+      await espera(500, t); c.querySelectorAll(".dm-barra").forEach(b => { b.style.width = b.dataset.w + "%"; });
+      for (const x of c.querySelectorAll(".dm-chip")) { await espera(260, t); x.classList.remove("dm-esc"); }
+      await espera(600, t); await vai(c.querySelector('.dm-chip[data-i="3"]'), t); await espera(1300, t);
+      await vai($("dm-bi-excel"), t); await espera(1200, t);
+    },
+    async social(t) {
+      cursor.style.opacity = 0;
+      const c = demo.querySelector('[data-cena="social"]');
+      conta($("dm-seg"), 182, v => `${Math.round(v)} mil`, t); conta($("dm-eng"), 3.4, v => `${brl(v, 1)}%`, t); conta($("dm-views"), 41, v => `${Math.round(v)} mil`, t);
+      await espera(250, t); c.querySelectorAll(".dm-barra").forEach(b => { b.style.width = b.dataset.w + "%"; });
+      await espera(1100, t); $("dm-aposta").style.opacity = 1; await vai($("dm-aposta"), t); await espera(1600, t);
+      await vai($("dm-pubs"), t); await espera(1100, t);
+    }
+  };
+
+  async function roda(inicio, viaClique) {
+    const t = ++token; let i = cenas.indexOf(inicio);
+    try {
+      if (viaClique) { prepara(inicio, false); mostra(inicio); await espera(400, t); }
+      else { prepara(inicio, false); mostra(inicio); await espera(300, t); }
+      for (;;) {
+        await roteiro[cenas[i]](t);
+        await espera(500, t);
+        i = (i + 1) % cenas.length;
+        await passaAba(cenas[i], t);
+      }
+    } catch (e) { /* trocou de aba ou recomeçou */ }
+  }
+
+  demo.querySelectorAll(".dm-aba").forEach(b => b.addEventListener("click", () => {
+    if (reduz) { prepara(b.dataset.aba, true); mostra(b.dataset.aba); return; }
+    cursor.style.opacity = 0; roda(b.dataset.aba, true);
+  }));
+  if (reduz) { cenas.forEach(n => prepara(n, true)); mostra("bi"); return; }
+  if ("IntersectionObserver" in window) new IntersectionObserver(es => { visivel = es[0].isIntersecting; }, { threshold: 0.2 }).observe(demo);
+  roda("comercial");
 })();
 </script>
 </body>
