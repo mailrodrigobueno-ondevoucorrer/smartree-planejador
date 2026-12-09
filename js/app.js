@@ -1643,14 +1643,15 @@ async function renderContratacoes(){
   if(!r.data.length){ box.innerHTML = `<p class="note">Nenhum pedido ainda.</p>`; return; }
   const zap = w => { const d = String(w||"").replace(/\D/g,""); return d ? "https://wa.me/55" + d : ""; };
   const novas = r.data.filter(c => c.status==="nova").length;
-  box.innerHTML = `${novas ? `<p><span class="chip">${novas} nova${novas>1?"s":""}</span></p>` : ""}<div class="tablebox"><table class="users"><thead><tr><th>Data</th><th>Publisher</th><th>Contato</th><th>Módulos</th><th>GAM</th><th>Logo</th><th>Status</th></tr></thead><tbody>${r.data.map(c => `<tr>
+  box.innerHTML = `${novas ? `<p><span class="chip">${novas} nova${novas>1?"s":""}</span></p>` : ""}<div class="tablebox"><table class="users"><thead><tr><th>Data</th><th>Publisher</th><th>Contato</th><th>Módulos</th><th>GAM</th><th>Logo</th><th>Status</th><th></th></tr></thead><tbody>${r.data.map(c => `<tr>
     <td>${esc(fmtData(c.criado_em))}</td>
     <td><b>${esc(c.publisher)}</b><br><span class="note">${esc(c.dominio)}${c.instagram ? " · @"+esc(c.instagram) : ""}</span></td>
     <td>${esc(c.nome)}<br><span class="note">${esc(c.email)} · ${zap(c.whatsapp) ? `<a href="${esc(zap(c.whatsapp))}" target="_blank" rel="noopener">${esc(c.whatsapp)}</a>` : esc(c.whatsapp)}</span></td>
     <td>${esc((c.modulos||[]).join(", "))}${c.valor_ref ? `<br><span class="note">${esc(String(c.valor_ref).split(" (")[0])}</span>` : ""}</td>
     <td>${c.tem_gam ? "Sim" + (c.codigo_rede ? `<br><span class="note">Rede ${esc(c.codigo_rede)}</span>` : "") : "Não"}</td>
     <td>${c.logo_path ? `<button class="btn sm" data-contrlogo="${esc(c.logo_path)}">Baixar</button>` : "—"}</td>
-    <td><select class="in" data-contrstatus="${esc(c.id)}" style="width:auto" aria-label="Status do pedido">${STATUS_CONTR.map(st => `<option value="${st}"${st===c.status?" selected":""}>${st[0].toUpperCase()+st.slice(1)}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table></div>`;
+    <td><select class="in" data-contrstatus="${esc(c.id)}" style="width:auto" aria-label="Status do pedido">${STATUS_CONTR.map(st => `<option value="${st}"${st===c.status?" selected":""}>${st[0].toUpperCase()+st.slice(1)}</option>`).join("")}</select></td>
+    <td>${S.contrApagar===c.id ? `<button class="btn sm danger" data-contrapagar="${esc(c.id)}" data-contrlogoapagar="${esc(c.logo_path||"")}" data-confirma="1">Confirmar exclusão</button> <button class="btn sm" data-contrcancela="1">Cancelar</button>` : `<button class="btn sm" data-contrapagar="${esc(c.id)}">Excluir</button>`}</td></tr>`).join("")}</tbody></table></div>`;
 }
 /* ---------- Equipe: o Master convida o time e define o perfil de cada pessoa ---------- */
 async function renderEquipe(){
@@ -1728,6 +1729,17 @@ document.addEventListener("click", e => {
     const pre = $("#eq-texto"), ok = () => { t.textContent = "Copiado"; setTimeout(()=>{ t.textContent = "Copiar mensagem"; }, 1500); };
     const fb = () => { const sel = window.getSelection(), rg = document.createRange(); rg.selectNodeContents(pre); sel.removeAllRanges(); sel.addRange(rg); t.textContent = "Selecionado: use Ctrl+C"; };
     try{ navigator.clipboard.writeText(pre.textContent).then(ok, fb); }catch(err){ fb(); }
+    return;
+  }
+  if(t.dataset.contrcancela){ S.contrApagar = null; renderContratacoes(); return; }
+  if(t.dataset.contrapagar){
+    if(!t.dataset.confirma){ S.contrApagar = t.dataset.contrapagar; renderContratacoes(); return; }
+    const id = t.dataset.contrapagar, logo = t.dataset.contrlogoapagar; t.disabled = true;
+    (async () => {
+      if(logo){ try{ await sb.storage.from("contratacoes").remove([logo]); }catch(e){} }
+      const r = await sb.from("contratacoes").delete().eq("id", id);
+      S.contrApagar = null; S.uMsg = r.error ? "Não foi possível excluir o pedido agora." : "Pedido excluído."; renderUsuarios();
+    })();
     return;
   }
   if(t.dataset.contrlogo){
