@@ -1,8 +1,9 @@
 /* SmarTree · módulo UX (Validador de posições)
    O publisher arrasta formatos padrão de banner sobre a página e vê na hora se a posição segue as boas práticas:
    verde fica, vermelho volta com o motivo. O plano de posições é salvo por página (tabela ux_planos).
-   Esta primeira versão usa uma página de matéria de exemplo com a marca do cliente; a captura automática
-   da página real (navegador na nuvem medindo textos, fotos e menus) entra numa próxima etapa. */
+   "Analisar página" chama o serviço de captura (captura.smartree.com.br, Cloudflare Browser Rendering): ele abre a
+   página real no computador e no celular, devolve a foto e onde ficam textos, fotos, menus e anúncios atuais.
+   Sem análise, a tela mostra uma página de matéria de exemplo com a marca do cliente. */
 window.SmarTreeUX = function(ctx){
 "use strict";
 const {esc} = ctx;
@@ -13,6 +14,9 @@ const FORMATOS = [
   {id:"320x100", nome:"Banner mobile grande", w:320, h:100}, {id:"320x50", nome:"Banner mobile", w:320, h:50}
 ];
 const fmtDe = id => FORMATOS.find(f => f.id === id);
+const CAPTURA_URL = "https://captura.smartree.com.br";
+const ROTULO = {menu:"do menu", titulo:"do título", texto:"do texto", imagem:"da imagem", formulario:"do formulário", rodape:"do rodapé", anuncio:"de um anúncio que já existe"};
+const fmtQuando = iso => { try{ return new Date(iso).toLocaleString("pt-BR", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"}); }catch(e){ return ""; } };
 const PARAS = [
   "A feira de verão ocupou as quatro quadras do centro neste fim de semana e reuniu mais de 200 expositores, entre produtores locais, artesãos e food trucks.",
   "Segundo a associação comercial, o movimento nas lojas do entorno cresceu 35% em relação ao mesmo período do ano passado.",
@@ -25,18 +29,18 @@ const INICIAL = () => ({desk:[{f:"970x250", zona:"topo"}, {f:"300x250", zona:"sb
 
 // estado por publisher: páginas (url → posições), página atual, dispositivo, planos salvos
 const st = {};
-const E = () => { const pid = ctx.pubId(); if(!st[pid]) st[pid] = {pagina:"", disp:"desk", planos:{}, salvos:null, msg:"", sujo:false}; return st[pid]; };
+const E = () => { const pid = ctx.pubId(); if(!st[pid]) st[pid] = {pagina:"", disp:"desk", planos:{}, caps:{}, salvos:null, msg:"", sujo:false, analisando:false, mostrar:false}; return st[pid]; };
 let box = null, k = 1, PW = 1360, arr = null, toastT = null, ro = null;
 
 const limpaUrl = u => String(u||"").trim().replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/[?#].*$/, "").replace(/\/+$/, "");
-const paginaPadrao = () => { const d = limpaUrl((ctx.pub()||{}).dominio || "portalexemplo.com.br"); return (d || "portalexemplo.com.br") + "/cidades/feira-de-verao-movimenta-o-centro"; };
+const paginaPadrao = () => { const d = limpaUrl((ctx.pub()||{}).dominio || "portalexemplo.com.br"); return d || "portalexemplo.com.br"; };
 const plano = () => { const e = E(); if(!e.pagina) e.pagina = paginaPadrao(); if(!e.planos[e.pagina]) e.planos[e.pagina] = INICIAL(); return e.planos[e.pagina]; };
 
 async function carregarSalvos(){
   const e = E(), pid = ctx.pubId();
   if(e.salvos || !ctx.sb) { if(!ctx.sb) e.salvos = []; return; }
   e.salvos = "carregando";
-  let r; try{ r = await ctx.sb.from("ux_planos").select("*").eq("publisher_id", pid).order("atualizado_em", {ascending:false}); }catch(err){ r = {error:err}; }
+  let r; try{ r = await ctx.sb.from("ux_planos").select("id,publisher_id,pagina,posicoes,atualizado_em").eq("publisher_id", pid).order("atualizado_em", {ascending:false}); }catch(err){ r = {error:err}; }
   if(r.error){ e.salvos = []; e.semTabela = true; }
   else { e.salvos = r.data || []; e.salvos.forEach(s => { if(!e.planos[s.pagina]) e.planos[s.pagina] = {desk:(s.posicoes||{}).desk||[], cel:(s.posicoes||{}).cel||[]}; }); if(!e.pagina && e.salvos[0]) e.pagina = e.salvos[0].pagina; }
   if(box && ctx.pubId() === pid) render(box);
@@ -66,16 +70,75 @@ function paginaHtml(){
   </div>`;
 }
 
+/* ---------- página real (foto + medidas devolvidas pela captura) ---------- */
+const blobs = new Map();
+function fotoUrl(cap){
+  if(!cap.foto) return "";
+  if(blobs.has(cap.foto)) return blobs.get(cap.foto);
+  let u = cap.foto;
+  try{ const [cab, b64] = cap.foto.split(","), bin = atob(b64), arr = new Uint8Array(bin.length); for(let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); u = URL.createObjectURL(new Blob([arr], {type: (cab.match(/data:([^;]+)/)||[])[1] || "image/jpeg"})); }catch(e){}
+  blobs.set(cap.foto, u); return u;
+}
+function paginaRealHtml(cap){
+  PW = cap.w; const H = cap.h, foto = fotoUrl(cap);
+  const zonas = (cap.zonas||[]).filter(z => z.y > 0 && z.y < H).sort((a, b) => a.y - b.y);
+  const cortes = [0, ...zonas.map(z => z.y), H];
+  let html = "";
+  for(let i = 0; i < cortes.length - 1; i++){
+    const y1 = cortes[i], y2 = cortes[i+1];
+    const obs = (cap.els||[]).filter(o => o.y >= y1 && o.y < y2).map(o => `<i class="ux-ob ${esc(o.k)}" data-c="${ROTULO[o.k] || "do conteúdo"}" style="left:${o.x}px;top:${o.y - y1}px;width:${o.w}px;height:${o.h}px"></i>`).join("");
+    html += `<div class="ux-faixa" style="height:${Math.max(0, y2 - y1)}px;background-image:url('${foto}');background-position:0 ${-y1}px;background-size:${PW}px ${H}px">${obs}</div>`;
+    const z = zonas[i]; if(z) html += `<div class="ux-z ux-zr" data-z="${esc(z.id)}" data-nome="${esc(z.nome)}" data-grupo="${esc(z.grupo)}" data-i="${+z.i}" style="width:${z.w}px;margin-left:${z.x}px"></div>`;
+  }
+  const livres = (cap.livres||[]).map(l => `<div class="ux-rail" data-livre="${esc(l.nome)}" style="left:${l.x}px;top:${l.y}px;width:${l.w}px;height:${l.h}px"></div>`).join("");
+  return `<div class="ux-pg ux-real${E().mostrar ? " mostrar" : ""}" style="width:${PW}px">${html}${livres}</div>`;
+}
+async function carregarCaptura(pagina){
+  const e = E(), pid = ctx.pubId();
+  if(e.caps[pagina] || !ctx.sb || !Array.isArray(e.salvos) || !e.salvos.some(s => s.pagina === pagina)) return;
+  e.caps[pagina] = "carregando";
+  let r; try{ r = await ctx.sb.from("ux_planos").select("capturas").eq("id", pid + "|" + pagina); }catch(err){ r = {error:err}; }
+  const c = !r.error && r.data && r.data[0] && r.data[0].capturas;
+  e.caps[pagina] = c && (c.desk || c.cel) ? c : null;
+  if(box && ctx.pubId() === pid && e.pagina === pagina) render(box);
+}
+async function analisar(){
+  const e = E(), pid = ctx.pubId(), pagina = e.pagina;
+  if(window.SMARTREE_DEMO){ toast("No modo demonstração a análise de páginas reais fica desligada."); return; }
+  if(e.analisando) return;
+  let token = null; try{ const {data} = await ctx.sb.auth.getSession(); token = data && data.session && data.session.access_token; }catch(err){}
+  if(!token){ e.msg = "Não foi possível analisar: entre de novo na plataforma."; render(box); return; }
+  e.analisando = true; e.msg = ""; render(box);
+  let resp = null, erro = "";
+  try{
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 90000);
+    const r = await fetch(CAPTURA_URL, {method:"POST", headers:{"Content-Type":"application/json", Authorization:"Bearer " + token}, body: JSON.stringify({url: pagina}), signal: ctl.signal});
+    clearTimeout(tm);
+    const j = await r.json().catch(() => ({}));
+    if(r.ok && j.ok) resp = j; else erro = j.msg || "Não foi possível analisar a página agora.";
+  }catch(err){ erro = err && err.name === "AbortError" ? "A página demorou demais para abrir. Tente de novo." : "O serviço de análise não respondeu. Confira se ele já foi configurado na Cloudflare."; }
+  e.analisando = false;
+  if(!resp){ e.msg = "Não foi possível analisar: " + erro.replace(/^Não foi possível analisar[^:]*:?\s*/i, ""); if(ctx.pubId() === pid) render(box); return; }
+  const cap = {desk: resp.desk || null, cel: resp.cel || null};
+  e.caps[pagina] = cap; e.planos[pagina] = {desk:[], cel:[]}; e.sujo = true;
+  e.msg = "Página analisada. Arraste os formatos sobre ela.";
+  if(ctx.pubId() === pid && e.pagina === pagina) render(box);
+  salvar(true);
+}
+
 /* ---------- tela ---------- */
 function render(b){
   box = b; const e = E();
   if(e.salvos == null) carregarSalvos();
   const p = plano(), cel = e.disp === "cel";
+  if(e.caps[e.pagina] === undefined) carregarCaptura(e.pagina);
+  const capT = e.caps[e.pagina] && e.caps[e.pagina] !== "carregando" ? e.caps[e.pagina] : null, cap = capT && capT[e.disp];
   const salvos = Array.isArray(e.salvos) ? e.salvos : [];
   box.innerHTML = `<div class="ux">
     <div class="panel ux-barra">
       <form class="ux-url" id="ux-form"><label for="ux-url" class="sr">Endereço da página</label><span>https://</span><input id="ux-url" class="in" value="${esc(e.pagina)}" autocomplete="off" spellcheck="false"><button class="btn" type="submit">Carregar</button></form>
       <span class="seg ux-seg" role="group" aria-label="Dispositivo"><button type="button" data-uxdisp="desk" aria-pressed="${!cel}">Computador</button><button type="button" data-uxdisp="cel" aria-pressed="${cel}">Celular</button></span>
+      <button class="btn${capT ? "" : " primary"}" type="button" id="ux-analisar" ${e.analisando ? "disabled" : ""}>${e.analisando ? "Analisando…" : capT ? "Analisar de novo" : "Analisar página"}</button>
       <span class="ux-acoes"><button class="btn" type="button" id="ux-xlsx">Baixar Excel</button><button class="btn primary" type="button" id="ux-salvar">${e.sujo || !salvos.some(x => x.pagina === e.pagina) ? "Salvar plano" : "Plano salvo"}</button></span>
     </div>
     ${e.msg ? `<div class="status ${/^Não/.test(e.msg) ? "bad" : "ok"}">${esc(e.msg)}</div>` : ""}
@@ -84,8 +147,9 @@ function render(b){
         <div class="ux-lista-f">${FORMATOS.map(f => { const s = Math.min(54/f.w, 40/f.h), off = f.w > (cel ? 343 : 1000); return `<div class="ux-fmt${off ? " off" : ""}" data-uxf="${f.id}" role="button" tabindex="0" aria-label="${f.nome} ${f.w} por ${f.h}"><span class="ux-mini"><i style="width:${Math.max(6, f.w*s)}px;height:${Math.max(4, f.h*s)}px"></i></span><span><b>${f.nome}</b><small>${f.w}×${f.h}${off ? " · não cabe" : ""}</small></span></div>`; }).join("")}</div></aside>
       <section class="ux-palco" aria-label="Página">
         <div class="ux-nav"><i></i><i></i><i></i><span>${esc(e.pagina)}</span></div>
-        <div class="ux-caixa" id="ux-caixa"><div class="ux-escala" id="ux-escala">${paginaHtml()}</div></div>
-        <p class="note ux-aviso">Página de exemplo com a sua marca. Em breve a plataforma captura a página do endereço informado e mede onde fica cada texto, foto e menu.</p>
+        ${cap ? "" : `<div class="ux-faixa-aviso">${e.analisando ? "Abrindo a página no computador e no celular… costuma levar de 15 a 40 segundos." : e.caps[e.pagina] === "carregando" ? "Carregando a análise salva…" : `Página de exemplo. Clique em <b>Analisar página</b> para carregar ${esc(e.pagina)}.`}</div>`}
+        <div class="ux-caixa${e.analisando ? " ux-carregando" : ""}" id="ux-caixa"><div class="ux-escala" id="ux-escala">${cap ? paginaRealHtml(cap) : paginaHtml()}</div></div>
+        <p class="note ux-aviso">${cap ? `Analisada em ${esc(fmtQuando(cap.em))}. <label class="ux-mostra"><input type="checkbox" id="ux-mostrar" ${e.mostrar ? "checked" : ""}> Mostrar o que a análise encontrou</label>` : capT ? "A análise desta página não trouxe a versão para este dispositivo." : "Exemplo com a sua marca: as regras são as mesmas da página real."}</p>
       </section>
       <aside class="panel ux-plano"><h3>Plano de posições</h3><p class="note" id="ux-sub"></p>
         <ul class="ux-lista" id="ux-lista"></ul>
@@ -109,7 +173,7 @@ function render(b){
 function ajusta(){
   if(!box) return; const pg = box.querySelector(".ux-pg"), caixa = box.querySelector("#ux-caixa"); if(!pg || !caixa) return;
   k = Math.min(1, (caixa.parentElement.clientWidth - 24) / PW);
-  const rod = pg.querySelector(".ux-rod"); pg.querySelectorAll(".ux-rail").forEach(r => { r.style.height = (rod.offsetTop - r.offsetTop) + "px"; });
+  const rod = pg.querySelector(".ux-rod"); if(rod) pg.querySelectorAll(".ux-rail").forEach(r => { r.style.height = (rod.offsetTop - r.offsetTop) + "px"; });
   box.querySelector("#ux-escala").style.transform = `scale(${k})`;
   caixa.style.width = PW*k + "px"; caixa.style.height = pg.offsetHeight*k + "px";
   const nav = box.querySelector(".ux-nav"); if(nav) nav.style.width = PW*k + "px";
@@ -119,7 +183,7 @@ function ajusta(){
 const cruza = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 const dentro = (a, b) => a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
 const pgEl = () => box && box.querySelector(".ux-pg");
-function densidade(extra){ const pg = pgEl(); let s = extra ? extra.w*extra.h : 0; pg.querySelectorAll(".ux-ad").forEach(a => s += a.dataset.w*a.dataset.h); return s / (pg.offsetWidth * (pg.offsetHeight + (extra ? extra.h + 28 : 0))); }
+function densidade(extra){ const pg = pgEl(); let s = extra ? extra.w*extra.h : 0; pg.querySelectorAll(".ux-ad").forEach(a => s += a.dataset.w*a.dataset.h); pg.querySelectorAll(".ux-ob.anuncio").forEach(a => s += a.offsetWidth*a.offsetHeight); return s / (pg.offsetWidth * (pg.offsetHeight + (extra ? extra.h + 28 : 0))); }
 function avaliaZona(z, f){
   const largura = z.offsetWidth, cel = E().disp === "cel";
   if(z.querySelector(".ux-ad")) return {ok:false, msg:"Já tem um anúncio aqui."};
@@ -127,6 +191,9 @@ function avaliaZona(z, f){
   if(cel && z.dataset.z === "topo" && f.h > 100) return {ok:false, msg:"No celular, o topo aceita até 100px de altura para a notícia aparecer logo."};
   const g = z.dataset.grupo, i = +z.dataset.i;
   if([...pgEl().querySelectorAll(`.ux-z[data-grupo="${g}"]`)].some(o => o !== z && o.querySelector(".ux-ad") && Math.abs(+o.dataset.i - i) <= 1)) return {ok:false, msg:"Muito perto de outro anúncio: deixe ao menos um parágrafo entre eles."};
+  const zr = z.getBoundingClientRect();
+  const perto = [...pgEl().querySelectorAll(".ux-ob.anuncio")].some(a => { const ar = a.getBoundingClientRect(); return ar.left < zr.right && ar.right > zr.left && Math.min(Math.abs(ar.top - zr.top), Math.abs(ar.bottom - zr.top)) < 80*k; });
+  if(perto) return {ok:false, msg:"Muito perto de um anúncio que já existe na página."};
   if(densidade(f) > 0.3) return {ok:false, msg:"Passaria de 30% da página com anúncios (padrão Better Ads)."};
   return {ok:true, msg:`Cabe aqui: ${z.dataset.nome.toLowerCase()}.`};
 }
@@ -140,7 +207,8 @@ function avaliaLivre(r){
     if(!dentro(r, pg.getBoundingClientRect())) return {ok:false, msg:"Sai para fora da página."};
     return {ok:false, msg: E().disp === "cel" ? "Sem espaço livre aqui. Solte sobre as linhas tracejadas." : "Não cabe neste espaço. Use as linhas tracejadas ou as laterais."};
   }
-  if(r.top < pg.querySelector(".ux-cab").getBoundingClientRect().bottom + 24*k) return {ok:false, msg:"Muito perto do menu: risco de clique acidental."};
+  const fimMenu = Math.max(-1e9, ...[...pg.querySelectorAll(".ux-cab, .ux-ob.menu")].map(m => m.getBoundingClientRect().bottom));
+  if(r.top < fimMenu + 24*k) return {ok:false, msg:"Muito perto do menu: risco de clique acidental."};
   return {ok:true, msg:`Cabe aqui: ${area.dataset.livre.toLowerCase()}.`};
 }
 
@@ -204,7 +272,7 @@ function solta(){
   arr = null; ajusta(); guarda(); resumo();
 }
 function marcaSujo(){ const e = E(); e.sujo = true; e.msg = ""; const b = box && box.querySelector("#ux-salvar"); if(b) b.textContent = "Salvar plano"; const m = box && box.querySelector(".ux > .status"); if(m) m.remove(); }
-function guarda(){ const pg = pgEl(); if(!pg) return; plano()[E().disp] = [...pg.querySelectorAll(".ux-ad")].map(a => { const z = a.closest(".ux-z"); return z ? {f:a.dataset.f, zona:z.dataset.z} : {f:a.dataset.f, x:parseInt(a.style.left), y:parseInt(a.style.top)}; }); }
+function guarda(){ const pg = pgEl(); if(!pg) return; plano()[E().disp] = [...pg.querySelectorAll(".ux-ad")].map(a => { const z = a.closest(".ux-z"); return z ? {f:a.dataset.f, zona:z.dataset.z, nome:z.dataset.nome} : {f:a.dataset.f, x:parseInt(a.style.left), y:parseInt(a.style.top), nome: parseInt(a.style.left) < PW/2 ? "Lateral esquerda" : "Lateral direita"}; }); }
 const ondeDe = a => { const z = a.closest(".ux-z"); return z ? z.dataset.nome : (parseInt(a.style.left) < PW/2 ? "Lateral esquerda" : "Lateral direita"); };
 function resumo(){
   const pg = pgEl(); if(!pg) return; const ads = [...pg.querySelectorAll(".ux-ad")], e = E();
@@ -216,18 +284,25 @@ function resumo(){
 }
 function remove(a){ const z = a.closest(".ux-z"); a.remove(); if(z) z.classList.remove("cheia"); ajusta(); guarda(); resumo(); marcaSujo(); }
 
-async function salvar(){
-  const e = E(), pid = ctx.pubId(), p = plano();
+async function salvar(comCaptura){
+  const e = E(), pid = ctx.pubId(), p = plano(), pagina = e.pagina;
   if(!ctx.sb){ e.msg = "Não foi possível salvar agora."; render(box); return; }
-  const linha = {id: pid + "|" + e.pagina, publisher_id: pid, pagina: e.pagina, posicoes: {desk:p.desk, cel:p.cel}, atualizado_em: new Date().toISOString()};
+  const linha = {id: pid + "|" + pagina, publisher_id: pid, pagina, posicoes: {desk:p.desk, cel:p.cel}, atualizado_em: new Date().toISOString()};
+  const cap = e.caps[pagina];
+  if(comCaptura === true && cap && typeof cap === "object") linha.capturas = cap;
   let r; try{ r = await ctx.sb.from("ux_planos").upsert(linha); }catch(err){ r = {error:err}; }
-  if(r.error){ e.msg = "Não foi possível salvar o plano agora." + (ctx.admin() ? " Confira se a migração 012_ux.sql foi rodada no Supabase." : ""); }
-  else { e.sujo = false; e.msg = "Plano salvo."; e.semTabela = false; const lista = Array.isArray(e.salvos) ? e.salvos.filter(s => s.pagina !== e.pagina) : []; e.salvos = [linha, ...lista]; }
+  if(r.error){
+    const semColuna = linha.capturas && /capturas/i.test((r.error && r.error.message) || "");
+    e.msg = linha.capturas ? "A análise aparece na tela, mas não foi salva." + (ctx.admin() ? (semColuna ? " Rode a migração 013_ux_capturas.sql no Supabase." : " Confira se as migrações 012 e 013 do UX foram rodadas no Supabase.") : "") : "Não foi possível salvar o plano agora." + (ctx.admin() ? " Confira se a migração 012_ux.sql foi rodada no Supabase." : "");
+  } else {
+    e.sujo = false; e.semTabela = false; e.msg = linha.capturas ? "Página analisada e salva. Arraste os formatos sobre ela." : "Plano salvo.";
+    const {capturas, ...semCap} = linha; const lista = Array.isArray(e.salvos) ? e.salvos.filter(s => s.pagina !== pagina) : []; e.salvos = [semCap, ...lista];
+  }
   if(ctx.pubId() === pid) render(box);
 }
 function exportar(){
   const e = E(), p = plano(), linhas = [["Página", "Dispositivo", "Formato", "Nome", "Posição"]];
-  for(const disp of ["desk","cel"]) for(const o of p[disp]){ const f = fmtDe(o.f); const onde = o.zona ? (({topo:"Topo da página", foto:"Abaixo da foto", sb0:"Barra lateral · topo", sb1:"Barra lateral · meio", sb2:"Barra lateral · fim", rod:"Antes do rodapé", "m-fim":"Fim da matéria"})[o.zona] || ("Entre parágrafos " + o.zona.slice(1) + " e " + (+o.zona.slice(1) + 1))) : (o.x < (disp === "cel" ? 188 : 680) ? "Lateral esquerda" : "Lateral direita"); linhas.push([e.pagina, disp === "cel" ? "Celular" : "Computador", f.id, f.nome, onde]); }
+  for(const disp of ["desk","cel"]) for(const o of p[disp]){ const f = fmtDe(o.f); const onde = o.nome ? o.nome : o.zona ? (({topo:"Topo da página", foto:"Abaixo da foto", sb0:"Barra lateral · topo", sb1:"Barra lateral · meio", sb2:"Barra lateral · fim", rod:"Antes do rodapé", "m-fim":"Fim da matéria"})[o.zona] || ("Entre parágrafos " + o.zona.slice(1) + " e " + (+o.zona.slice(1) + 1))) : (o.x < (disp === "cel" ? 188 : 680) ? "Lateral esquerda" : "Lateral direita"); linhas.push([e.pagina, disp === "cel" ? "Celular" : "Computador", f.id, f.nome, onde]); }
   if(!window.XLSX){ toast("Não foi possível gerar o Excel agora."); return; }
   const ws = XLSX.utils.aoa_to_sheet(linhas); ws["!cols"] = [{wch:50},{wch:12},{wch:10},{wch:22},{wch:26}];
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Plano de posições");
@@ -240,7 +315,9 @@ function liga(){
   box.querySelector("#ux-form").onsubmit = ev => { ev.preventDefault(); const u = limpaUrl(box.querySelector("#ux-url").value) || paginaPadrao(); if(u !== e.pagina){ e.pagina = u; e.msg = ""; if(!e.planos[u]){ e.planos[u] = {desk:[], cel:[]}; e.sujo = true; } } render(box); };
   box.querySelectorAll("[data-uxdisp]").forEach(b => b.onclick = () => { if(e.disp !== b.dataset.uxdisp){ e.disp = b.dataset.uxdisp; render(box); } });
   box.querySelectorAll("[data-uxpag]").forEach(b => b.onclick = () => { e.pagina = b.dataset.uxpag; e.sujo = false; e.msg = ""; render(box); });
-  box.querySelector("#ux-salvar").onclick = salvar;
+  box.querySelector("#ux-salvar").onclick = () => salvar(false);
+  box.querySelector("#ux-analisar").onclick = analisar;
+  const mo = box.querySelector("#ux-mostrar"); if(mo) mo.onchange = () => { e.mostrar = mo.checked; const pg = pgEl(); if(pg) pg.classList.toggle("mostrar", e.mostrar); };
   box.querySelector("#ux-xlsx").onclick = exportar;
   box.querySelector("#ux-lista").onclick = ev => { const b = ev.target.closest("[data-uxrm]"); if(b){ const a = pgEl().querySelectorAll(".ux-ad")[+b.dataset.uxrm]; if(a) remove(a); } };
   box.querySelector(".ux-pg").addEventListener("click", ev => { const x = ev.target.closest(".ux-x"); if(x) remove(x.closest(".ux-ad")); });

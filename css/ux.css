@@ -109,3 +109,17 @@
 .ux-pag.on{border-color:var(--accent-strong);background:var(--accent-soft)}
 @media (max-width:1280px){.ux-mesa{grid-template-columns:210px minmax(0,1fr)}.ux-plano{grid-column:1/-1}}
 @media (max-width:760px){.ux-mesa{grid-template-columns:minmax(0,1fr)}.ux-lista-f{flex-direction:row;overflow-x:auto;padding-bottom:4px}.ux-fmt{flex:none}.ux-acoes{margin-left:0}}
+/* página real analisada */
+.ux-faixa-aviso{background:var(--accent-soft);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13.5px;margin-bottom:10px}
+.ux-carregando{opacity:.55;transition:opacity .3s}
+.ux-real{font-family:var(--f-body)}
+.ux-faixa{position:relative;background-repeat:no-repeat}
+.ux-ob{position:absolute;display:block;pointer-events:none}
+.ux-ob.anuncio{outline:2px dashed #2D6CDF;outline-offset:-2px;background:rgba(45,108,223,.10)}
+.ux-ob.anuncio::after{content:"Anúncio atual";position:absolute;left:4px;top:4px;font:700 11px var(--f-body);color:#fff;background:#2D6CDF;padding:2px 6px;border-radius:4px}
+.ux-real.mostrar .ux-ob:not(.anuncio){outline:1px solid rgba(194,56,43,.55);background:rgba(194,56,43,.07)}
+.ux-real.mostrar .ux-ob.menu,.ux-real.mostrar .ux-ob.rodape{outline-color:rgba(122,29,20,.7);background:rgba(122,29,20,.08)}
+.ux-real.mostrar .ux-rail{outline:2px dashed rgba(31,157,85,.6);outline-offset:-2px}
+.ux-zr{display:flex}
+.ux-real .ux-z.cheia{background:#fff}
+.ux-mostra{display:inline-flex;align-items:center;gap:6px;margin-left:8px;cursor:pointer;font-weight:600;color:var(--fg)}

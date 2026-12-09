@@ -1,0 +1,14 @@
+{
+  // SmarTree · captura de páginas para o módulo UX (Cloudflare Browser Rendering, plano gratuito)
+  "name": "smartree-captura",
+  "main": "src/index.js",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "browser": { "binding": "BROWSER" },
+  "routes": [{ "pattern": "captura.smartree.com.br", "custom_domain": true }],
+  "vars": {
+    "SB_URL": "https://gxjnomqlekryssubmeyf.supabase.co",
+    "SB_KEY": "sb_publishable_CvIbFbMojwmPrrxGiuLAbQ_pfSgU4NO"
+  },
+  "observability": { "enabled": true }
+}

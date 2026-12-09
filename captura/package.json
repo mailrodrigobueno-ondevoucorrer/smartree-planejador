@@ -1,0 +1,8 @@
+{
+  "name": "smartree-captura",
+  "private": true,
+  "type": "module",
+  "scripts": { "deploy": "wrangler deploy" },
+  "dependencies": { "@cloudflare/puppeteer": "latest" },
+  "devDependencies": { "wrangler": "latest" }
+}
