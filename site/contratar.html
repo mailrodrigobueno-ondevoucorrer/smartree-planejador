@@ -34,7 +34,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,label:focus-within{outl
 .f-seg label{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border:1px solid #C9D4C2;border-radius:10px;background:#FFF;cursor:pointer;min-height:46px;font-size:15px}
 .f-seg label:has(input:checked){border-color:#1F6B45;background:#EAF3E3;font-weight:600}
 .f-seg input{accent-color:#1F6B45;width:18px;height:18px;margin:0}
-.f-mods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.f-mods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .f-mod{display:flex;gap:12px;align-items:flex-start;padding:16px;border:1px solid #C9D4C2;border-radius:12px;background:#FFF;cursor:pointer}
 .f-mod:has(input:checked){border-color:#1F6B45;background:#EAF3E3;box-shadow:inset 0 0 0 1px #1F6B45}
 .f-mod input{accent-color:#1F6B45;width:20px;height:20px;margin:2px 0 0;flex:none}
@@ -95,6 +95,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,label:focus-within{outl
               <label class="f-mod"><input type="checkbox" value="Comercial" data-mod="comercial" data-preco="690"><span><b>Comercial</b><small>Propostas, inventário e controle</small><small>a partir de R$ 690/mês</small></span></label>
               <label class="f-mod"><input type="checkbox" value="BI" data-mod="bi" data-preco="890"><span><b>BI</b><small>Receita, blocos e regras de preço</small><small>a partir de R$ 890/mês</small></span></label>
               <label class="f-mod"><input type="checkbox" value="Social Listening" data-mod="social" data-preco="250"><span><b>Social Listening</b><small>Seu perfil e os concorrentes</small><small>a partir de R$ 250/mês</small></span></label>
+              <label class="f-mod"><input type="checkbox" value="UX" data-mod="ux" data-preco="390"><span><b>UX</b><small>Onde cada banner cabe na página</small><small>a partir de R$ 390/mês</small></span></label>
             </div>
             <p class="f-erro" id="e-mods" hidden style="margin: 8px 0 0">Escolha pelo menos um módulo.</p>
             <div class="f-total" id="f-total" style="margin-top: 14px" hidden><span>Valor de referência</span><span><b id="f-total-v">R$ 0</b> /mês</span></div>

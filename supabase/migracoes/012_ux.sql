@@ -20,3 +20,8 @@ drop policy if exists ux_planos_acesso on public.ux_planos;
 create policy ux_planos_acesso on public.ux_planos for all to authenticated
   using (public.eh_admin() or (publisher_id = public.meu_publisher() and public.pode('ux')))
   with check (public.eh_admin() or (publisher_id = public.meu_publisher() and public.pode('ux')));
+
+-- formulário de contratação do site passa a aceitar o módulo UX
+alter table public.contratacoes drop constraint if exists contratacoes_modulos_check;
+alter table public.contratacoes add constraint contratacoes_modulos_check
+  check (cardinality(modulos) between 1 and 4 and modulos <@ array['Comercial','BI','Social Listening','UX']);
