@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SmarTree · Plataforma com IA para publishers</title>
-<meta name="description" content="Plataforma com IA para publishers: módulo Comercial (propostas com o inventário do Google Ad Manager), módulo de BI (receita por bloco de anúncio e regras de preço) e Social Listening (Instagram e concorrentes). Contrate um ou os três.">
+<meta name="description" content="Plataforma com IA para publishers: módulo Comercial (propostas com o inventário do Google Ad Manager), módulo de BI (receita por bloco de anúncio e regras de preço) Social Listening (Instagram e concorrentes) e UX (validador de posições de anúncio). Contrate um ou todos.">
 <meta property="og:title" content="SmarTree · Plataforma com IA para publishers">
 <meta property="og:description" content="Módulos Comercial, BI e Social Listening, separados ou juntos, com perfis de acesso para cada time.">
 <meta property="og:type" content="website">
@@ -76,6 +76,23 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 .dm-tr{padding:8px 10px;border-top:1px solid #EEF2EA;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dm-n{text-align:right;font-variant-numeric:tabular-nums}
 .dm-tot{font-weight:700;background:#F5F7F2}
+.dm-uxp{flex-direction:row;gap:14px}
+.dm-uxpg{flex:1;min-width:0;border:1px solid #E5EBE0;border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px;background:#FFFFFF}
+.dm-uxl{display:block;height:7px;border-radius:4px;background:#D9DED6;width:100%}
+.dm-uximg{display:block;height:74px;border-radius:6px;background:linear-gradient(180deg,#B9D3E2 0 55%,#8FB58B 55%)}
+.dm-uxbloco{display:flex;flex-direction:column;gap:6px;border-radius:4px;transition:background .2s}
+.dm-uxz{display:flex;justify-content:center;height:0;overflow:hidden;transition:height .45s cubic-bezier(.2,.7,.2,1);border-top:2px dashed transparent}
+.dm-uxz.dm-linha-on{border-top-color:#9DB59A}
+.dm-uxz.dm-aberta{height:78px;border-top-color:transparent}
+.dm-uxad{width:96px;height:72px;margin-top:3px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#0E3B26;background:repeating-linear-gradient(135deg,#D5EAD0 0 6px,#E6F2E2 6px 12px);border:2px solid #1F9D55;border-radius:3px}
+.dm-uxfmts{width:118px;flex:none;display:flex;flex-direction:column;gap:8px}
+.dm-uxf{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:600;padding:7px 8px;border:1px solid #DCE4D6;border-radius:8px;background:#FAFBF8;white-space:nowrap}
+.dm-uxf i{display:inline-block;background:repeating-linear-gradient(135deg,#CFE3C8 0 3px,#E4F0DF 3px 6px);border:1px solid #1F6B45;border-radius:2px;flex:none}
+.dm-uxg{position:absolute;left:0;top:0;z-index:4;width:96px;height:72px;display:flex;align-items:center;justify-content:center;font:700 11px Inter,sans-serif;color:#0E3B26;background:rgba(213,234,208,.9);border:2px solid #1F9D55;border-radius:3px;opacity:0;pointer-events:none;transition:transform .7s cubic-bezier(.4,.1,.2,1),opacity .25s,background .15s,border-color .15s}
+.dm-uxg.ruim{background:rgba(244,208,203,.92);border-color:#C2382B;color:#7A1D14}
+.dm-uxtip{position:absolute;left:0;top:0;z-index:6;font:600 11.5px Inter,sans-serif;color:#FFFFFF;background:#1F9D55;padding:5px 8px;border-radius:6px;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s}
+.dm-uxtip.ruim{background:#C2382B}
+@media (max-width:480px){.dm-uxfmts{width:96px}.dm-uxf{font-size:10.5px;padding:6px}}
 .dm-cursor{position:absolute;left:0;top:0;z-index:5;pointer-events:none;opacity:0;transform:translate(70%,80%);transition:transform .7s cubic-bezier(.4,.1,.2,1),opacity .3s;filter:drop-shadow(0 2px 3px rgba(0,0,0,.25))}
 .dm-clique{position:absolute;z-index:4;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:rgba(200,242,90,.7);pointer-events:none;animation:dmClique .5s ease-out forwards}
 @keyframes dmClique{from{transform:scale(.3);opacity:1}to{transform:scale(1.6);opacity:0}}
@@ -98,6 +115,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
         <a href="#comercial" style="color: #33433A; text-decoration: none">Comercial</a>
         <a href="#bi" style="color: #33433A; text-decoration: none">BI</a>
         <a href="#social" style="color: #33433A; text-decoration: none">Social Listening</a>
+        <a href="#ux" style="color: #33433A; text-decoration: none">UX</a>
         <a href="#planos" style="color: #33433A; text-decoration: none">Como contratar</a>
       </nav>
       <a href="#contato" style="background: #0E3B26; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 15px; padding: 12px 20px; border-radius: 10px; min-height: 44px; box-sizing: border-box; display: inline-flex; align-items: center">Fale com a gente</a>
@@ -109,7 +127,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
       <div style="flex: 1 1 480px; min-width: 0; display: flex; flex-direction: column; gap: 24px">
         <span style="align-self: flex-start; background: #E4F3C4; color: #2C4A10; font-weight: 600; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; padding: 6px 12px; border-radius: 999px">Plataforma com IA para publishers</span>
         <h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 58px; line-height: 1.05; letter-spacing: -0.03em; font-weight: 700; text-wrap: balance">Venda, receita e audiência em uma plataforma só.</h1>
-        <p style="margin: 0; font-size: 19px; color: #3B4B42; max-width: 56ch">Três módulos que trabalham com os seus dados: o <b>Comercial</b> monta propostas com o inventário do Google Ad Manager, o <b>BI</b> mostra quanto cada bloco de anúncio rende e sugere regras de preço, e o <b>Social Listening</b> acompanha o perfil e os concorrentes no Instagram. Contrate um, dois ou os três.</p>
+        <p style="margin: 0; font-size: 19px; color: #3B4B42; max-width: 56ch">Quatro módulos que trabalham com os seus dados: o <b>Comercial</b> monta propostas com o inventário do Google Ad Manager, o <b>BI</b> mostra quanto cada bloco de anúncio rende e sugere regras de preço, o <b>Social Listening</b> acompanha o perfil e os concorrentes no Instagram e o <b>UX</b> mostra onde cada banner cabe na página. Contrate um, dois ou todos.</p>
         <div style="display: flex; gap: 12px; flex-wrap: wrap">
           <a href="#contato" style="background: #0E3B26; color: #FFFFFF; text-decoration: none; font-weight: 600; padding: 14px 24px; border-radius: 10px; min-height: 48px; box-sizing: border-box; display: inline-flex; align-items: center">Agende uma demonstração</a>
           <a href="#modulos" style="background: #FFFFFF; color: #0E3B26; text-decoration: none; font-weight: 600; padding: 14px 24px; border-radius: 10px; border: 1px solid #C9D5C0; min-height: 48px; box-sizing: border-box; display: inline-flex; align-items: center">Conheça os módulos</a>
@@ -125,6 +143,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
               <button type="button" role="tab" class="dm-aba" data-aba="comercial" aria-selected="false">Comercial</button>
               <button type="button" role="tab" class="dm-aba" data-aba="bi" aria-selected="true">BI</button>
               <button type="button" role="tab" class="dm-aba" data-aba="social" aria-selected="false">Social Listening</button>
+              <button type="button" role="tab" class="dm-aba" data-aba="ux" aria-selected="false">UX</button>
             </span>
           </div>
           <div class="dm-palco" aria-hidden="true">
@@ -168,6 +187,25 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
                 <div class="dm-aposta" id="dm-aposta"><span class="dm-chip" style="color:#2C4A10;background:#E4F3C4">Fora da curva</span><span>Reels de bastidores rendem <b>2,3× a média</b>: vale virar aposta.</span></div>
               </div>
               <div class="dm-rodape"><span>Melhor horário para postar: <b style="color: #1F6B45">terça, 19h</b></span><span class="dm-btn" id="dm-pubs">Ver publicações</span></div>
+            </div>
+            <div class="dm-cena" data-cena="ux">
+              <div class="dm-pad dm-uxp">
+                <div class="dm-uxpg" id="dm-uxpg">
+                  <span class="dm-uxl" style="width:86%;height:12px;background:#1B1B1B"></span><span class="dm-uxl" style="width:58%;height:12px;background:#1B1B1B"></span>
+                  <span class="dm-uximg"></span>
+                  <span class="dm-uxbloco" id="dm-uxtxt"><span class="dm-uxl"></span><span class="dm-uxl"></span><span class="dm-uxl" style="width:72%"></span></span>
+                  <span class="dm-uxz" id="dm-uxz"><span class="dm-uxad" id="dm-uxad">300×250</span></span>
+                  <span class="dm-uxbloco"><span class="dm-uxl"></span><span class="dm-uxl" style="width:64%"></span></span>
+                </div>
+                <div class="dm-uxfmts">
+                  <div class="dm-sub" style="margin:0">Formatos</div>
+                  <span class="dm-uxf" id="dm-uxf300"><i style="width:22px;height:18px"></i>300×250</span>
+                  <span class="dm-uxf"><i style="width:30px;height:5px"></i>728×90</span>
+                  <span class="dm-uxf"><i style="width:26px;height:5px"></i>320×50</span>
+                  <span class="dm-uxf"><i style="width:9px;height:26px"></i>160×600</span>
+                </div>
+              </div>
+              <div class="dm-rodape"><span id="dm-ux-status">Arraste um formato para a página</span><span class="dm-btn" id="dm-ux-excel">Baixar Excel</span></div>
             </div>
           </div>
           <svg class="dm-cursor" id="dm-cursor" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2l15 9-6.6 1.6L9 19z" fill="#0E1A14" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/></svg>
@@ -222,7 +260,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
         <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance">Um módulo para cada time do publisher</h2>
         <p style="margin: 0; font-size: 18px; color: #3B4B42">Cada área trabalha no seu módulo, com os mesmos dados e a marca da sua empresa. Comece pelo que mais dói hoje e some os outros quando quiser.</p>
       </div>
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px">
         <article style="background: #FFFFFF; border: 1px solid #DCE4D6; border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 14px">
           <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#E4F3C4"></rect><path d="M12 14h16M12 20h16M12 26h10" stroke="#1F6B45" stroke-width="2.2" stroke-linecap="round"></path></svg>
           <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #5D6B63">Para o time comercial</span>
@@ -258,6 +296,18 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
             <li>Comparação com até 5 concorrentes</li>
           </ul>
           <a href="#social" style="margin-top: auto; color: #0E3B26; font-weight: 600">Ver o Social Listening →</a>
+        </article>
+        <article style="background: #FFFFFF; border: 1px solid #DCE4D6; border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 14px">
+          <svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#E4F3C4"></rect><rect x="10" y="10" width="20" height="20" rx="2" fill="none" stroke="#1F6B45" stroke-width="2.2"></rect><path d="M10 16h20" stroke="#1F6B45" stroke-width="2.2"></path><rect x="13" y="19" width="8" height="8" fill="#C8F25A" stroke="#1F6B45" stroke-width="1.6"></rect></svg>
+          <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #5D6B63">Para produto e operação</span>
+          <h3 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 24px">Módulo UX</h3>
+          <p style="margin: 0; color: #3B4B42">Onde cada banner pode entrar na página sem atrapalhar a leitura.</p>
+          <ul style="margin: 0; padding-left: 18px; color: #3B4B42; display: flex; flex-direction: column; gap: 6px">
+            <li>Arraste formatos padrão sobre a página</li>
+            <li>Verde cabe, vermelho não, com o motivo</li>
+            <li>Plano de posições para computador e celular</li>
+          </ul>
+          <a href="#ux" style="margin-top: auto; color: #0E3B26; font-weight: 600">Ver o módulo UX →</a>
         </article>
       </div>
     </div>
@@ -316,6 +366,23 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
     </div>
   </section>
 
+  <section id="ux" style="padding: 96px 24px">
+    <div style="max-width: 1200px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 56px; align-items: flex-start">
+      <div style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+        <span style="font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #1F6B45">Módulo UX</span>
+        <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance">Saiba onde cada banner cabe antes de mexer no site</h2>
+        <p style="margin: 0; font-size: 18px; color: #3B4B42">Arraste os formatos padrão sobre a página. Se a posição segue as boas práticas, o banner fica verde e para no lugar. Se cobre texto, foto ou menu, fica vermelho e volta, com o motivo na tela. Assim o publisher define o que entra onde sem prejudicar a leitura nem a receita.</p>
+        <a href="#contato" style="align-self: flex-start; color: #0E3B26; font-weight: 600">Quero ver o módulo UX →</a>
+      </div>
+      <div style="flex: 1.3 1 520px; min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px">
+        <div style="background: #FFFFFF; border: 1px solid #DCE4D6; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 8px"><b style="font-size: 17px">Formatos padrão do mercado</b><span style="color: #3B4B42">970×250, 728×90, 300×250, 336×280, 300×600, 160×600 e os banners mobile 320×100 e 320×50.</span></div>
+        <div style="background: #FFFFFF; border: 1px solid #DCE4D6; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 8px"><b style="font-size: 17px">Regras de boas práticas</b><span style="color: #3B4B42">Não cobrir conteúdo, caber na coluna, distância do menu, espaço entre anúncios e até 30% da página com publicidade.</span></div>
+        <div style="background: #FFFFFF; border: 1px solid #DCE4D6; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 8px"><b style="font-size: 17px">Computador e celular</b><span style="color: #3B4B42">Cada dispositivo tem o seu plano: no celular, os formatos largos não entram e o topo fica leve.</span></div>
+        <div style="background: #FFFFFF; border: 1px solid #DCE4D6; border-radius: 14px; padding: 22px; display: flex; flex-direction: column; gap: 8px"><b style="font-size: 17px">Plano salvo e em Excel</b><span style="color: #3B4B42">Cada página guarda o seu plano de posições, pronto para levar ao time de tecnologia.</span></div>
+      </div>
+    </div>
+  </section>
+
   <section id="planos" style="padding: 96px 24px">
     <div style="max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column; gap: 40px">
       <div style="display: flex; flex-direction: column; gap: 12px; max-width: 760px">
@@ -326,7 +393,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; align-items: stretch">
         <article style="background: #FFFFFF; border: 1px solid #DCE4D6; border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 14px">
           <h3 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px">Módulo avulso</h3>
-          <p style="margin: 0; color: #3B4B42">Comece pelo Comercial, pelo BI ou pelo Social Listening, e some outros módulos quando fizer sentido, sem migrar dados nem trocar de sistema.</p>
+          <p style="margin: 0; color: #3B4B42">Comece pelo Comercial, pelo BI, pelo Social Listening ou pelo UX, e some outros módulos quando fizer sentido, sem migrar dados nem trocar de sistema.</p>
           <ul style="margin: 0; padding-left: 18px; color: #3B4B42; display: flex; flex-direction: column; gap: 6px">
             <li>Endereço próprio: suaempresa.smartree.com.br</li>
             <li>Logo e cores da sua empresa na tela e nos arquivos</li>
@@ -335,8 +402,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
         </article>
         <article style="background: #0E3B26; color: #FFFFFF; border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 14px; position: relative">
           <span style="align-self: flex-start; background: #C8F25A; color: #0E1A14; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px">Plataforma completa</span>
-          <h3 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px">Os três módulos, uma equipe só</h3>
-          <p style="margin: 0; color: #D7E5DB">Comercial, BI e Social Listening no mesmo lugar, com um menu para circular entre eles e acessos separados por área.</p>
+          <h3 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px">Todos os módulos, uma equipe só</h3>
+          <p style="margin: 0; color: #D7E5DB">Comercial, BI, Social Listening e UX no mesmo lugar, com um menu para circular entre eles e acessos separados por área.</p>
           <ul style="margin: 0; padding-left: 18px; color: #D7E5DB; display: flex; flex-direction: column; gap: 6px">
             <li>Uma configuração única para toda a empresa</li>
             <li>O responsável convida o time e define o perfil de cada um</li>
@@ -378,7 +445,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
         <h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 40px; line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance">Escolha por onde começar</h2>
         <p style="margin: 0; font-size: 18px; color: #3B4B42">Contrate um módulo e some os outros quando fizer sentido, sem migrar dados nem trocar de sistema.</p>
       </div>
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; align-items: stretch">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; align-items: stretch">
         <article style="background: #FFFFFF; border: 1px solid #DCE4D6; border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 18px">
           <div style="display: flex; flex-direction: column; gap: 6px">
             <span style="font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #1F6B45">Módulo</span>
@@ -415,6 +482,18 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
             <a href="contratar.html?modulo=social" style="background: #0E3B26; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 14px 22px; border-radius: 10px; min-height: 48px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center">Contratar</a>
           </div>
         </article>
+        <article style="background: #FFFFFF; border: 1px solid #DCE4D6; border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 18px">
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #1F6B45">Módulo</span>
+            <h3 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 26px; letter-spacing: -0.01em">UX</h3>
+            <p style="margin: 0; color: #3B4B42; font-size: 15px">Onde cada banner cabe na página, com boas práticas.</p>
+          </div>
+          <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; color: #3B4B42; font-size: 15.5px; line-height: 1.45; flex: 1"><li style="display: flex; gap: 10px; align-items: flex-start"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F6B45" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 3px"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Arraste formatos padrão sobre a página do seu site</span></li><li style="display: flex; gap: 10px; align-items: flex-start"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F6B45" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 3px"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Veja na hora o que cabe e o que não cabe, com o motivo</span></li><li style="display: flex; gap: 10px; align-items: flex-start"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F6B45" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 3px"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Regras de boas práticas para leitura e monetização</span></li><li style="display: flex; gap: 10px; align-items: flex-start"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F6B45" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 3px"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Planeje computador e celular separadamente</span></li><li style="display: flex; gap: 10px; align-items: flex-start"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F6B45" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 3px"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Salve o plano de cada página e baixe em Excel</span></li></ul>
+          <div style="border-top: 1px solid #DCE4D6; padding-top: 18px; display: flex; flex-direction: column; gap: 14px">
+            <div><span style="font-size: 14px; color: #3B4B42">a partir de</span><div style="display: flex; align-items: baseline; gap: 6px"><span style="font-family: 'Space Grotesk', sans-serif; font-size: 38px; font-weight: 700; letter-spacing: -0.02em">R$ 390</span><span style="font-size: 15px; color: #3B4B42">/mês</span></div></div>
+            <a href="contratar.html?modulo=ux" style="background: #0E3B26; color: #FFFFFF; text-decoration: none; font-weight: 700; padding: 14px 22px; border-radius: 10px; min-height: 48px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center">Contratar</a>
+          </div>
+        </article>
       </div>
       <p style="margin: 0; font-size: 14px; color: #5B6B62">Valores mensais de referência. Precisa de mais de um módulo? Fale com a gente sobre a plataforma completa.</p>
     </div>
@@ -443,7 +522,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
         <label for="c-empresa" style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600">Empresa<input id="c-empresa" name="empresa" type="text" style="font: inherit; font-weight: 400; padding: 12px; border: 1px solid #C9D5C0; border-radius: 8px; min-height: 44px; box-sizing: border-box"></label>
         <label for="c-email" style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; grid-column: span 2">E-mail<input id="c-email" name="email" type="email" style="font: inherit; font-weight: 400; padding: 12px; border: 1px solid #C9D5C0; border-radius: 8px; min-height: 44px; box-sizing: border-box"></label>
         <label for="c-perfil" style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600">Sua empresa é<select id="c-perfil" name="perfil" style="font: inherit; font-weight: 400; padding: 12px; border: 1px solid #C9D5C0; border-radius: 8px; min-height: 44px; background: #FFFFFF"><option>Publisher ou portal</option><option>Agência</option><option>Anunciante</option><option>Outro segmento</option></select></label>
-        <label for="c-interesse" style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600">Interesse<select id="c-interesse" name="interesse" style="font: inherit; font-weight: 400; padding: 12px; border: 1px solid #C9D5C0; border-radius: 8px; min-height: 44px; background: #FFFFFF"><option>Plataforma completa</option><option>Módulo Comercial</option><option>Módulo de BI</option><option>Módulo de Social Listening</option><option>Projeto sob medida</option></select></label>
+        <label for="c-interesse" style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600">Interesse<select id="c-interesse" name="interesse" style="font: inherit; font-weight: 400; padding: 12px; border: 1px solid #C9D5C0; border-radius: 8px; min-height: 44px; background: #FFFFFF"><option>Plataforma completa</option><option>Módulo Comercial</option><option>Módulo de BI</option><option>Módulo de Social Listening</option><option>Módulo UX</option><option>Projeto sob medida</option></select></label>
         <label for="c-msg" style="display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; grid-column: span 2">O que você quer resolver?<textarea id="c-msg" name="mensagem" rows="4" style="font: inherit; font-weight: 400; padding: 12px; border: 1px solid #C9D5C0; border-radius: 8px; resize: vertical"></textarea></label>
         <input type="text" name="_honey" tabindex="-1" autocomplete="off" aria-hidden="true" style="position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0">
         <button type="submit" id="form-enviar" style="grid-column: span 2; justify-self: start; background: #0E3B26; color: #FFFFFF; border: 0; font: inherit; font-weight: 600; padding: 14px 24px; border-radius: 10px; min-height: 48px; cursor: pointer">Enviar mensagem</button>
@@ -507,8 +586,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
 (() => {
   const demo = document.getElementById("demo"); if (!demo) return;
   const $ = id => document.getElementById(id);
-  const cenas = ["comercial", "bi", "social"];
-  const legendas = { comercial: "Tela ilustrativa do módulo Comercial, com dados de exemplo.", bi: "Tela ilustrativa do módulo de BI, com dados de exemplo.", social: "Tela ilustrativa do módulo de Social Listening, com dados de exemplo." };
+  const cenas = ["comercial", "bi", "social", "ux"];
+  const legendas = { comercial: "Tela ilustrativa do módulo Comercial, com dados de exemplo.", bi: "Tela ilustrativa do módulo de BI, com dados de exemplo.", social: "Tela ilustrativa do módulo de Social Listening, com dados de exemplo.", ux: "Tela ilustrativa do módulo UX, com uma página de exemplo." };
   const reduz = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const cursor = $("dm-cursor");
   let token = 0, pausado = false, visivel = true;
@@ -561,6 +640,18 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
       $("dm-c-status").textContent = final ? "Proposta pronta para enviar" : "Preencha os dados da campanha";
     }
     if (nome === "social") $("dm-aposta").style.opacity = final ? 1 : 0;
+    if (nome === "ux") {
+      $("dm-uxz").className = "dm-uxz" + (final ? " dm-aberta" : "");
+      $("dm-ux-status").textContent = final ? "Plano: 3 posições · 18% da página" : "Arraste um formato para a página";
+      uxG.style.opacity = 0; uxTip.style.opacity = 0;
+    }
+  }
+  const uxG = document.createElement("span"); uxG.className = "dm-uxg"; uxG.textContent = "300×250"; demo.appendChild(uxG);
+  const uxTip = document.createElement("span"); uxTip.className = "dm-uxtip"; demo.appendChild(uxTip);
+  function uxLeva(x, y, ruim, msg) {
+    uxG.style.transform = `translate(${x - 30}px,${y - 20}px)`; uxG.classList.toggle("ruim", !!ruim);
+    cursor.style.opacity = 1; cursor.style.transform = `translate(${x}px,${y}px)`;
+    if (msg != null) { uxTip.textContent = msg; uxTip.classList.toggle("ruim", !!ruim); uxTip.style.transform = `translate(${Math.min(x + 8, demo.clientWidth - 190)}px,${y + 58}px)`; uxTip.style.opacity = msg ? 1 : 0; }
   }
   const passaAba = async (nome, t) => { await clica(demo.querySelector(`[data-aba="${nome}"]`), t); prepara(nome, false); mostra(nome); await espera(450, t); };
 
@@ -593,6 +684,18 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
     }
   };
 
+  roteiro.ux = async t => {
+    const f = $("dm-uxf300"); await vai(f, t);
+    const [fx, fy] = pos(f); uxG.style.transition = "none"; uxLeva(fx, fy, false, ""); uxG.offsetWidth; uxG.style.transition = ""; uxG.style.opacity = 1;
+    $("dm-uxz").classList.add("dm-linha-on"); await espera(300, t);
+    const [tx, ty] = pos($("dm-uxtxt")); uxLeva(tx, ty - 4, true, "Fica por cima do texto da matéria"); await espera(1500, t);
+    const zr = $("dm-uxz").getBoundingClientRect(), dr = demo.getBoundingClientRect();
+    const zx = zr.left - dr.left + zr.width / 2, zy = zr.top - dr.top + 6;
+    uxLeva(zx, zy, false, "Cabe aqui: entre parágrafos"); await espera(1300, t);
+    uxTip.style.opacity = 0; uxG.style.opacity = 0; $("dm-uxz").className = "dm-uxz dm-aberta";
+    $("dm-ux-status").textContent = "Plano: 3 posições · 18% da página"; await espera(900, t);
+    await vai($("dm-ux-excel"), t); await espera(1300, t);
+  };
   async function roda(inicio, viaClique) {
     const t = ++token; let i = cenas.indexOf(inicio);
     try {
