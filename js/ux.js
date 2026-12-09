@@ -102,13 +102,31 @@ async function carregarCaptura(pagina){
   e.caps[pagina] = c && (c.desk || c.cel) ? c : null;
   if(box && ctx.pubId() === pid && e.pagina === pagina) render(box);
 }
+/* indicador de progresso estimado enquanto a análise roda (o serviço não informa o andamento real) */
+const ETAPAS = [[0, "Abrindo a página no computador"], [7, "Carregando imagens e anúncios"], [13, "Medindo textos, fotos e menus"], [19, "Abrindo a página no celular"], [27, "Montando a análise"]];
+let tProg = null;
+function progresso(){
+  clearInterval(tProg);
+  const tic = () => {
+    const e = E(); if(!e.analisando || !box){ clearInterval(tProg); return; }
+    const seg = (Date.now() - e.analiseIni) / 1000;
+    const pct = Math.min(95, 100 * (1 - Math.exp(-seg / 16)));
+    const i = ETAPAS.reduce((a, [t], j) => seg >= t ? j : a, 0);
+    const bi = box.querySelector("#ux-load-i"), et = box.querySelector("#ux-load-etapa"), sg = box.querySelector("#ux-load-seg");
+    if(bi) bi.style.width = pct.toFixed(1) + "%";
+    if(et) et.textContent = seg > 45 ? "Quase lá: algumas páginas demoram um pouco mais" : ETAPAS[i][1] + "…";
+    if(sg) sg.textContent = Math.floor(seg) + " s";
+    box.querySelectorAll(".ux-load-passos li").forEach(li => { const j = +li.dataset.i; li.className = j < i ? "feito" : j === i ? "atual" : ""; });
+  };
+  tic(); tProg = setInterval(tic, 250);
+}
 async function analisar(){
   const e = E(), pid = ctx.pubId(), pagina = e.pagina;
   if(window.SMARTREE_DEMO){ toast("No modo demonstração a análise de páginas reais fica desligada."); return; }
   if(e.analisando) return;
   let token = null; try{ const {data} = await ctx.sb.auth.getSession(); token = data && data.session && data.session.access_token; }catch(err){}
   if(!token){ e.msg = "Não foi possível analisar: entre de novo na plataforma."; render(box); return; }
-  e.analisando = true; e.msg = ""; render(box);
+  e.analisando = true; e.analiseIni = Date.now(); e.msg = ""; render(box); progresso();
   let resp = null, erro = "";
   try{
     const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 90000);
@@ -117,7 +135,7 @@ async function analisar(){
     const j = await r.json().catch(() => ({}));
     if(r.ok && j.ok) resp = j; else erro = j.msg || "Não foi possível analisar a página agora.";
   }catch(err){ erro = err && err.name === "AbortError" ? "A página demorou demais para abrir. Tente de novo." : "O serviço de análise não respondeu. Confira se ele já foi configurado na Cloudflare."; }
-  e.analisando = false;
+  e.analisando = false; clearInterval(tProg);
   if(!resp){ e.msg = "Não foi possível analisar: " + erro.replace(/^Não foi possível analisar[^:]*:?\s*/i, ""); if(ctx.pubId() === pid) render(box); return; }
   const cap = {desk: resp.desk || null, cel: resp.cel || null};
   e.caps[pagina] = cap; e.planos[pagina] = {desk:[], cel:[]}; e.sujo = true;
@@ -146,8 +164,9 @@ function render(b){
       <aside class="panel ux-fmts"><h3>Formatos padrão</h3><p class="note">Clique e arraste para a página.</p>
         <div class="ux-lista-f">${FORMATOS.map(f => { const s = Math.min(54/f.w, 40/f.h), off = f.w > (cel ? 343 : 1000); return `<div class="ux-fmt${off ? " off" : ""}" data-uxf="${f.id}" role="button" tabindex="0" aria-label="${f.nome} ${f.w} por ${f.h}"><span class="ux-mini"><i style="width:${Math.max(6, f.w*s)}px;height:${Math.max(4, f.h*s)}px"></i></span><span><b>${f.nome}</b><small>${f.w}×${f.h}${off ? " · não cabe" : ""}</small></span></div>`; }).join("")}</div></aside>
       <section class="ux-palco" aria-label="Página">
+        ${e.analisando ? `<div class="ux-load" role="status" aria-live="polite"><div class="ux-load-card"><span class="ux-spin" aria-hidden="true"></span><b id="ux-load-etapa">${ETAPAS[0][1]}</b><span class="ux-load-sub">Analisando ${esc(e.pagina)}. Costuma levar de 15 a 40 segundos. A página aparece aqui assim que ficar pronta.</span><span class="ux-load-barra"><i id="ux-load-i"></i></span><span class="ux-load-seg" id="ux-load-seg">0 s</span><ol class="ux-load-passos">${ETAPAS.map(([, t], i) => `<li data-i="${i}">${t}</li>`).join("")}</ol></div></div>` : ""}
         <div class="ux-nav"><i></i><i></i><i></i><span>${esc(e.pagina)}</span></div>
-        ${cap ? "" : `<div class="ux-faixa-aviso">${e.analisando ? "Abrindo a página no computador e no celular… costuma levar de 15 a 40 segundos." : e.caps[e.pagina] === "carregando" ? "Carregando a análise salva…" : `Página de exemplo. Clique em <b>Analisar página</b> para carregar ${esc(e.pagina)}.`}</div>`}
+        ${cap ? "" : `<div class="ux-faixa-aviso">${e.analisando ? "Analisando a página…" : e.caps[e.pagina] === "carregando" ? "Carregando a análise salva…" : `Página de exemplo. Clique em <b>Analisar página</b> para carregar ${esc(e.pagina)}.`}</div>`}
         <div class="ux-caixa${e.analisando ? " ux-carregando" : ""}" id="ux-caixa"><div class="ux-escala" id="ux-escala">${cap ? paginaRealHtml(cap) : paginaHtml()}</div></div>
         <p class="note ux-aviso">${cap ? `Analisada em ${esc(fmtQuando(cap.em))}. <label class="ux-mostra"><input type="checkbox" id="ux-mostrar" ${e.mostrar ? "checked" : ""}> Mostrar o que a análise encontrou</label>` : capT ? "A análise desta página não trouxe a versão para este dispositivo." : "Exemplo com a sua marca: as regras são as mesmas da página real."}</p>
       </section>
