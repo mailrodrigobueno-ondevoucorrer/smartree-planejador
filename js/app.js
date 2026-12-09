@@ -79,18 +79,19 @@ const curPub = () => S.publishers[S.pubId] || null;
 const papel = () => S.role==="admin" && S.preview ? "publisher" : S.role;
 const ehAdmin = () => papel()==="admin";
 /* módulo de cada publisher: "planejador" (propostas comerciais) ou "analise" (análise de receita por bloco) */
-const moduloDe = p => ["analise","social"].includes(p && p.modulo) ? p.modulo : "planejador";
+const moduloDe = p => ["analise","social","ux"].includes(p && p.modulo) ? p.modulo : "planejador";
 /* produto combinado: o cliente contrata um ou mais módulos; cada usuário tem um perfil */
-const MODULOS = ["planejador","analise","social"];
+const MODULOS = ["planejador","analise","social","ux"];
 const modulosDe = p => { const m = p && Array.isArray(p.modulos) ? MODULOS.filter(x => p.modulos.includes(x)) : []; return m.length ? m : [moduloDe(p)]; };
 const PERFIS = {master:{nome:"Master", mods:MODULOS, txt:"vê todos os módulos contratados e gerencia a equipe"}, comercial:{nome:"Comercial", mods:["planejador"], txt:"propostas comerciais"}, bi:{nome:"BI", mods:["analise"], txt:"análise de receita"}, marketing:{nome:"Marketing", mods:["social"], txt:"social listening"}};
-const VIEWS_MOD = {planejador:["planejar","salvos"], analise:["analise"], social:["social"]};
-const MOD_DA_VIEW = {planejar:"planejador", salvos:"planejador", analise:"analise", social:"social"};
+const VIEWS_MOD = {planejador:["planejar","salvos"], analise:["analise"], social:["social"], ux:["ux"]};
+const MOD_DA_VIEW = {planejar:"planejador", salvos:"planejador", analise:"analise", social:"social", ux:"ux"};
 const meuPerfil = () => S.role==="admin" ? (S.preview ? (S.previewPerfil || "master") : "admin") : (PERFIS[S.perfilAcesso] ? S.perfilAcesso : "master");
 const nomeSistema = p => { const m = modulosDe(p); return m.length > 1 ? "Plataforma SmarTree" : NOME_MODULO[m[0]]; };
 const modsVisiveis = p => { const m = modulosDe(p), pf = meuPerfil(); return pf==="admin" ? m : m.filter(x => PERFIS[pf].mods.includes(x)); };
-const NOME_MODULO = {planejador:"Planejador de Propostas", analise:"Análise de Receita", social:"Social Listening"};
+const NOME_MODULO = {planejador:"Planejador de Propostas", analise:"Análise de Receita", social:"Social Listening", ux:"UX"};
 const SL = window.SmarTreeSocial ? window.SmarTreeSocial({esc, NUM, norm, get sb(){ return sb; }, get sbUrl(){ return SB_URL; }, get sbKey(){ return SB_KEY; }, pubId: () => S.pubId, pub: curPub, admin: ehAdmin, draft: () => S.draft, sujo: () => marcarSujo()}) : null;
+const UXM = window.SmarTreeUX ? window.SmarTreeUX({esc, get sb(){ return sb; }, pubId: () => S.pubId, pub: curPub, admin: ehAdmin}) : null;
 const AN = window.SmarTreeAnalise ? window.SmarTreeAnalise({esc, BRL, NUM, norm, lerArquivo: f => lerArquivo(f), get sb(){ return sb; }, get sbUrl(){ return SB_URL; }, get sbKey(){ return SB_KEY; },
   pubId: () => S.pubId, pub: curPub, admin: ehAdmin, salvar: (filename, data) => S.dl.save({filename, data})}) : null;
 const CAMPOS_PUBLICOS = ["modulo","nome","dominio","deducao","tetoOcupacao","premioGeo","premioSeg","formatos","segmentos","inventario","marca","cpmValidado","pageviewsMes"];
@@ -456,16 +457,17 @@ function render(){
   renderHeader();
   const mods = gate ? [] : modsVisiveis(curPub());
   const vistas = mods.flatMap(m => VIEWS_MOD[m]).concat(pr==="admin" ? ["publisher","usuarios"] : meuPerfil()==="master" ? ["equipe"] : []);
-  if(!gate && !vistas.length){ for(const v of ["planejar","salvos","analise","social","equipe","publisher","usuarios"]){ $("#view-"+v).hidden = true; $("#tab-"+v).hidden = true; } $("#view-acesso").hidden = false; $("#tabs").hidden = true;
+  if(!gate && !vistas.length){ for(const v of ["planejar","salvos","analise","social","ux","equipe","publisher","usuarios"]){ $("#view-"+v).hidden = true; $("#tab-"+v).hidden = true; } $("#view-acesso").hidden = false; $("#tabs").hidden = true;
     $("#view-acesso").innerHTML = `<div class="panel empty">Seu perfil não tem acesso a nenhum dos módulos contratados por ${esc((curPub()||{}).nome||"sua empresa")}. Fale com o responsável (perfil Master) da sua empresa.</div>`; return; }
   if(!gate && !vistas.includes(S.view)) S.view = vistas[0];
-  for(const v of ["planejar","salvos","analise","social","equipe","publisher","usuarios"]){ $("#view-"+v).hidden = gate || S.view!==v; const tb = $("#tab-"+v); tb.hidden = !vistas.includes(v); tb.setAttribute("aria-selected", S.view===v ? "true":"false"); }
+  for(const v of ["planejar","salvos","analise","social","ux","equipe","publisher","usuarios"]){ $("#view-"+v).hidden = gate || S.view!==v; const tb = $("#tab-"+v); tb.hidden = !vistas.includes(v); tb.setAttribute("aria-selected", S.view===v ? "true":"false"); }
   $("#view-acesso").hidden = !gate; $("#tabs").hidden = gate;
   if(gate){ renderAcesso(); return; }
   if(S.view==="planejar") renderResult();
   if(S.view==="salvos") renderSalvos();
   if(S.view==="analise" && AN) AN.render($("#view-analise"));
   if(S.view==="social" && SL) SL.render($("#view-social"));
+  if(S.view==="ux" && UXM) UXM.render($("#view-ux"));
   if(S.view==="publisher") renderPublisher();
   if(S.view==="usuarios") renderUsuarios();
   if(S.view==="equipe") renderEquipe();
@@ -480,7 +482,7 @@ function renderHeader(){
   const modH = logado && MOD_DA_VIEW[S.view] ? MOD_DA_VIEW[S.view] : modsH[0] || "planejador";
   const tituloH = modsH.length > 1 && !(logado && MOD_DA_VIEW[S.view]) ? "Plataforma SmarTree" : NOME_MODULO[modH];
   $("#app-titulo").textContent = tituloH; document.title = "SmarTree · " + tituloH;
-  $("#brand-sub").textContent = modH==="social" ? (pub && ["admin","publisher"].includes(pr) ? `Instagram, TikTok, Facebook e hashtags · ${pub.nome}` : "Instagram, TikTok, Facebook e hashtags") : modH==="analise" ? (pub && ["admin","publisher"].includes(pr) ? `Receita por bloco de anúncio · ${pub.nome}` : "Receita por bloco de anúncio · dados do GAM") : pr==="publisher" && pub ? `Propostas comerciais · ${pub.nome}` : "Formatos, praças e segmentos · inventário do GAM";
+  $("#brand-sub").textContent = modH==="ux" ? (pub && ["admin","publisher"].includes(pr) ? `Validador de posições de anúncio · ${pub.nome}` : "Validador de posições de anúncio") : modH==="social" ? (pub && ["admin","publisher"].includes(pr) ? `Instagram, TikTok, Facebook e hashtags · ${pub.nome}` : "Instagram, TikTok, Facebook e hashtags") : modH==="analise" ? (pub && ["admin","publisher"].includes(pr) ? `Receita por bloco de anúncio · ${pub.nome}` : "Receita por bloco de anúncio · dados do GAM") : pr==="publisher" && pub ? `Propostas comerciais · ${pub.nome}` : "Formatos, praças e segmentos · inventário do GAM";
   $("#previewbar").hidden = !(S.role==="admin" && S.preview);
   if(S.role==="admin" && S.preview) $("#preview-txt").textContent = `Visualizando como um usuário ${PERFIS[S.previewPerfil||"master"].nome} de ${pub ? pub.nome : "publisher"} vê o sistema.`;
   const uc = $("#userchip");
@@ -1853,7 +1855,7 @@ document.addEventListener("change", e => {
   if(t.id==="f-imps"){ const v = parseInt(String(t.value).replace(/\D/g,""), 10); t.value = v ? NUM.format(v) : ""; return; }
   if(t.id==="pub-select"){
     if(t.value==="__novo"){ S.creating = true; S.view = "publisher"; render(); return; }
-    S.pubId = t.value; lsSet("pp:pub", S.pubId); if(AN) AN.limpar(); if(SL) SL.limpar(); S.mix = {}; S.cpm = {}; S.segs = new Set(); S.modoSeg = "todos"; S.fmtsSel = null; S.imp = null; S.dirty = false; S.creating = false; S.pubMsg = ""; S.saveMsg = "";
+    S.pubId = t.value; lsSet("pp:pub", S.pubId); if(AN) AN.limpar(); if(SL) SL.limpar(); if(UXM) UXM.limpar(); S.mix = {}; S.cpm = {}; S.segs = new Set(); S.modoSeg = "todos"; S.fmtsSel = null; S.imp = null; S.dirty = false; S.creating = false; S.pubMsg = ""; S.saveMsg = "";
     renderMix(); atualizarHints(); render(); return;
   }
   if(t.id==="preview-perfil" && t.value){ S.preview = true; S.previewPerfil = t.value; S.view = ""; render(); return; }

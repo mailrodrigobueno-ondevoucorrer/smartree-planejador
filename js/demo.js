@@ -131,7 +131,7 @@
   const IMPS_DIA = {display:1150000, diferenciado:420000, video:38000};
   const porFormatoUF = {}; const totPop = Object.values(UF_POP).reduce((a,b)=>a+b,0);
   for(const f of FORMATOS){ porFormatoUF[f.id] = {}; for(const [uf, p] of Object.entries(UF_POP)) porFormatoUF[f.id][uf] = Math.round(IMPS_DIA[f.id] * p / totPop); }
-  const PUB = {nome:"Portal Exemplo", dominio:"portalexemplo.com.br", modulos:["planejador","analise","social"], modulo:"planejador",
+  const PUB = {nome:"Portal Exemplo", dominio:"portalexemplo.com.br", modulos:["planejador","analise","social","ux"], modulo:"planejador",
     marca:{cor:"#1F5FAD", logoUrl:"", logoAsset:"", logoArquivo:""}, formatos:FORMATOS, segmentos:[], deducao:20, tetoOcupacao:30, premioGeo:0, premioSeg:0,
     cpmValidado:true, pageviewsMes:24000000, ignorar:[],
     inventario:{fonte:"gam", porFormatoUF, porFormatoUFSeg:null, importadoEm:new Date().toISOString(), dias:28, totalPeriodo:Math.round(Object.values(IMPS_DIA).reduce((a,b)=>a+b,0)*28), semRegiaoPct:0.03, arquivo:"demonstracao.csv"},
@@ -143,7 +143,7 @@
     perfis:[{id:USER.id, email:USER.email, nome:"Visitante", empresa:"Portal Exemplo", admin:false, criado_em:agora}],
     publishers:[{id:"demo", dados:PUB}],
     acessos:[{user_id:USER.id, publisher_id:"demo", perfil:"master", concedido_em:agora}],
-    propostas:[], convites:[], integracoes:[],
+    propostas:[], convites:[], integracoes:[], ux_planos:[],
     analise_bases:[{publisher_id:"demo", dados:gerarBI(), atualizado_em:agora}],
     social_bases:[{publisher_id:"demo", dados:gerarSocial(), atualizado_em:agora}]
   };

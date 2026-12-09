@@ -10,6 +10,7 @@
     social: '<path d="M21 12a9 9 0 1 1-4-7.5"/><path d="M21 4v5h-5"/><circle cx="12" cy="12" r="3"/>',
     equipe: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
     publisher: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+    ux: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M14 9v12"/><path d="M6 13h5M6 16h5"/>',
     usuarios: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     baixar: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
     salvar: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>',
@@ -30,7 +31,7 @@
     "Regras de preço sugeridas": "Pisos sugeridos",
     "Frequência × engajamento": "Frequência e engajamento"
   };
-  const NOME_VIEW = {planejar:"Nova proposta", salvos:"Propostas salvas", analise:"Análise de receita", social:"Social listening", equipe:"Equipe", publisher:"Configurar publisher", usuarios:"Usuários"};
+  const NOME_VIEW = {planejar:"Nova proposta", salvos:"Propostas salvas", analise:"Análise de receita", social:"Social listening", ux:"Validador de posições", equipe:"Equipe", publisher:"Configurar publisher", usuarios:"Usuários"};
   const ativo = () => document.documentElement.classList.contains("ui2");
 
   function icones(){
@@ -89,7 +90,7 @@
   const SECOES_SL = [["overview","Overview"],["concorrentes","Concorrentes"],["performance","Performance"],["publicacoes","Análise de publicações"]];
   const SECOES_AN = [["overview","Overview"],["potencial","Potencial de receita"],["desempenho","Desempenho"],["sazonalidade","Sazonalidade"],["blocos","Desempenho por blocos"],["pisos","Regras de preço"]];
   const SUBS = [["analise", "ansec", SECOES_AN], ["social", "slsec", SECOES_SL]];
-  const GRUPOS = [["Comercial", ["planejar","salvos"]], ["BI", ["analise"]], ["Social listening", ["social"]], ["Gestão", ["equipe","publisher","usuarios"]]];
+  const GRUPOS = [["Comercial", ["planejar","salvos"]], ["BI", ["analise"]], ["Social listening", ["social"]], ["UX", ["ux"]], ["Gestão", ["equipe","publisher","usuarios"]]];
   const GRUPO_DE = {}; GRUPOS.forEach(([g, vs]) => vs.forEach(v => GRUPO_DE[v] = g));
   function ui3(){
     const tabs = document.getElementById("tabs"), ligado = document.documentElement.classList.contains("ui3");
