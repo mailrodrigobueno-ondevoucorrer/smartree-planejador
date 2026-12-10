@@ -68,14 +68,26 @@ const rodape = () => (E().cfg && E().cfg.rodape) || "Rua Joaquim Roseira, 107 ·
 const cidadeDoc = () => (E().cfg && E().cfg.cidade) || "São Paulo";
 const nomeCliente = () => (ctx.pub() || {}).nome || "Empresa";
 
+const CHIP = {aberto:"warn", resolvido:"ok", enviado:"accent", aprovado:"sv-apr", executado:"ok"};
+const chip = (t, s) => `<span class="chip ${CHIP[s] || ""}">${TIPOS[t].status[s] || esc(s)}</span>`;
+const erroCargaHtml = () => E().erroCarga ? `<div class="sv-aviso bad">Não foi possível carregar os dados do módulo.${ctx.admin() ? " Confira se a migração 014_servicos.sql foi rodada no Supabase." : ""}</div>` : "";
+const secHead = (n, h, sub) => `<header class="sv-sec-h"><span class="sv-n">${n}</span><div><h3>${h}</h3>${sub ? `<p class="note">${sub}</p>` : ""}</div></header>`;
+
 function renderForm(){
   const e = E(), t = tipo, T = TIPOS[t], orc = t === "orc", edit = e.editando[t] ? e.dados[t].find(o => o.id === e.editando[t]) : null;
+  const st0 = edit ? edit.status : T.ini, ab = edit ? abertura(edit) : null;
+  const titulo = edit ? `${fmtNum(t, edit.numero)} · ${esc(edit.nome || "")}` : (orc ? "Novo orçamento" : "Nova ordem de serviço");
+  const sub = edit ? `${orc ? "Aberto" : "Aberta"} em ${String(ab.dia).padStart(2,"0")}/${String(ab.mes+1).padStart(2,"0")}/${ab.ano}${ehMaster() && edit.criadoPor && e.nomes[edit.criadoPor] ? ` por ${esc(e.nomes[edit.criadoPor])}` : ""}` : `Preencha os dados e salve. O número ${orc ? "do orçamento" : "da OS"} é gerado automaticamente.`;
+  const emailTxt = edit ? (edit.emailEnviado ? "Enviada" + (orc ? "" : "s") : "Não enviada" + (orc ? "" : "s")) : "Sai ao salvar";
   box.innerHTML = `<div class="sv">
-    ${e.erroCarga ? `<div class="status bad">Não foi possível carregar os dados do módulo.${ctx.admin() ? " Confira se a migração 014_servicos.sql foi rodada no Supabase." : ""}</div>` : ""}
-    <form class="sv-folha" id="sv-form" novalidate autocomplete="off">
-      <div class="sv-cab"><div><h1>${T.nome}</h1><p>${esc(nomeCliente())}</p></div>
-        <div class="sv-num"><small>${T.numrot}</small><b id="sv-num">${fmtNum(t, edit ? edit.numero : proximo(t))}</b><br><span class="sv-st ${esc(edit ? edit.status : T.ini)}">${T.status[edit ? edit.status : T.ini]}</span></div></div>
-      <div class="sv-bloco"><h2><i>1</i>Cliente e problema</h2><div class="sv-grade">
+    ${erroCargaHtml()}
+    <div class="result-head sv-head"><div class="sv-tit"><h2>${titulo}</h2><p class="note">${sub}</p></div>
+      <div class="actions"><button type="button" class="btn" id="sv-b-branco">${edit ? (orc ? "Novo orçamento" : "Nova OS") : "Limpar"}</button>
+        <button type="button" class="btn" id="sv-b-pdf" ${edit ? "" : "hidden"}>Baixar PDF</button>
+        <button type="button" class="btn" id="sv-b-email" ${edit ? "" : "hidden"}>${edit && edit.emailEnviado ? "Reenviar" : "Enviar"} ${orc ? "cópia" : "cópias"}</button></div></div>
+    <form class="sv-lay" id="sv-form" novalidate autocomplete="off">
+    <div class="panel sv-folha">
+      <section class="sv-bloco">${secHead(1, "Cliente e problema", orc ? "Quem pediu o orçamento e o que precisa ser feito." : "Quem pediu o serviço e o que aconteceu.")}<div class="sv-grade">
         ${campo("nome","Nome",4,true,'maxlength="120"')}${campo("solicitante","Solicitante",2,true,'maxlength="80"')}
         ${campo("endereco","Endereço",4,true,'maxlength="160"')}${campo("bairro","Bairro",2,false,'maxlength="80"')}
         ${campo("cidade","Cidade",3,false,'maxlength="80"')}
@@ -83,29 +95,35 @@ function renderForm(){
         ${campo("telefone","Telefone",2,true,'inputmode="tel" maxlength="16" placeholder="(11) 91234-5678"')}
         ${campo("email","E-mail do contratante",6,true,'type="email" maxlength="120" placeholder="Para enviar a cópia"')}
         <div class="sv-f c6"><label for="sv-problema">Descrição do problema <span class="ob">*</span></label><textarea id="sv-problema" class="in" rows="3" maxlength="500"></textarea><span class="sv-cont" data-cont="problema"></span></div>
-      </div></div>
-      <div class="sv-bloco"><h2><i>2</i>Agendamento</h2><div class="sv-grade">
+      </div></section>
+      <section class="sv-bloco">${secHead(2, "Agendamento")}<div class="sv-grade">
         ${campo("atendente","Atendente",3,false,'maxlength="80"')}${campo("tecnico","Técnico responsável",3,true,'maxlength="80"')}
         ${campo("dataServico", orc ? "Data da visita" : "Data do serviço",3,true,'type="date"')}${campo("horario","Horário",3,false,'type="time"')}
-      </div></div>
-      <div class="sv-bloco"><h2><i>3</i>${orc ? "Proposta" : "Atendimento"}</h2><div class="sv-grade">
+      </div></section>
+      <section class="sv-bloco">${secHead(3, orc ? "Proposta" : "Atendimento")}<div class="sv-grade">
         <div class="sv-f c6"><span class="lb">Tipo</span><div class="sv-chk"><label><input type="checkbox" id="sv-garantia"> Garantia</label><label><input type="checkbox" id="sv-contrato"> Contrato</label>${orc ? "" : '<label><input type="checkbox" id="sv-execucao"> Em execução</label>'}</div></div>
         <div class="sv-f c6"><label for="sv-atendimento">${orc ? "Descrição do serviço proposto" : "Descrição do atendimento"}</label><textarea id="sv-atendimento" class="in" rows="7" maxlength="1000"></textarea><span class="sv-cont" data-cont="atendimento"></span></div>
         <div class="sv-f c6"><label for="sv-obs">Observações</label><textarea id="sv-obs" class="in" rows="4" maxlength="500"></textarea><span class="sv-cont" data-cont="obs"></span></div>
         ${orc ? `<div class="sv-f c3"><label for="sv-valor">Valor do orçamento <span class="ob">*</span></label><input id="sv-valor" class="in" inputmode="numeric" placeholder="R$ 0,00"></div>
         <div class="sv-f c3"><label for="sv-validade">Validade da proposta</label><select id="sv-validade" class="in"><option value="7">7 dias</option><option value="15">15 dias</option><option value="30">30 dias</option></select></div>` : ""}
-      </div></div>
-      <div class="sv-bloco"><div class="sv-data"><span>${esc(cidadeDoc())},</span><input id="sv-dia" class="in" inputmode="numeric" maxlength="2" aria-label="Dia"><span>de</span><select id="sv-mes" class="in" aria-label="Mês">${MESES.map((m, i) => `<option value="${i}">${m}</option>`).join("")}</select><span>de <b id="sv-ano"></b></span></div>
-        ${orc ? "" : `<div class="sv-assin">${pad("tecnico","Técnico responsável")}${pad("contratante","Assinatura do contratante")}</div>`}</div>
-      <div class="sv-acoes">
-        <button type="button" class="btn" id="sv-b-branco">Em branco</button>
-        <button type="button" class="btn" id="sv-b-pdf" ${edit ? "" : "hidden"}>Baixar PDF</button>
-        <button type="button" class="btn" id="sv-b-email" ${edit ? "" : "hidden"}>${edit && edit.emailEnviado ? "Reenviar" : "Enviar"} ${orc ? "cópia por e-mail" : "cópias por e-mail"}</button>
-        <button type="submit" class="btn primary" id="sv-b-salvar">${edit ? "Salvar alterações" : (orc ? "Salvar orçamento" : "Salvar ordem de serviço")}</button>
-      </div>
-      <div class="sv-rodape">${esc(rodape())}</div>
+      </div></section>
+      <section class="sv-bloco">${secHead(4, orc ? "Data do documento" : "Data e assinaturas", orc ? "" : "O técnico e o contratante assinam com o dedo na tela.")}
+        <div class="sv-data"><span>${esc(cidadeDoc())},</span><input id="sv-dia" class="in" inputmode="numeric" maxlength="2" aria-label="Dia"><span>de</span><select id="sv-mes" class="in" aria-label="Mês">${MESES.map((m, i) => `<option value="${i}">${m}</option>`).join("")}</select><span>de <b id="sv-ano"></b></span></div>
+        ${orc ? "" : `<div class="sv-assin">${pad("tecnico","Técnico responsável")}${pad("contratante","Assinatura do contratante")}</div>`}</section>
+    </div>
+    <aside class="panel sv-lado">
+      <div class="sv-lado-k">${T.numrot}</div>
+      <div class="sv-lado-num"><b id="sv-num">${fmtNum(t, edit ? edit.numero : proximo(t))}</b>${chip(t, st0)}</div>
+      <dl class="sv-dl">
+        ${orc ? `<div><dt>Valor</dt><dd id="sv-r-valor">—</dd></div>` : `<div><dt>Assinaturas</dt><dd id="sv-r-assin">0 de 2</dd></div>`}
+        <div><dt>${orc ? "Cópia por e-mail" : "Cópias por e-mail"}</dt><dd>${emailTxt}</dd></div>
+      </dl>
+      <button type="submit" class="btn primary sv-salvar" id="sv-b-salvar">${edit ? "Salvar alterações" : (orc ? "Salvar orçamento" : "Salvar ordem de serviço")}</button>
+      <div id="sv-msg">${e.msg ? `<div class="sv-aviso ${e.msg[1]}">${esc(e.msg[0])}</div>` : ""}</div>
+      <p class="note">${orc ? "Ao salvar, o PDF vai por e-mail para a empresa e para o contratante." : "Com as duas assinaturas, o PDF vai por e-mail para a empresa e para o contratante ao salvar."}</p>
+      <div class="sv-rod"><span>Rodapé do documento</span>${esc(rodape())}</div>
+    </aside>
     </form>
-    <div id="sv-msg">${e.msg ? `<div class="status ${e.msg[1]}">${esc(e.msg[0])}</div>` : ""}</div>
   </div>`;
   e.msg = null;
   preenche(edit);
@@ -131,14 +149,18 @@ function preenche(o){
 }
 function contadores(){ box.querySelectorAll("[data-cont]").forEach(s => { const t = $f(s.dataset.cont), n = t.value.length, max = +t.maxLength; s.textContent = `${n} de ${max} caracteres`; s.classList.toggle("limite", n >= max * 0.9); }); }
 const prontaEmail = () => { const e = E(); return !!e.editando[tipo] && (tipo === "orc" || !!(assin.tecnico && assin.contratante)); };
-function botoes(){ const b = $f("b-email"); if(b){ b.disabled = !prontaEmail(); b.title = prontaEmail() ? "" : "Faltam as duas assinaturas"; } }
+function botoes(){
+  const b = $f("b-email"); if(b){ b.disabled = !prontaEmail(); b.title = prontaEmail() ? "" : "Faltam as duas assinaturas"; }
+  const ra = $f("r-assin"); if(ra){ const n = (assin.tecnico ? 1 : 0) + (assin.contratante ? 1 : 0); ra.textContent = `${n} de 2`; ra.className = n === 2 ? "ok" : ""; }
+  const rv = $f("r-valor"); if(rv) rv.textContent = valorC ? brl(valorC) : "—";
+}
 
 function ligaForm(){
   const e = E();
   ["problema","atendimento","obs"].forEach(id => $f(id).addEventListener("input", contadores));
   $f("telefone").addEventListener("input", ev => { const d = ev.target.value.replace(/\D/g, "").slice(0, 11); ev.target.value = d.length > 6 ? `(${d.slice(0,2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}` : d.length > 2 ? `(${d.slice(0,2)}) ${d.slice(2)}` : d; });
   $f("dia").addEventListener("input", ev => { ev.target.value = ev.target.value.replace(/\D/g, "").slice(0, 2); });
-  if($f("valor")) $f("valor").addEventListener("input", ev => { valorC = +ev.target.value.replace(/\D/g, "").slice(0, 11) || 0; ev.target.value = valorC ? brl(valorC) : ""; });
+  if($f("valor")) $f("valor").addEventListener("input", ev => { valorC = +ev.target.value.replace(/\D/g, "").slice(0, 11) || 0; ev.target.value = valorC ? brl(valorC) : ""; botoes(); });
   box.querySelectorAll(".sv-pad").forEach(ligaPad);
   $f("b-branco").onclick = () => { e.editando[tipo] = null; renderForm(); };
   $f("b-pdf").onclick = baixarPdf;
@@ -179,7 +201,7 @@ function valida(){
   if(primeiro){ primeiro.focus(); primeiro.scrollIntoView({block:"center", behavior:"smooth"}); }
   return !primeiro;
 }
-const msg = (txt, cls) => { const m = box.querySelector("#sv-msg"); if(m) m.innerHTML = `<div class="status ${cls}">${esc(txt)}</div>`; };
+const msg = (txt, cls) => { const m = box.querySelector("#sv-msg"); if(m) m.innerHTML = `<div class="sv-aviso ${cls}">${esc(txt)}</div>`; };
 async function salvar(ev){
   ev.preventDefault();
   if(!valida()){ msg("Preencha os campos marcados em vermelho.", "bad"); return; }
@@ -275,7 +297,7 @@ async function enviarEmail(){
   const b = $f("b-email"); b.disabled = true; b.textContent = "Enviando…";
   try{ await disparar(t, o, e.editando[t]); msg(`Cópia de ${fmtNum(t, o.numero)} enviada para ${destino} e ${o.email}.`, "ok"); }
   catch(err){ msg("Não foi possível enviar agora. Tente de novo em alguns minutos.", "bad"); }
-  b.disabled = false; b.textContent = t === "orc" ? "Reenviar cópia por e-mail" : "Reenviar cópias por e-mail"; botoes();
+  b.disabled = false; b.textContent = t === "orc" ? "Reenviar cópia" : "Reenviar cópias"; botoes();
 }
 
 /* ---------- listas ---------- */
@@ -283,32 +305,43 @@ function renderLista(){
   const e = E(), t = tipo, T = TIPOS[t], a = e.dados[t], mst = ehMaster();
   const q = e.busca.trim().toLowerCase();
   const vis = a.filter(o => (e.filtro === "todas" || o.status === e.filtro) && (!q || [o.nome, o.bairro, o.tecnico, o.solicitante, fmtNum(t, o.numero), o.cidade].join(" ").toLowerCase().includes(q))).sort((x, y) => (y.numero || 0) - (x.numero || 0));
-  const kpis = Object.keys(T.status).map(k => `<div class="sv-kpi"><small>${PLURAL[k]}</small><b>${a.filter(o => o.status === k).length}</b></div>`).join("") + `<div class="sv-kpi"><small>Total</small><b>${a.length}</b></div>`;
+  const orc = t === "orc", tot = soma => brl(soma);
+  const kpis = Object.keys(T.status).map(k => `<div class="card"><span class="k">${PLURAL[k]}</span><span class="v">${a.filter(o => o.status === k).length}</span></div>`).join("")
+    + `<div class="card"><span class="k">${orc ? "Valor em orçamentos" : "Total"}</span><span class="v">${orc ? tot(a.reduce((s, o) => s + (+o.valorCentavos || 0), 0)) : a.length}</span></div>`;
+  const vazio = txt => `<div class="sv-vazio">${txt}</div>`;
+  const cab = orc ? ["Nº","Cliente","Aberto em","Técnico","Valor","E-mail","Status",""] : ["Nº","Cliente","Data do serviço","Técnico","Assinaturas","E-mail","Status",""];
   box.innerHTML = `<div class="sv">
-    ${e.erroCarga ? `<div class="status bad">Não foi possível carregar os dados do módulo.${ctx.admin() ? " Confira se a migração 014_servicos.sql foi rodada no Supabase." : ""}</div>` : ""}
-    <div class="sv-kpis" style="grid-template-columns:repeat(${Object.keys(T.status).length + 1},minmax(0,1fr))">${kpis}</div>
+    ${erroCargaHtml()}
+    <div class="result-head sv-head"><div class="sv-tit"><h2>${orc ? "Orçamentos" : "Ordens de serviço"}</h2><p class="note">${a.length ? `${a.length} ${orc ? (a.length === 1 ? "orçamento" : "orçamentos") : (a.length === 1 ? "ordem de serviço" : "ordens de serviço")} · ${esc(nomeCliente())}` : esc(nomeCliente())}</p></div>
+      <div class="actions"><button type="button" class="btn primary" id="sv-novo">${orc ? "Novo orçamento" : "Nova OS"}</button></div></div>
+    <div class="cards">${kpis}</div>
     <div class="sv-filtros"><input id="sv-busca" class="in" type="search" placeholder="Buscar por cliente, bairro, técnico ou nº" value="${esc(e.busca)}" aria-label="Buscar">
-      <div class="seg" role="group" aria-label="Filtro de status">${[["todas", t === "os" ? "Todas" : "Todos"], ...Object.keys(T.status).map(k => [k, PLURAL[k]])].map(([k, n]) => `<button type="button" data-svfiltro="${k}" aria-pressed="${e.filtro === k}">${n}</button>`).join("")}</div></div>
-    <div class="sv-lista">${!e.carregado ? `<div class="sv-vazio">Carregando…</div>` : !a.length ? `<div class="sv-vazio">${t === "os" ? "Nenhuma ordem de serviço ainda. Crie a primeira em Nova OS." : "Nenhum orçamento ainda. Crie o primeiro em Novo orçamento."}</div>` : !vis.length ? `<div class="sv-vazio">Nada encontrado com esse filtro.</div>` : vis.map(o => item(t, o, mst)).join("")}</div>
+      <div class="an-dsem" role="group" aria-label="Filtro de status">${[["todas", orc ? "Todos" : "Todas"], ...Object.keys(T.status).map(k => [k, PLURAL[k]])].map(([k, n]) => `<button type="button" class="btn sm" data-svfiltro="${k}" aria-pressed="${e.filtro === k}">${n}</button>`).join("")}</div></div>
+    ${!e.carregado ? vazio("Carregando…") : !a.length ? vazio(orc ? "Nenhum orçamento ainda. Crie o primeiro em Novo orçamento." : "Nenhuma ordem de serviço ainda. Crie a primeira em Nova OS.") : !vis.length ? vazio("Nada encontrado com esse filtro.")
+      : `<div class="tablebox sv-lista"><table class="sv-tab"><thead><tr>${cab.map((c, i) => `<th${i === 4 && orc ? ' class="num"' : ""}>${c}</th>`).join("")}</tr></thead><tbody>${vis.map(o => item(t, o, mst)).join("")}</tbody></table></div>`}
   </div>`;
   const busca = box.querySelector("#sv-busca");
   busca.addEventListener("input", () => { e.busca = busca.value; const pos = busca.selectionStart; renderLista(); const nb = box.querySelector("#sv-busca"); nb.focus(); nb.setSelectionRange(pos, pos); });
   box.querySelectorAll("[data-svfiltro]").forEach(b => b.onclick = () => { e.filtro = b.dataset.svfiltro; renderLista(); });
-  box.querySelector(".sv-lista").onclick = acaoLista; poeNav();
+  box.querySelector("#sv-novo").onclick = () => { e.editando[t] = null; document.documentElement.dataset.svsec = orc ? "nova-orc" : "nova-os"; window.scrollTo(0, 0); };
+  const l = box.querySelector(".sv-lista"); if(l) l.onclick = acaoLista; poeNav();
 }
 function item(t, o, mst){
-  const e = E(), T = TIPOS[t], s = o.status, ab = abertura(o);
-  const acoes = t === "os" ? (s === "resolvido" ? [["aberto","Reabrir"]] : [["resolvido","Marcar resolvido"]])
+  const e = E(), s = o.status, ab = abertura(o), orc = t === "orc";
+  const acoes = !orc ? (s === "resolvido" ? [["aberto","Reabrir"]] : [["resolvido","Marcar resolvido"]])
     : (s === "enviado" ? [["aprovado","Marcar aprovado"]] : s === "aprovado" ? [["executado","Marcar executado"],["enviado","Voltar para enviado"]] : [["aprovado","Voltar para aprovado"]]);
-  const cls = s === "resolvido" || s === "executado" ? " res" : s === "aprovado" ? " apr" : "";
-  const info = t === "os" ? `${esc(fmtData(o.dataServico))}${o.horario ? " às " + esc(o.horario) : ""} · Técnico: ${esc(o.tecnico || "—")}${o.assinTecnico && o.assinContratante ? " · Assinada" : " · Sem assinaturas"}${o.emailEnviado ? " · Cópias enviadas" : ""}`
-    : `Aberto em ${String(ab.dia).padStart(2,"0")}/${String(ab.mes+1).padStart(2,"0")}/${ab.ano} · Técnico: ${esc(o.tecnico || "—")}${o.emailEnviado ? " · Cópia enviada" : " · Cópia não enviada"}`;
-  const quem = mst && o.criadoPor && e.nomes[o.criadoPor] ? `<p class="sv-quem">Criado por ${esc(e.nomes[o.criadoPor])}</p>` : "";
-  return `<article class="sv-item${cls}"><div><h3><span>${esc(fmtNum(t, o.numero))}</span>${esc(o.nome)}</h3><p>${esc([o.endereco, o.bairro, o.cidade].filter(Boolean).join(" · "))}</p><p>${info}</p>${quem}</div>
-    <div class="sv-dir"><span class="sv-st ${esc(s)}">${T.status[s] || esc(s)}</span>${t === "orc" ? `<span class="sv-valor">${brl(o.valorCentavos || 0)}</span>` : ""}</div>
-    <div class="sv-bt"><button type="button" class="btn sm" data-svabrir="${esc(o.id)}">Abrir</button>
-      ${mst ? acoes.map(([v, n], i) => `<button type="button" class="btn sm${i === 0 ? " sv-prim" : ""}" data-svstatus="${esc(o.id)}" data-v="${v}">${n}</button>`).join("") : ""}
-      ${mst ? (e.confirma === o.id ? `<button type="button" class="btn sm sv-perigo conf" data-svexcluir="${esc(o.id)}" data-ok="1">Confirmar exclusão</button><button type="button" class="btn sm" data-svcancela="1">Cancelar</button>` : `<button type="button" class="btn sm sv-perigo" data-svexcluir="${esc(o.id)}">Excluir</button>`) : ""}</div></article>`;
+  const quem = mst && o.criadoPor && e.nomes[o.criadoPor] ? ` · criado por ${esc(e.nomes[o.criadoPor])}` : "";
+  const assinada = o.assinTecnico && o.assinContratante;
+  const c3 = orc ? `${String(ab.dia).padStart(2,"0")}/${String(ab.mes+1).padStart(2,"0")}/${ab.ano}` : `${esc(fmtData(o.dataServico))}${o.horario ? `<small>${esc(o.horario)}</small>` : ""}`;
+  const c5 = orc ? `<td class="num" data-l="Valor"><b>${brl(o.valorCentavos || 0)}</b></td>` : `<td data-l="Assinaturas"><span class="chip ${assinada ? "ok" : ""}">${assinada ? "Assinada" : "Pendente"}</span></td>`;
+  return `<tr class="sv-item"><td data-l="Nº"><b class="sv-cod">${esc(fmtNum(t, o.numero))}</b></td>
+    <td data-l="Cliente" class="sv-cli"><b>${esc(o.nome)}</b><small>${esc([o.endereco, o.bairro, o.cidade].filter(Boolean).join(" · "))}${quem}</small></td>
+    <td data-l="${orc ? "Aberto em" : "Data do serviço"}">${c3}</td><td data-l="Técnico">${esc(o.tecnico || "—")}</td>${c5}
+    <td data-l="E-mail"><span class="sv-mail${o.emailEnviado ? " ok" : ""}">${o.emailEnviado ? "Enviado" : "Não enviado"}</span></td>
+    <td data-l="Status">${chip(t, s)}</td>
+    <td class="sv-bt"><button type="button" class="btn sm" data-svabrir="${esc(o.id)}">Abrir</button>
+      ${mst ? acoes.map(([v, n]) => `<button type="button" class="btn sm" data-svstatus="${esc(o.id)}" data-v="${v}">${n}</button>`).join("") : ""}
+      ${mst ? (e.confirma === o.id ? `<button type="button" class="btn sm danger sv-conf" data-svexcluir="${esc(o.id)}" data-ok="1">Confirmar exclusão</button><button type="button" class="btn sm" data-svcancela="1">Cancelar</button>` : `<button type="button" class="btn sm sv-excluir" data-svexcluir="${esc(o.id)}" aria-label="Excluir ${esc(fmtNum(t, o.numero))}">Excluir</button>`) : ""}</td></tr>`;
 }
 async function acaoLista(ev){
   const b = ev.target.closest("button"); if(!b) return; const e = E(), t = tipo;
@@ -337,44 +370,45 @@ function renderAnalises(){
   const e = E(), anos = new Set([hoje().d.getFullYear()]);
   ["os","orc"].forEach(t => e.dados[t].forEach(o => anos.add(abertura(o).ano)));
   const ano = e.ano || hoje().d.getFullYear(), cfg = e.cfg || {};
-  box.innerHTML = `<div class="sv">
-    <div class="sv-antopo"><p class="note">Ordens de serviço e orçamentos por mês de abertura.</p><label>Ano <select id="sv-ano-sel" class="in">${[...anos].sort((a, b) => b - a).map(a => `<option${a === ano ? " selected" : ""}>${a}</option>`).join("")}</select></label></div>
-    ${["os","orc"].map(t => `<div class="panel sv-painel"><h3>${t === "os" ? "Ordens de serviço" : "Orçamentos"}</h3><p class="note" id="sv-${t}-sub"></p><div class="sv-kpis2" id="sv-${t}-kpis"></div><div class="sv-leg">${CORES[t].map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div><div class="sv-fig" id="sv-${t}-fig"></div><details><summary>Ver os números por mês</summary><div class="tablebox" id="sv-${t}-tab"></div></details></div>`).join("")}
-    <div class="panel sv-painel sv-cfg-painel"><h3>Configurações</h3><p class="note">Usadas nos documentos e no envio das cópias por e-mail. Só o Master vê esta tela.</p>
-      <form id="sv-cfg" class="sv-grade">
-        <div class="sv-f c3 mfull"><label for="sv-cfg-email">E-mail da empresa que recebe as cópias</label><input id="sv-cfg-email" class="in" type="email" maxlength="120" value="${esc(cfg.email_empresa || "")}" placeholder="contato@empresa.com.br"></div>
-        <div class="sv-f c3 mfull"><label for="sv-cfg-cidade">Cidade da data nos documentos</label><input id="sv-cfg-cidade" class="in" maxlength="60" value="${esc(cfg.cidade || "São Paulo")}"></div>
-        <div class="sv-f c6"><label for="sv-cfg-rodape">Rodapé dos documentos</label><input id="sv-cfg-rodape" class="in" maxlength="200" value="${esc(cfg.rodape || rodape())}"></div>
-        <div class="sv-f c6"><p class="note">No primeiro envio, o serviço de e-mail (FormSubmit) manda uma mensagem de ativação para o e-mail da empresa. As cópias só começam a chegar depois que alguém clicar no link dessa mensagem.</p><div><button class="btn primary" type="submit">Salvar configurações</button></div></div>
-      </form><div id="sv-cfg-msg"></div></div>
-  </div>`;
-  if(secao() === "config"){ box.querySelectorAll(".sv-antopo, .sv-painel:not(.sv-cfg-painel)").forEach(x => x.remove()); }
-  else box.querySelector(".sv-cfg-painel").remove();
+  const cfgHtml = `<div class="result-head sv-head"><div class="sv-tit"><h2>Configurações</h2><p class="note">Usadas nos documentos e no envio das cópias por e-mail. Só o Master vê esta tela.</p></div></div>
+    <form id="sv-cfg" class="panel sv-folha sv-cfg" novalidate>
+      <section class="sv-bloco">${secHead(1, "E-mail da empresa", "Recebe uma cópia de cada OS e orçamento salvo, com o PDF anexado.")}<div class="sv-grade">
+        <div class="sv-f c4 mfull"><label for="sv-cfg-email">E-mail que recebe as cópias</label><input id="sv-cfg-email" class="in" type="email" maxlength="120" value="${esc(cfg.email_empresa || "")}" placeholder="contato@empresa.com.br"></div>
+        <div class="sv-f c6"><p class="note">No primeiro envio, o serviço de e-mail (FormSubmit) manda uma mensagem de ativação para esse endereço. As cópias só começam a chegar depois que alguém clicar no link dessa mensagem.</p></div></div></section>
+      <section class="sv-bloco">${secHead(2, "Documentos", "Aparecem no PDF da OS e do orçamento.")}<div class="sv-grade">
+        <div class="sv-f c2 mfull"><label for="sv-cfg-cidade">Cidade da data</label><input id="sv-cfg-cidade" class="in" maxlength="60" value="${esc(cfg.cidade || "São Paulo")}"></div>
+        <div class="sv-f c6"><label for="sv-cfg-rodape">Rodapé (endereço e telefone)</label><input id="sv-cfg-rodape" class="in" maxlength="200" value="${esc(cfg.rodape || rodape())}"></div></div></section>
+      <div class="sv-cfg-acoes"><button class="btn primary" type="submit">Salvar configurações</button><div id="sv-cfg-msg"></div></div>
+    </form>`;
+  const anHtml = `<div class="result-head sv-head"><div class="sv-tit"><h2>Análises</h2><p class="note">Ordens de serviço e orçamentos por mês de abertura · ${esc(nomeCliente())}</p></div>
+      <div class="actions"><label class="sv-anosel">Ano <select id="sv-ano-sel" class="in">${[...anos].sort((a, b) => b - a).map(a => `<option${a === ano ? " selected" : ""}>${a}</option>`).join("")}</select></label></div></div>
+    ${["os","orc"].map(t => `<div class="panel section sv-painel"><div><h3>${t === "os" ? "Ordens de serviço" : "Orçamentos"}</h3><p class="note" id="sv-${t}-sub"></p></div><div class="cards" id="sv-${t}-kpis"></div><div class="sv-leg">${CORES[t].map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div><div class="sv-fig" id="sv-${t}-fig"></div><details><summary>Ver os números por mês</summary><div class="tablebox" id="sv-${t}-tab"></div></details></div>`).join("")}`;
+  box.innerHTML = `<div class="sv">${secao() === "config" ? cfgHtml : anHtml}</div>`;
   const anoSel = box.querySelector("#sv-ano-sel"); if(anoSel) anoSel.onchange = ev => { e.ano = +ev.target.value; renderAnalises(); };
   if(secao() !== "config") for(const t of ["os","orc"]){
     const mat = porMes(t, ano), tot = mat.reduce((s, r) => r.map((v, j) => s[j] + v), [0,0,0]);
     const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "—";
     if(t === "os"){
-      box.querySelector("#sv-os-sub").textContent = tot[0] ? `${tot[0]} OS geradas em ${ano}; ${pct(tot[1], tot[0])} já resolvidas.` : `Nenhuma OS gerada em ${ano} ainda.`;
-      box.querySelector("#sv-os-kpis").innerHTML = `<div class="sv-kpi"><small>Geradas</small><b>${tot[0]}</b></div><div class="sv-kpi"><small>Resolvidas</small><b>${tot[1]}</b><span>${pct(tot[1], tot[0])} do total</span></div><div class="sv-kpi"><small>Em aberto</small><b>${tot[2]}</b></div>`;
+      box.querySelector("#sv-os-sub").textContent = tot[0] ? `${tot[0]} ${tot[0] === 1 ? "OS gerada" : "OS geradas"} em ${ano}; ${pct(tot[1], tot[0])} já ${tot[0] === 1 ? "resolvida" : "resolvidas"}.` : `Nenhuma OS gerada em ${ano} ainda.`;
+      box.querySelector("#sv-os-kpis").innerHTML = `<div class="card"><span class="k">Geradas</span><span class="v">${tot[0]}</span></div><div class="card"><span class="k">Resolvidas</span><span class="v">${tot[1]}</span><span class="note">${pct(tot[1], tot[0])} do total</span></div><div class="card"><span class="k">Em aberto</span><span class="v">${tot[2]}</span></div>`;
     } else {
       const doAno = e.dados.orc.filter(o => abertura(o).ano === ano), soma = l => l.reduce((s, o) => s + (+o.valorCentavos || 0), 0);
       const valAp = soma(doAno.filter(o => ["aprovado","executado"].includes(o.status)));
-      box.querySelector("#sv-orc-sub").textContent = tot[0] ? `${tot[0]} orçamentos em ${ano}; ${pct(tot[1], tot[0])} aprovados.` : `Nenhum orçamento em ${ano} ainda.`;
-      box.querySelector("#sv-orc-kpis").innerHTML = `<div class="sv-kpi"><small>Enviados</small><b>${tot[0]}</b><span>${brl(soma(doAno))}</span></div><div class="sv-kpi"><small>Aprovados</small><b>${tot[1]}</b><span>${pct(tot[1], tot[0])} · ${brl(valAp)}</span></div><div class="sv-kpi"><small>Executados</small><b>${tot[2]}</b><span>${pct(tot[2], tot[1])} dos aprovados</span></div>`;
+      box.querySelector("#sv-orc-sub").textContent = tot[0] ? `${tot[0]} ${tot[0] === 1 ? "orçamento" : "orçamentos"} em ${ano}; ${pct(tot[1], tot[0])} ${tot[0] === 1 ? "aprovado" : "aprovados"}.` : `Nenhum orçamento em ${ano} ainda.`;
+      box.querySelector("#sv-orc-kpis").innerHTML = `<div class="card"><span class="k">Enviados</span><span class="v">${tot[0]}</span><span class="note">${brl(soma(doAno))}</span></div><div class="card"><span class="k">Aprovados</span><span class="v">${tot[1]}</span><span class="note">${pct(tot[1], tot[0])} · ${brl(valAp)}</span></div><div class="card"><span class="k">Executados</span><span class="v">${tot[2]}</span><span class="note">${pct(tot[2], tot[1])} dos aprovados</span></div>`;
     }
     grafico(box.querySelector(`#sv-${t}-fig`), mat, CORES[t]);
-    box.querySelector(`#sv-${t}-tab`).innerHTML = `<table><thead><tr><th>Mês</th>${CORES[t].map(([n]) => `<th class="num">${n}</th>`).join("")}</tr></thead><tbody>${mat.map((r, i) => `<tr><td>${MESES[i]}</td>${r.map(v => `<td class="num">${v}</td>`).join("")}</tr>`).join("")}<tr><td><b>Total</b></td>${tot.map(v => `<td class="num"><b>${v}</b></td>`).join("")}</tr></tbody></table>`;
+    box.querySelector(`#sv-${t}-tab`).innerHTML = `<table class="an-tab"><thead><tr><th>Mês</th>${CORES[t].map(([n]) => `<th class="num">${n}</th>`).join("")}</tr></thead><tbody>${mat.map((r, i) => `<tr><td>${MESES[i]}</td>${r.map(v => `<td class="num">${v}</td>`).join("")}</tr>`).join("")}<tr><td><b>Total</b></td>${tot.map(v => `<td class="num"><b>${v}</b></td>`).join("")}</tr></tbody></table>`;
   }
   if(secao() === "config") box.querySelector("#sv-cfg").onsubmit = async ev => {
     ev.preventDefault();
     const email = box.querySelector("#sv-cfg-email").value.trim(), cidade = box.querySelector("#sv-cfg-cidade").value.trim() || "São Paulo", rod = box.querySelector("#sv-cfg-rodape").value.trim();
     const out = box.querySelector("#sv-cfg-msg");
-    if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ out.innerHTML = `<div class="status bad">Confira o e-mail da empresa.</div>`; return; }
+    if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ out.innerHTML = `<div class="sv-aviso bad">Confira o e-mail da empresa.</div>`; return; }
     const linha = {publisher_id: ctx.pubId(), email_empresa: email || null, cidade, rodape: rod || null, atualizado_em: new Date().toISOString()};
     const r = await ctx.sb.from("servicos_config").upsert(linha, {onConflict: "publisher_id"});
-    if(r.error){ out.innerHTML = `<div class="status bad">Não foi possível salvar agora.</div>`; return; }
-    e.cfg = linha; out.innerHTML = `<div class="status ok">Configurações salvas.</div>`;
+    if(r.error){ out.innerHTML = `<div class="sv-aviso bad">Não foi possível salvar agora.</div>`; return; }
+    e.cfg = linha; out.innerHTML = `<div class="sv-aviso ok">Configurações salvas.</div>`;
   };
   poeNav();
 }
