@@ -27,7 +27,7 @@ const ehMaster = () => ["admin","master"].includes(ctx.perfil());
 const st = {};
 const E = () => { const pid = ctx.pubId(); if(!st[pid]) st[pid] = {dados:{os:[], orc:[]}, carregado:false, carregando:false, cfg:null, nomes:{}, editando:{os:null, orc:null}, filtro:"todas", busca:"", confirma:null, ano:null, msg:null}; return st[pid]; };
 let box = null, assin = {tecnico:null, contratante:null}, valorC = 0, tipo = "os";
-const secao = () => { const s = document.documentElement.dataset.svsec || "nova-os"; return (s === "analises" && !ehMaster()) ? "nova-os" : s; };
+const secao = () => { const s = document.documentElement.dataset.svsec || "nova-os"; return ((s === "analises" || s === "config") && !ehMaster()) ? "nova-os" : s; };
 
 /* ---------- dados ---------- */
 const deLinha = r => ({...(r.dados || {}), id: r.id, numero: r.numero, status: r.status, tipo: r.tipo, assinTecnico: r.assin_tecnico || "", assinContratante: r.assin_contratante || "", valorCentavos: +r.valor_centavos || 0, emailEnviado: !!r.email_enviado, criadoEm: r.criado_em, criadoPor: r.criado_por});
@@ -52,17 +52,17 @@ function render(b){
   if(!e.carregado) carregar();
   aplicaMenu();
   const s = secao();
-  if(s === "analises") renderAnalises();
+  if(s === "analises" || s === "config") renderAnalises();
   else if(s.startsWith("lista")){ tipo = SECAO_TIPO[s]; renderLista(); }
   else { tipo = SECAO_TIPO[s] || "os"; renderForm(); }
 
 }
-const SECOES = [["nova-os","Nova OS"],["lista-os","Lista de OS"],["nova-orc","Novo orçamento"],["lista-orc","Orçamentos"],["analises","Análises"]];
-const navHtml = () => `<nav class="sv-nav" aria-label="Seções">${SECOES.filter(([k]) => k !== "analises" || ehMaster()).map(([k, n]) => `<button type="button" data-svnav="${k}" aria-current="${secao() === k ? "page" : "false"}">${n}</button>`).join("")}</nav>`;
+const SECOES = [["nova-os","Nova OS"],["lista-os","Lista de OS"],["nova-orc","Novo orçamento"],["lista-orc","Orçamentos"],["analises","Análises"],["config","Configurações"]];
+const navHtml = () => `<nav class="sv-nav" aria-label="Seções">${SECOES.filter(([k]) => !["analises","config"].includes(k) || ehMaster()).map(([k, n]) => `<button type="button" data-svnav="${k}" aria-current="${secao() === k ? "page" : "false"}">${n}</button>`).join("")}</nav>`;
 function poeNav(){ const sv = box && box.querySelector(".sv"); if(sv && !sv.querySelector(".sv-nav")){ sv.insertAdjacentHTML("afterbegin", navHtml()); ligaNav(); } }
 function ligaNav(){ box.querySelectorAll("[data-svnav]").forEach(b => b.onclick = () => { document.documentElement.dataset.svsec = b.dataset.svnav; window.scrollTo(0, 0); }); }
 function aplicaMenu(){
-  const sub = document.querySelector('.ui3-subs[data-de="servicos"] [data-sec="analises"]'); if(sub) sub.hidden = !ehMaster();
+  document.querySelectorAll('.ui3-subs[data-de="servicos"] [data-sec="analises"], .ui3-subs[data-de="servicos"] [data-sec="config"]').forEach(b => b.hidden = !ehMaster());
 }
 const rodape = () => (E().cfg && E().cfg.rodape) || "Rua Joaquim Roseira, 107 · Jd. Novo Taboão · CEP 05749-290 · Tel: (11) 98507-7434";
 const cidadeDoc = () => (E().cfg && E().cfg.cidade) || "São Paulo";
@@ -203,7 +203,7 @@ async function salvar(ev){
     try{ if(await disparar(t, salvo, id)) e.msg = [`${fmtNum(t, salvo.numero)} ${t === "os" ? "salva" : "salvo"} e cópia enviada por e-mail para ${e.cfg.email_empresa} e ${salvo.email}.`, "ok"]; }
     catch(err){ e.msg = [`${fmtNum(t, salvo.numero)} ${t === "os" ? "salva" : "salvo"}, mas o e-mail não foi enviado. Use o botão de enviar cópias.`, "bad"]; }
   } else if(salvo && !salvo.emailEnviado){
-    const falta = !(e.cfg && e.cfg.email_empresa) ? (ehMaster() ? " O e-mail não foi enviado: cadastre o e-mail da empresa em Análises › Configurações." : " O e-mail não foi enviado: o e-mail da empresa ainda não foi cadastrado.") : (t === "os" && !(salvo.assinTecnico && salvo.assinContratante)) ? " As cópias saem por e-mail assim que as duas assinaturas forem salvas." : "";
+    const falta = !(e.cfg && e.cfg.email_empresa) ? (ehMaster() ? " O e-mail não foi enviado: cadastre o e-mail da empresa em Ordens e orçamentos › Configurações." : " O e-mail não foi enviado: o e-mail da empresa ainda não foi cadastrado.") : (t === "os" && !(salvo.assinTecnico && salvo.assinContratante)) ? " As cópias saem por e-mail assim que as duas assinaturas forem salvas." : "";
     e.msg = [e.msg[0].replace(/ (Agora é só enviar|Já dá para enviar|Colete as duas)[^.]*\./, "") + falta, e.msg[1]];
   }
   if(ctx.pubId() === pid && box) renderForm();
@@ -270,7 +270,7 @@ async function disparar(t, o, id){
 const podeAuto = (t, o) => !!(E().cfg && E().cfg.email_empresa) && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(o.email || "") && (t === "orc" || !!(o.assinTecnico && o.assinContratante)) && !o.emailEnviado;
 async function enviarEmail(){
   const e = E(), t = tipo, o = docAtual(), destino = e.cfg && e.cfg.email_empresa;
-  if(!destino){ msg(ehMaster() ? "Cadastre o e-mail da empresa em Análises › Configurações antes de enviar as cópias." : "O e-mail da empresa ainda não foi cadastrado. Peça ao Master para cadastrar.", "bad"); return; }
+  if(!destino){ msg(ehMaster() ? "Cadastre o e-mail da empresa em Ordens e orçamentos › Configurações antes de enviar as cópias." : "O e-mail da empresa ainda não foi cadastrado. Peça ao Master para cadastrar.", "bad"); return; }
   if(!window.jspdf){ msg("Não foi possível gerar o PDF agora.", "bad"); return; }
   const b = $f("b-email"); b.disabled = true; b.textContent = "Enviando…";
   try{ await disparar(t, o, e.editando[t]); msg(`Cópia de ${fmtNum(t, o.numero)} enviada para ${destino} e ${o.email}.`, "ok"); }
@@ -340,7 +340,7 @@ function renderAnalises(){
   box.innerHTML = `<div class="sv">
     <div class="sv-antopo"><p class="note">Ordens de serviço e orçamentos por mês de abertura.</p><label>Ano <select id="sv-ano-sel" class="in">${[...anos].sort((a, b) => b - a).map(a => `<option${a === ano ? " selected" : ""}>${a}</option>`).join("")}</select></label></div>
     ${["os","orc"].map(t => `<div class="panel sv-painel"><h3>${t === "os" ? "Ordens de serviço" : "Orçamentos"}</h3><p class="note" id="sv-${t}-sub"></p><div class="sv-kpis2" id="sv-${t}-kpis"></div><div class="sv-leg">${CORES[t].map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div><div class="sv-fig" id="sv-${t}-fig"></div><details><summary>Ver os números por mês</summary><div class="tablebox" id="sv-${t}-tab"></div></details></div>`).join("")}
-    <div class="panel sv-painel"><h3>Configurações</h3><p class="note">Usadas nos documentos e no envio das cópias.</p>
+    <div class="panel sv-painel sv-cfg-painel"><h3>Configurações</h3><p class="note">Usadas nos documentos e no envio das cópias por e-mail. Só o Master vê esta tela.</p>
       <form id="sv-cfg" class="sv-grade">
         <div class="sv-f c3 mfull"><label for="sv-cfg-email">E-mail da empresa que recebe as cópias</label><input id="sv-cfg-email" class="in" type="email" maxlength="120" value="${esc(cfg.email_empresa || "")}" placeholder="contato@empresa.com.br"></div>
         <div class="sv-f c3 mfull"><label for="sv-cfg-cidade">Cidade da data nos documentos</label><input id="sv-cfg-cidade" class="in" maxlength="60" value="${esc(cfg.cidade || "São Paulo")}"></div>
@@ -348,8 +348,10 @@ function renderAnalises(){
         <div class="sv-f c6"><p class="note">No primeiro envio, o serviço de e-mail (FormSubmit) manda uma mensagem de ativação para o e-mail da empresa. As cópias só começam a chegar depois que alguém clicar no link dessa mensagem.</p><div><button class="btn primary" type="submit">Salvar configurações</button></div></div>
       </form><div id="sv-cfg-msg"></div></div>
   </div>`;
-  box.querySelector("#sv-ano-sel").onchange = ev => { e.ano = +ev.target.value; renderAnalises(); };
-  for(const t of ["os","orc"]){
+  if(secao() === "config"){ box.querySelectorAll(".sv-antopo, .sv-painel:not(.sv-cfg-painel)").forEach(x => x.remove()); }
+  else box.querySelector(".sv-cfg-painel").remove();
+  const anoSel = box.querySelector("#sv-ano-sel"); if(anoSel) anoSel.onchange = ev => { e.ano = +ev.target.value; renderAnalises(); };
+  if(secao() !== "config") for(const t of ["os","orc"]){
     const mat = porMes(t, ano), tot = mat.reduce((s, r) => r.map((v, j) => s[j] + v), [0,0,0]);
     const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "—";
     if(t === "os"){
@@ -364,7 +366,7 @@ function renderAnalises(){
     grafico(box.querySelector(`#sv-${t}-fig`), mat, CORES[t]);
     box.querySelector(`#sv-${t}-tab`).innerHTML = `<table><thead><tr><th>Mês</th>${CORES[t].map(([n]) => `<th class="num">${n}</th>`).join("")}</tr></thead><tbody>${mat.map((r, i) => `<tr><td>${MESES[i]}</td>${r.map(v => `<td class="num">${v}</td>`).join("")}</tr>`).join("")}<tr><td><b>Total</b></td>${tot.map(v => `<td class="num"><b>${v}</b></td>`).join("")}</tr></tbody></table>`;
   }
-  box.querySelector("#sv-cfg").onsubmit = async ev => {
+  if(secao() === "config") box.querySelector("#sv-cfg").onsubmit = async ev => {
     ev.preventDefault();
     const email = box.querySelector("#sv-cfg-email").value.trim(), cidade = box.querySelector("#sv-cfg-cidade").value.trim() || "São Paulo", rod = box.querySelector("#sv-cfg-rodape").value.trim();
     const out = box.querySelector("#sv-cfg-msg");
