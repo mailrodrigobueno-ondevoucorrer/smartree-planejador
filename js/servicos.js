@@ -100,7 +100,7 @@ function renderForm(){
       <div class="sv-acoes">
         <button type="button" class="btn" id="sv-b-branco">Em branco</button>
         <button type="button" class="btn" id="sv-b-pdf" ${edit ? "" : "hidden"}>Baixar PDF</button>
-        <button type="button" class="btn" id="sv-b-email" ${edit ? "" : "hidden"}>${orc ? "Enviar cópia por e-mail" : "Enviar cópias por e-mail"}</button>
+        <button type="button" class="btn" id="sv-b-email" ${edit ? "" : "hidden"}>${edit && edit.emailEnviado ? "Reenviar" : "Enviar"} ${orc ? "cópia por e-mail" : "cópias por e-mail"}</button>
         <button type="submit" class="btn primary" id="sv-b-salvar">${edit ? "Salvar alterações" : (orc ? "Salvar orçamento" : "Salvar ordem de serviço")}</button>
       </div>
       <div class="sv-rodape">${esc(rodape())}</div>
@@ -189,7 +189,7 @@ async function salvar(ev){
       const r = await ctx.sb.from("servicos").update(linha).eq("id", e.editando[t]).select().single();
       if(r.error) throw r.error;
       const i = e.dados[t].findIndex(x => x.id === e.editando[t]); e.dados[t][i] = deLinha(r.data);
-      e.msg = [`${fmtNum(t, r.data.numero)} atualizado.`, "ok"];
+      e.msg = [`${fmtNum(t, r.data.numero)} ${t === "os" ? "atualizada" : "atualizado"}.`, "ok"];
     } else {
       const r = await ctx.sb.from("servicos").insert({...linha, publisher_id: pid, tipo: t, numero: proximo(t), status: TIPOS[t].ini, criado_em: new Date().toISOString()}).select().single();
       if(r.error) throw r.error;
@@ -197,6 +197,15 @@ async function salvar(ev){
       e.msg = [t === "orc" ? `${fmtNum(t, novo.numero)} salvo como Enviado, aberto em ${fmtData(novo.criadoEm)}. Agora é só enviar a cópia por e-mail.` : `${fmtNum(t, novo.numero)} salva como Aberta. ${prontaEmail() ? "Já dá para enviar as cópias por e-mail." : "Colete as duas assinaturas para enviar as cópias por e-mail."}`, "ok"];
     }
   }catch(err){ b.disabled = false; msg("Não foi possível salvar agora." + (ctx.admin() && /relation|servicos/.test((err && err.message) || "") ? " Confira se a migração 014_servicos.sql foi rodada." : " Tente de novo."), "bad"); return; }
+  const id = e.editando[t], salvo = e.dados[t].find(x => x.id === id);
+  if(salvo && podeAuto(t, salvo)){
+    b.textContent = "Enviando cópias…";
+    try{ if(await disparar(t, salvo, id)) e.msg = [`${fmtNum(t, salvo.numero)} ${t === "os" ? "salva" : "salvo"} e cópia enviada por e-mail para ${e.cfg.email_empresa} e ${salvo.email}.`, "ok"]; }
+    catch(err){ e.msg = [`${fmtNum(t, salvo.numero)} ${t === "os" ? "salva" : "salvo"}, mas o e-mail não foi enviado. Use o botão de enviar cópias.`, "bad"]; }
+  } else if(salvo && !salvo.emailEnviado){
+    const falta = !(e.cfg && e.cfg.email_empresa) ? (ehMaster() ? " O e-mail não foi enviado: cadastre o e-mail da empresa em Análises › Configurações." : " O e-mail não foi enviado: o e-mail da empresa ainda não foi cadastrado.") : (t === "os" && !(salvo.assinTecnico && salvo.assinContratante)) ? " As cópias saem por e-mail assim que as duas assinaturas forem salvas." : "";
+    e.msg = [e.msg[0].replace(/ (Agora é só enviar|Já dá para enviar|Colete as duas)[^.]*\./, "") + falta, e.msg[1]];
+  }
   if(ctx.pubId() === pid && box) renderForm();
 }
 
@@ -242,24 +251,31 @@ function baixarPdf(){
 }
 
 /* ---------- e-mail: FormSubmit (para a empresa, com cópia para o contratante e o PDF anexado) ---------- */
+// envia o PDF para a empresa, com cópia para o contratante; marca o documento como enviado
+async function disparar(t, o, id){
+  const e = E(), destino = e.cfg && e.cfg.email_empresa;
+  if(!destino || !window.jspdf) return false;
+  const fd = new FormData();
+  fd.append("_subject", `${fmtNum(t, o.numero)} · ${nomeCliente()} · ${o.nome}`);
+  fd.append("_template", "table"); fd.append("_captcha", "false"); fd.append("_cc", o.email);
+  fd.append("Documento", `${TIPOS[t].nome} ${fmtNum(t, o.numero)}`); fd.append("Cliente", o.nome); fd.append("Endereço", [o.endereco, o.bairro, o.cidade].filter(Boolean).join(" · "));
+  fd.append("Técnico", o.tecnico); fd.append("Data", fmtData(o.dataServico)); if(t === "orc") fd.append("Valor", brl(o.valorCentavos || 0));
+  fd.append("attachment", new File([gerarPdf(t, o).output("blob")], nomeArq(t, o), {type:"application/pdf"}));
+  await fetch("https://formsubmit.co/" + encodeURIComponent(destino), {method:"POST", mode:"no-cors", body: fd});
+  const r = await ctx.sb.from("servicos").update({email_enviado: true, email_em: new Date().toISOString()}).eq("id", id).select().single();
+  if(!r.error){ const i = e.dados[t].findIndex(x => x.id === id); if(i >= 0) e.dados[t][i] = deLinha(r.data); }
+  return true;
+}
+// envio automático ao salvar: só na primeira vez, com o e-mail da empresa cadastrado e (na OS) as duas assinaturas
+const podeAuto = (t, o) => !!(E().cfg && E().cfg.email_empresa) && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(o.email || "") && (t === "orc" || !!(o.assinTecnico && o.assinContratante)) && !o.emailEnviado;
 async function enviarEmail(){
   const e = E(), t = tipo, o = docAtual(), destino = e.cfg && e.cfg.email_empresa;
   if(!destino){ msg(ehMaster() ? "Cadastre o e-mail da empresa em Análises › Configurações antes de enviar as cópias." : "O e-mail da empresa ainda não foi cadastrado. Peça ao Master para cadastrar.", "bad"); return; }
   if(!window.jspdf){ msg("Não foi possível gerar o PDF agora.", "bad"); return; }
   const b = $f("b-email"); b.disabled = true; b.textContent = "Enviando…";
-  try{
-    const fd = new FormData();
-    fd.append("_subject", `${fmtNum(t, o.numero)} · ${nomeCliente()} · ${o.nome}`);
-    fd.append("_template", "table"); fd.append("_captcha", "false"); fd.append("_cc", o.email);
-    fd.append("Documento", `${TIPOS[t].nome} ${fmtNum(t, o.numero)}`); fd.append("Cliente", o.nome); fd.append("Endereço", [o.endereco, o.bairro, o.cidade].filter(Boolean).join(" · "));
-    fd.append("Técnico", o.tecnico); fd.append("Data", fmtData(o.dataServico)); if(t === "orc") fd.append("Valor", brl(o.valorCentavos || 0));
-    fd.append("attachment", new File([gerarPdf(t, o).output("blob")], nomeArq(t, o), {type:"application/pdf"}));
-    await fetch("https://formsubmit.co/" + encodeURIComponent(destino), {method:"POST", mode:"no-cors", body: fd});
-    const r = await ctx.sb.from("servicos").update({email_enviado: true, email_em: new Date().toISOString()}).eq("id", e.editando[t]).select().single();
-    if(!r.error){ const i = e.dados[t].findIndex(x => x.id === e.editando[t]); e.dados[t][i] = deLinha(r.data); }
-    msg(`Cópia de ${fmtNum(t, o.numero)} enviada para ${destino} e ${o.email}.`, "ok");
-  }catch(err){ msg("Não foi possível enviar agora. Tente de novo em alguns minutos.", "bad"); }
-  b.disabled = false; b.textContent = t === "orc" ? "Enviar cópia por e-mail" : "Enviar cópias por e-mail"; botoes();
+  try{ await disparar(t, o, e.editando[t]); msg(`Cópia de ${fmtNum(t, o.numero)} enviada para ${destino} e ${o.email}.`, "ok"); }
+  catch(err){ msg("Não foi possível enviar agora. Tente de novo em alguns minutos.", "bad"); }
+  b.disabled = false; b.textContent = t === "orc" ? "Reenviar cópia por e-mail" : "Reenviar cópias por e-mail"; botoes();
 }
 
 /* ---------- listas ---------- */
