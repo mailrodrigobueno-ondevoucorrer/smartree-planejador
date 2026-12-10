@@ -1348,9 +1348,9 @@ function secaoMarca(d, ro){
       <span class="btn sm primary" style="pointer-events:none">Botão principal</span><span class="chip accent">Destaque</span></div>
     <div class="fields">
       <label>Cor principal<span class="colorrow"><input type="color" id="mk-cor" data-mk="cor" value="${esc(pl.accent.toLowerCase())}" ${dis} aria-label="Escolher cor"><input type="text" id="mk-hex" data-mk="cor" value="${esc(pl.accent)}" ${dis} maxlength="7" style="max-width:110px" aria-label="Cor em hexadecimal"></span><span class="hint">Use a cor da marca, como no logo.</span></label>
-      <label>Logotipo${ro ? "" : S.assets ? `<span class="file"><label class="btn sm" for="mk-file" style="cursor:pointer">${url ? "Trocar logo" : "Enviar logo"}</label><input type="file" id="mk-file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>${url ? `<button class="btn sm" id="mk-rm">Remover logo</button>` : ""}</span><span class="hint">PNG ou SVG com fundo transparente, na horizontal. PNG ou JPG também entram no Excel.</span>` : `<span class="hint">O envio de arquivos não está disponível nesta visualização.</span>`}</label>
+      <label>Logotipo${ro ? "" : S.assets ? `<span class="file"><label class="btn sm" for="mk-file" style="cursor:pointer">${url ? "Trocar logo" : "Enviar logo"}</label><input type="file" id="mk-file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden>${url ? `<button class="btn sm" id="mk-rm">Remover logo</button>` : ""}</span><span class="hint"><b>Padrão:</b> logo na horizontal, <b>800 × 200 px</b> (proporção 4 para 1), PNG com fundo transparente ou SVG, sem espaço sobrando em volta, até 2 MB. Ao enviar, as margens vazias são cortadas sozinhas. PNG ou JPG também entram no Excel.</span>` : `<span class="hint">O envio de arquivos não está disponível nesta visualização.</span>`}</label>
     </div>
-    <div class="status" id="mk-msg"></div>
+    <div class="status" id="mk-msg">${esc(S.logoAviso || "")}</div>
   </div>`;
 }
 function renderPublisher(){
@@ -1482,7 +1482,9 @@ function renderPublisher(){
     const file = e.target.files[0]; e.target.value = ""; if(!file) return;
     const msg = $("#mk-msg"); msg.className = "status"; msg.textContent = "Enviando logo…";
     const tipo = /\.svg$/i.test(file.name) ? "image/svg+xml" : /\.png$/i.test(file.name) ? "image/png" : /\.jpe?g$/i.test(file.name) ? "image/jpeg" : /\.webp$/i.test(file.name) ? "image/webp" : file.type;
-    try{ const up = await S.assets.upload(file, {type:tipo}); d.marca = {...MARCA_PADRAO(), ...(d.marca||{}), logoUrl:up.url, logoAsset:"", logoArquivo:""}; marcarSujo(); renderPublisher(); render(); }
+    let envio = file, tipoEnvio = tipo, aviso = "";
+    if(tipo !== "image/svg+xml"){ try{ const r = await prepararLogo(file); if(r){ envio = r.blob; tipoEnvio = "image/png"; aviso = r.aviso; } }catch(err){} }
+    try{ const up = await S.assets.upload(envio, {type:tipoEnvio}); d.marca = {...MARCA_PADRAO(), ...(d.marca||{}), logoUrl:up.url, logoAsset:"", logoArquivo:""}; marcarSujo(); S.logoAviso = aviso; renderPublisher(); render(); }
     catch(err){ msg.className = "status bad"; msg.textContent = err && err.code==="too_large" ? "O arquivo passou do limite de 2 MB." : err && err.code==="unsupported_type" ? "Formato não aceito. Envie PNG, JPG, WEBP ou SVG." : "Não foi possível enviar o logo agora. Tente de novo."; }
   };
   on("#btn-addseg", () => { (S.draft.segmentos ??= []).push({id:"", nome:"Novo segmento", palavras:[]}); marcarSujo(); renderPublisher(); });
@@ -1984,6 +1986,25 @@ S.dl = { async save({filename, data}){
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
   return {status:"saved"};
 } };
+/* logo: corta margens vazias (transparentes ou brancas) e avisa quando o formato fica pequeno no menu */
+async function prepararLogo(file){
+  const img = await new Promise((ok, nao) => { const i = new Image(); i.onload = () => ok(i); i.onerror = nao; i.src = URL.createObjectURL(file); });
+  const W = img.naturalWidth, H = img.naturalHeight; if(!W || !H) return null;
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d"); x.drawImage(img, 0, 0);
+  const px = x.getImageData(0, 0, W, H).data, vazio = i => px[i+3] < 16 || (px[i] > 245 && px[i+1] > 245 && px[i+2] > 245);
+  let t = H, b = -1, l = W, r = -1;
+  for(let y = 0; y < H; y++) for(let k = 0; k < W; k++){ if(!vazio((y*W + k)*4)){ if(y < t) t = y; if(y > b) b = y; if(k < l) l = k; if(k > r) r = k; } }
+  if(b < 0) return null;
+  const pad = Math.round(Math.min(W, H) * 0.01), cw = Math.min(W, r - l + 1 + pad*2), ch = Math.min(H, b - t + 1 + pad*2);
+  const avisos = [];
+  if(cw / ch < 2) avisos.push("Este logo é quadrado ou vertical e fica pequeno no menu. Se tiver, envie a versão horizontal (800 × 200 px).");
+  if(cw < 400) avisos.push(`O logo tem só ${cw} px de largura e pode ficar borrado. O ideal é 800 × 200 px.`);
+  const cortou = cw < W * 0.97 || ch < H * 0.97;
+  if(!cortou && file.type === "image/png") return {blob: file, aviso: avisos.join(" ")};
+  const o = document.createElement("canvas"); o.width = cw; o.height = ch; o.getContext("2d").drawImage(c, Math.max(0, l - pad), Math.max(0, t - pad), cw, ch, 0, 0, cw, ch);
+  const blob = await new Promise(ok => o.toBlob(ok, "image/png"));
+  return {blob, aviso: (cortou ? "As margens vazias do logo foram cortadas. " : "") + avisos.join(" ")};
+}
 const assetsSupabase = { async upload(file, {type} = {}){
   if(file.size > 2*1024*1024) throw {code:"too_large"};
   const ext = {"image/png":"png","image/jpeg":"jpg","image/webp":"webp","image/svg+xml":"svg"}[type || file.type]; if(!ext) throw {code:"unsupported_type"};
