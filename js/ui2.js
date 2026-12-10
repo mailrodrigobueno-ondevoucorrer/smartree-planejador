@@ -126,7 +126,7 @@
   }
   function tituloAba(){
     const E = window.SMARTREE_ESTADO || {};
-    if(E.pub && NOME_VIEW[E.view]) document.title = `${NOME_VIEW[E.view]} · ${E.pub.nome} · SmarTree`;
+    if(E.pub && NOME_VIEW[E.view] && !window.SMARTREE_APP) document.title = `${NOME_VIEW[E.view]} · ${E.pub.nome} · SmarTree`;
   }
   let agendado = false;
   function aplicar(){

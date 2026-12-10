@@ -70,7 +70,7 @@ const novoPublisher = (nome, dominio, modulos) => ({modulos: (modulos && modulos
 /* ---------- estado ---------- */
 const S = {
   db:null, user:null, dl:null, canEdit:false, canWrite:true, dbOff:false, loading:true, loadSlow:false,
-  publishers:{}, planos:[], pubId:lsGet("pp:pub"), view:"planejar",
+  publishers:{}, planos:[], pubId:lsGet("pp:pub"), view:window.SMARTREE_APP === "servicos" ? "servicos" : "planejar",
   role:"carregando", me:null, perfil:null, perfis:[], convites:[], confirmConv:null, room:null, assets:null, acessos:[], peers:[], preview:false, uMsg:"", confirmRm:null, pedido:null,
   ufs:new Set(), segs:new Set(), modoSeg:"todos", fmtsSel:null, mergeSel:new Set(), mix:{}, cpm:{}, filtro:"todos", busca:"", confirmDel:null,
   draft:null, draftFor:null, dirty:false, imp:null, creating:false, pubMsg:"", saveMsg:""
@@ -483,7 +483,7 @@ function renderHeader(){
   const modsH = logado ? modsVisiveis(pub) : modulosDe(S.marcaPublica);
   const modH = logado && MOD_DA_VIEW[S.view] ? MOD_DA_VIEW[S.view] : modsH[0] || "planejador";
   const tituloH = modsH.length > 1 && !(logado && MOD_DA_VIEW[S.view]) ? "Plataforma SmarTree" : NOME_MODULO[modH];
-  $("#app-titulo").textContent = tituloH; document.title = "SmarTree · " + tituloH;
+  $("#app-titulo").textContent = tituloH; if(!window.SMARTREE_APP) document.title = "SmarTree · " + tituloH;
   $("#brand-sub").textContent = modH==="servicos" ? (pub && ["admin","publisher"].includes(pr) ? `Ordens de serviço e orçamentos · ${pub.nome}` : "Ordens de serviço e orçamentos") : modH==="ux" ? (pub && ["admin","publisher"].includes(pr) ? `Validador de posições de anúncio · ${pub.nome}` : "Validador de posições de anúncio") : modH==="social" ? (pub && ["admin","publisher"].includes(pr) ? `Instagram, TikTok, Facebook e hashtags · ${pub.nome}` : "Instagram, TikTok, Facebook e hashtags") : modH==="analise" ? (pub && ["admin","publisher"].includes(pr) ? `Receita por bloco de anúncio · ${pub.nome}` : "Receita por bloco de anúncio · dados do GAM") : pr==="publisher" && pub ? `Propostas comerciais · ${pub.nome}` : "Formatos, praças e segmentos · inventário do GAM";
   $("#previewbar").hidden = !(S.role==="admin" && S.preview);
   if(S.role==="admin" && S.preview) $("#preview-txt").textContent = `Visualizando como um usuário ${PERFIS[S.previewPerfil||"master"].nome} de ${pub ? pub.nome : "publisher"} vê o sistema.`;
@@ -2035,7 +2035,7 @@ async function carregarSessao(){
         if(SUBDOMINIO && DOMINIO_BASE && location.hostname.toLowerCase().endsWith("." + DOMINIO_BASE) && SUBDOMINIO !== ac.data.publisher_id){
           Object.assign(S, {role:"outro-publisher", publishers:{}, pubId:null, planos:[], canEdit:false, assets:null, pubCerto:ac.data.publisher_id});
         } else {
-          Object.assign(S, {role:"publisher", canEdit:false, canWrite:true, assets:null, preview:false, pubId:ac.data.publisher_id, view:"planejar"});
+          Object.assign(S, {role:"publisher", canEdit:false, canWrite:true, assets:null, preview:false, pubId:ac.data.publisher_id, view:window.SMARTREE_APP === "servicos" ? "servicos" : "planejar"});
           await recarregarPublishers(); S.pubId = ac.data.publisher_id; await recarregarPropostas();
         }
       }

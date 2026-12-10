@@ -1,0 +1,18 @@
+{
+  "id": "/?app=servicos",
+  "name": "RD · Ordens de serviço",
+  "short_name": "RD Serviços",
+  "description": "Ordens de serviço e orçamentos da RD Manutenção Predial.",
+  "lang": "pt-BR",
+  "start_url": "/?app=servicos",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FFFFFF",
+  "theme_color": "#1F5FBF",
+  "icons": [
+    {"src": "/assets/apps/rd/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/assets/apps/rd/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/assets/apps/rd/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
