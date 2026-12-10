@@ -131,7 +131,7 @@
   const IMPS_DIA = {display:1150000, diferenciado:420000, video:38000};
   const porFormatoUF = {}; const totPop = Object.values(UF_POP).reduce((a,b)=>a+b,0);
   for(const f of FORMATOS){ porFormatoUF[f.id] = {}; for(const [uf, p] of Object.entries(UF_POP)) porFormatoUF[f.id][uf] = Math.round(IMPS_DIA[f.id] * p / totPop); }
-  const PUB = {nome:"Portal Exemplo", dominio:"portalexemplo.com.br", modulos:["planejador","analise","social","ux"], modulo:"planejador",
+  const PUB = {nome:"Portal Exemplo", dominio:"portalexemplo.com.br", modulos:["planejador","analise","social","ux","servicos"], modulo:"planejador",
     marca:{cor:"#1F5FAD", logoUrl:"", logoAsset:"", logoArquivo:""}, formatos:FORMATOS, segmentos:[], deducao:20, tetoOcupacao:30, premioGeo:0, premioSeg:0,
     cpmValidado:true, pageviewsMes:24000000, ignorar:[],
     inventario:{fonte:"gam", porFormatoUF, porFormatoUFSeg:null, importadoEm:new Date().toISOString(), dias:28, totalPeriodo:Math.round(Object.values(IMPS_DIA).reduce((a,b)=>a+b,0)*28), semRegiaoPct:0.03, arquivo:"demonstracao.csv"},
@@ -143,7 +143,7 @@
     perfis:[{id:USER.id, email:USER.email, nome:"Visitante", empresa:"Portal Exemplo", admin:false, criado_em:agora}],
     publishers:[{id:"demo", dados:PUB}],
     acessos:[{user_id:USER.id, publisher_id:"demo", perfil:"master", concedido_em:agora}],
-    propostas:[], convites:[], integracoes:[], ux_planos:[],
+    propostas:[], convites:[], integracoes:[], ux_planos:[], servicos:[], servicos_config:[],
     analise_bases:[{publisher_id:"demo", dados:gerarBI(), atualizado_em:agora}],
     social_bases:[{publisher_id:"demo", dados:gerarSocial(), atualizado_em:agora}]
   };
@@ -161,10 +161,11 @@
     };
     const api = {
       select(){ return api; }, eq(c, v){ filtros.push([c, v]); return api; }, order(c, o){ ordem = {c, asc: !o || o.ascending !== false}; return api; },
-      async maybeSingle(){ return ok(linhas()[0] || null); }, async single(){ return ok(linhas()[0] || null); },
+      async maybeSingle(){ return ok(linhas()[0] || null); }, async single(){ if(op === "update") executar(); return ok(linhas()[0] || null); }, limit(){ return api; },
       update(v){ op = "update"; valor = v; return api; }, delete(){ op = "delete"; return api; },
-      async insert(o){ const lista = Array.isArray(o) ? o : [o]; for(const x of lista){ if(tab === "propostas"){ x.id = x.id || "demo-" + Math.random().toString(36).slice(2); x.criado_em = x.criado_em || new Date().toISOString(); } (DB[tab] = DB[tab] || []).push(x); } return ok(lista); },
-      async upsert(o){ const chave = {publishers:"id", acessos:"user_id", analise_bases:"publisher_id", social_bases:"publisher_id", integracoes:"publisher_id", convites:"email", perfis:"id"}[tab] || "id"; const lista = Array.isArray(o) ? o : [o]; for(const x of lista){ DB[tab] = (DB[tab]||[]).filter(r => r[chave] !== x[chave]); DB[tab].push(x); } return ok(lista); },
+      insert(o){ const lista = Array.isArray(o) ? o : [o]; for(const x of lista){ if(tab === "propostas" || tab === "servicos"){ x.id = x.id || "demo-" + Math.random().toString(36).slice(2); x.criado_em = x.criado_em || new Date().toISOString(); } (DB[tab] = DB[tab] || []).push(x); }
+        const res = ok(lista), enc = {select(){ return enc; }, async single(){ return ok(lista[0]); }, then(a, b){ return Promise.resolve(res).then(a, b); }}; return enc; },
+      async upsert(o){ const chave = {publishers:"id", acessos:"user_id", analise_bases:"publisher_id", social_bases:"publisher_id", integracoes:"publisher_id", convites:"email", perfis:"id", servicos_config:"publisher_id"}[tab] || "id"; const lista = Array.isArray(o) ? o : [o]; for(const x of lista){ DB[tab] = (DB[tab]||[]).filter(r => r[chave] !== x[chave]); DB[tab].push(x); } return ok(lista); },
       then(res, rej){ return Promise.resolve(executar()).then(res, rej); }
     };
     return api;
