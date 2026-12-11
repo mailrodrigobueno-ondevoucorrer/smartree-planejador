@@ -274,19 +274,49 @@ function baixarPdf(){
 
 /* ---------- e-mail: FormSubmit (para a empresa, com cópia para o contratante e o PDF anexado) ---------- */
 // envia o PDF para a empresa, com cópia para o contratante; marca o documento como enviado
+// PDF assinado no armazenamento (bucket servicos-pdf, migração 015) e link válido por 1 ano para o e-mail.
+// Se o bucket ainda não existir, segue sem link: o PDF continua indo como anexo.
+async function linkPdf(t, o, blob){
+  try{
+    const caminho = `${ctx.pubId()}/${nomeArq(t, o)}`;
+    const up = await ctx.sb.storage.from("servicos-pdf").upload(caminho, blob, {contentType: "application/pdf", upsert: true});
+    if(up.error) return "";
+    const r = await ctx.sb.storage.from("servicos-pdf").createSignedUrl(caminho, 60 * 60 * 24 * 365, {download: nomeArq(t, o)});
+    return r.error ? "" : (r.data && r.data.signedUrl) || "";
+  }catch(err){ return ""; }
+}
+// Envio por formulário comum (multipart) num iframe escondido: é o modo em que o FormSubmit aceita anexo.
+function postarFormSubmit(destino, campos, arquivo){
+  return new Promise(resolve => {
+    const alvo = "sv-fs-" + Date.now(), ifr = document.createElement("iframe"), f = document.createElement("form");
+    ifr.name = alvo; ifr.hidden = true; ifr.setAttribute("aria-hidden", "true"); document.body.appendChild(ifr);
+    f.method = "POST"; f.action = "https://formsubmit.co/" + encodeURIComponent(destino); f.enctype = "multipart/form-data"; f.acceptCharset = "UTF-8"; f.target = alvo; f.hidden = true;
+    campos.forEach(([k, v]) => { const i = document.createElement("textarea"); i.name = k; i.value = v; f.appendChild(i); });
+    let anexou = false;
+    if(arquivo && window.DataTransfer){ try{ const i = document.createElement("input"); i.type = "file"; i.name = "attachment"; const dt = new DataTransfer(); dt.items.add(arquivo); i.files = dt.files; f.appendChild(i); anexou = i.files.length === 1; }catch(err){} }
+    document.body.appendChild(f);
+    let fim = false; const acaba = () => { if(fim) return; fim = true; resolve(true); setTimeout(() => { f.remove(); ifr.remove(); }, 3000); };
+    if(!anexou){ // navegador sem DataTransfer: volta ao envio por fetch
+      const fd = new FormData(); campos.forEach(([k, v]) => fd.append(k, v)); if(arquivo) fd.append("attachment", arquivo);
+      f.remove(); ifr.remove(); fetch(f.action, {method: "POST", mode: "no-cors", body: fd}).then(() => resolve(true), () => resolve(false)); return;
+    }
+    f.submit(); ifr.addEventListener("load", acaba); setTimeout(acaba, 12000);
+  });
+}
 async function disparar(t, o, id){
   const e = E(), destino = e.cfg && e.cfg.email_empresa;
   if(!destino || !window.jspdf) return false;
-  const fd = new FormData();
-  fd.append("_subject", `${fmtNum(t, o.numero)} · ${nomeCliente()} · ${o.nome}`);
-  fd.append("_template", "table"); fd.append("_captcha", "false"); fd.append("_cc", o.email);
-  if(o.email) fd.append("_replyto", o.email);
-  // o formulário inteiro no corpo do e-mail, na ordem da tela; as assinaturas desenhadas vão no PDF anexo
+  const blob = gerarPdf(t, o).output("blob"), arquivo = new File([blob], nomeArq(t, o), {type: "application/pdf"});
+  const link = await linkPdf(t, o, blob);
+  // o formulário inteiro no corpo do e-mail, na ordem da tela; as assinaturas desenhadas vão no PDF
   const orc = t === "orc", v = x => (x === undefined || x === null || String(x).trim() === "") ? "—" : String(x);
   const sn = b => b ? "Sim" : "Não";
   const ab = abertura(o), dataDoc = `${cidadeDoc()}, ${String(o.dia || ab.dia).padStart(2, "0")} de ${MESES[o.mes !== undefined && o.mes !== "" ? +o.mes : ab.mes]} de ${o.ano || ab.ano}`;
-  const assinou = (img, quem) => img ? `Assinado${quem ? " por " + quem : ""} (imagem da assinatura no PDF anexo)` : "Sem assinatura";
-  [
+  const assinou = (img, quem) => img ? `Assinado${quem ? " por " + quem : ""} (assinatura no PDF)` : "Sem assinatura";
+  const campos = [
+    ["_subject", `${fmtNum(t, o.numero)} · ${nomeCliente()} · ${o.nome}`], ["_template", "table"], ["_captcha", "false"], ["_cc", o.email],
+    ...(o.email ? [["_replyto", o.email]] : []),
+    ...(link ? [["PDF ASSINADO", `Baixar o documento completo: ${link}`]] : []),
     ["Documento", `${TIPOS[t].nome} ${fmtNum(t, o.numero)}`],
     ["Empresa", nomeCliente()],
     ["1 · CLIENTE E PROBLEMA", " "],
@@ -301,11 +331,10 @@ async function disparar(t, o, id){
     [`4 · ${orc ? "DATA" : "DATA E ASSINATURAS"}`, " "],
     ["Data do documento", dataDoc],
     ...(orc ? [] : [["Assinatura do técnico", assinou(o.assinTecnico, o.tecnico)], ["Assinatura do contratante", assinou(o.assinContratante, "")]]),
-    ["Cópia completa", `PDF anexo: ${nomeArq(t, o)}`],
+    ["Cópia completa", link ? `PDF anexo (${nomeArq(t, o)}) e no link do início do e-mail` : `PDF anexo: ${nomeArq(t, o)}`],
     ["Endereço da empresa", rodape()]
-  ].forEach(([k, x]) => fd.append(k, x === " " ? "────────────" : v(x)));
-  fd.append("attachment", new File([gerarPdf(t, o).output("blob")], nomeArq(t, o), {type:"application/pdf"}));
-  await fetch("https://formsubmit.co/" + encodeURIComponent(destino), {method:"POST", mode:"no-cors", body: fd});
+  ].map(([k, x]) => [k, k.startsWith("_") ? String(x || "") : (x === " " ? "────────────" : v(x))]);
+  await postarFormSubmit(destino, campos, arquivo);
   const r = await ctx.sb.from("servicos").update({email_enviado: true, email_em: new Date().toISOString()}).eq("id", id).select().single();
   if(!r.error){ const i = e.dados[t].findIndex(x => x.id === id); if(i >= 0) e.dados[t][i] = deLinha(r.data); }
   return true;
