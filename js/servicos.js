@@ -280,8 +280,30 @@ async function disparar(t, o, id){
   const fd = new FormData();
   fd.append("_subject", `${fmtNum(t, o.numero)} · ${nomeCliente()} · ${o.nome}`);
   fd.append("_template", "table"); fd.append("_captcha", "false"); fd.append("_cc", o.email);
-  fd.append("Documento", `${TIPOS[t].nome} ${fmtNum(t, o.numero)}`); fd.append("Cliente", o.nome); fd.append("Endereço", [o.endereco, o.bairro, o.cidade].filter(Boolean).join(" · "));
-  fd.append("Técnico", o.tecnico); fd.append("Data", fmtData(o.dataServico)); if(t === "orc") fd.append("Valor", brl(o.valorCentavos || 0));
+  if(o.email) fd.append("_replyto", o.email);
+  // o formulário inteiro no corpo do e-mail, na ordem da tela; as assinaturas desenhadas vão no PDF anexo
+  const orc = t === "orc", v = x => (x === undefined || x === null || String(x).trim() === "") ? "—" : String(x);
+  const sn = b => b ? "Sim" : "Não";
+  const ab = abertura(o), dataDoc = `${cidadeDoc()}, ${String(o.dia || ab.dia).padStart(2, "0")} de ${MESES[o.mes !== undefined && o.mes !== "" ? +o.mes : ab.mes]} de ${o.ano || ab.ano}`;
+  const assinou = (img, quem) => img ? `Assinado${quem ? " por " + quem : ""} (imagem da assinatura no PDF anexo)` : "Sem assinatura";
+  [
+    ["Documento", `${TIPOS[t].nome} ${fmtNum(t, o.numero)}`],
+    ["Empresa", nomeCliente()],
+    ["1 · CLIENTE E PROBLEMA", " "],
+    ["Nome", o.nome], ["Solicitante", o.solicitante], ["Endereço", o.endereco], ["Bairro", o.bairro], ["Cidade", o.cidade], ["Estado", o.estado],
+    ["Telefone", o.telefone], ["E-mail do contratante", o.email], ["Descrição do problema", o.problema],
+    ["2 · AGENDAMENTO", " "],
+    ["Atendente", o.atendente], ["Técnico responsável", o.tecnico], [orc ? "Data da visita" : "Data do serviço", fmtData(o.dataServico)], ["Horário", o.horario],
+    [`3 · ${orc ? "PROPOSTA" : "ATENDIMENTO"}`, " "],
+    ["Garantia", sn(o.garantia)], ["Contrato", sn(o.contrato)], ...(orc ? [] : [["Em execução", sn(o.execucao)]]),
+    [orc ? "Descrição do serviço proposto" : "Descrição do atendimento", o.atendimento], ["Observações", o.obs],
+    ...(orc ? [["Valor do orçamento", brl(o.valorCentavos || 0)], ["Validade da proposta", o.validade ? `${o.validade} dias` : ""]] : []),
+    [`4 · ${orc ? "DATA" : "DATA E ASSINATURAS"}`, " "],
+    ["Data do documento", dataDoc],
+    ...(orc ? [] : [["Assinatura do técnico", assinou(o.assinTecnico, o.tecnico)], ["Assinatura do contratante", assinou(o.assinContratante, "")]]),
+    ["Cópia completa", `PDF anexo: ${nomeArq(t, o)}`],
+    ["Endereço da empresa", rodape()]
+  ].forEach(([k, x]) => fd.append(k, x === " " ? "────────────" : v(x)));
   fd.append("attachment", new File([gerarPdf(t, o).output("blob")], nomeArq(t, o), {type:"application/pdf"}));
   await fetch("https://formsubmit.co/" + encodeURIComponent(destino), {method:"POST", mode:"no-cors", body: fd});
   const r = await ctx.sb.from("servicos").update({email_enviado: true, email_em: new Date().toISOString()}).eq("id", id).select().single();
