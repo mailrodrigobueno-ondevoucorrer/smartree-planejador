@@ -2109,6 +2109,7 @@ const DATA = {
 /* ---------- inicialização ---------- */
 async function boot(){
   initForm(); renderMix(); render();
+  if(window.SMARTREE_PRONTO) window.SMARTREE_PRONTO();
   await DATA.iniciar();
 }
 boot();

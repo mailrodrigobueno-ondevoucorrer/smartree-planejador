@@ -7,6 +7,37 @@
 <meta name="description" content="Planejamento de propostas comerciais para publishers, com inventário do Google Ad Manager.">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <script>
+/* Proteção de carregamento: até o sistema iniciar, a página fica coberta por "Carregando…".
+   Se ele não iniciar (navegador antigo, script bloqueado, erro), mostra o que fazer em vez da tela quebrada.
+   Escrito em JavaScript antigo (ES5) de propósito, para rodar em qualquer navegador. */
+(function(){
+  var d = document.documentElement, erro = "";
+  d.className += " st-boot";
+  var css = document.createElement("style");
+  css.textContent = "html.st-boot body>*:not(#st-boot){visibility:hidden!important}#st-boot{position:fixed;inset:0;top:0;left:0;right:0;bottom:0;z-index:99999;background:#fff;display:flex;align-items:center;justify-content:center;padding:24px;font:16px/1.5 system-ui,-apple-system,Roboto,Arial,sans-serif;color:#13233F;text-align:center}html:not(.st-boot) #st-boot{display:none}#st-boot .b{max-width:520px}#st-boot h1{font-size:20px;margin:0 0 10px}#st-boot p{margin:0 0 10px;color:#4B5A70}#st-boot small{display:block;margin-top:14px;color:#8A96A8;font-size:12px;word-break:break-word}#st-boot button{font:600 16px system-ui,Roboto,Arial,sans-serif;padding:12px 20px;border-radius:8px;border:0;background:#13233F;color:#fff;margin-top:8px}";
+  document.head.appendChild(css);
+  function versao(){ var m = /(Chrome|CriOS|SamsungBrowser|Firefox|Version)\/([\d.]+)/.exec(navigator.userAgent); return m ? m[1].replace("CriOS","Chrome") + " " + m[2] : navigator.userAgent; }
+  function falhou(){
+    if(d.className.indexOf("st-boot") < 0) return;
+    var b = document.getElementById("st-boot"); if(!b) return;
+    var cr = /Chrome\/(\d+)/.exec(navigator.userAgent), antigo = cr && +cr[1] < 100;
+    b.innerHTML = '<div class="b"><h1>O sistema não abriu neste navegador</h1>' +
+      (antigo ? '<p>O Google Chrome deste aparelho está desatualizado. Abra a <b>Play Store</b>, procure <b>Google Chrome</b> e toque em <b>Atualizar</b>. Faça o mesmo com o <b>Android System WebView</b>.</p>'
+              : '<p>Confira a internet e tente de novo. Se continuar, atualize o <b>Google Chrome</b> pela Play Store.</p>') +
+      '<button type="button" onclick="location.reload()">Tentar de novo</button>' +
+      '<small>Navegador: ' + versao() + (erro ? '<br>Detalhe: ' + String(erro).replace(/[<>&]/g, "").slice(0, 160) : "") + '</small></div>';
+  }
+  window.addEventListener("error", function(ev){ if(d.className.indexOf("st-boot") >= 0 && !erro){ var t = ev && ev.target; if(ev && ev.message) erro = ev.message; else if(t && t.tagName === "SCRIPT") erro = "não carregou " + t.src; } }, true);
+  document.addEventListener("DOMContentLoaded", function(){
+    var b = document.createElement("div"); b.id = "st-boot"; b.setAttribute("role", "status");
+    b.innerHTML = '<div class="b"><p>Carregando…</p></div>'; document.body.appendChild(b);
+    setTimeout(falhou, erro ? 1500 : 12000);
+  });
+  window.addEventListener("load", function(){ if(erro) setTimeout(falhou, 1500); });
+  window.SMARTREE_PRONTO = function(){ d.className = d.className.replace(/\s*st-boot/g, ""); };
+})();
+</script>
+<script>
 /* App instalável (PWA) só das Ordens e orçamentos da RD: vale em rd.smartree.com.br ou com ?app=servicos.
    Os outros clientes não recebem o manifesto, então o Chrome não oferece instalar. */
 (function(){
@@ -26,11 +57,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650;700&family=Sora:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="css/app.css?v=20261211b">
-<link rel="stylesheet" href="css/ui2.css?v=20261211b">
-<link rel="stylesheet" href="css/ui3.css?v=20261211b">
-<link rel="stylesheet" href="css/ux.css?v=20261211b">
-<link rel="stylesheet" href="css/servicos.css?v=20261211b">
+<link rel="stylesheet" href="css/app.css?v=20261213a">
+<link rel="stylesheet" href="css/ui2.css?v=20261213a">
+<link rel="stylesheet" href="css/ui3.css?v=20261213a">
+<link rel="stylesheet" href="css/ux.css?v=20261213a">
+<link rel="stylesheet" href="css/servicos.css?v=20261213a">
 </head>
 <body>
 <div class="previewbar" id="previewbar" hidden><div class="wrap"><span id="preview-txt"></span><button class="btn" id="btn-preview-sair" style="margin-left:auto">Voltar ao admin</button></div></div>
@@ -294,19 +325,19 @@ function chamar(metodo, caminho, corpo) {
 }
 </script>
 
-<script src="config.js?v=20261211b"></script>
+<script src="config.js?v=20261213a"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.88.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pptxgenjs@4.0.1/dist/pptxgen.bundle.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="js/demo.js?v=20261211b"></script>
-<script src="js/analise.js?v=20261211b"></script>
-<script src="js/social.js?v=20261211b"></script>
-<script src="js/ux.js?v=20261211b"></script>
+<script src="js/demo.js?v=20261213a"></script>
+<script src="js/analise.js?v=20261213a"></script>
+<script src="js/social.js?v=20261213a"></script>
+<script src="js/ux.js?v=20261213a"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="js/servicos.js?v=20261211b"></script>
-<script src="js/ui2.js?v=20261211b"></script>
-<script src="js/app.js?v=20261211b"></script>
+<script src="js/servicos.js?v=20261213a"></script>
+<script src="js/ui2.js?v=20261213a"></script>
+<script src="js/app.js?v=20261213a"></script>
 </body>
 </html>
