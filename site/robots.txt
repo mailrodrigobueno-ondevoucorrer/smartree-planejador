@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /assinatura/
+
+Sitemap: https://smartree.com.br/sitemap.xml
