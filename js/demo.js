@@ -174,17 +174,25 @@
       vendas.push({publisher_id:pid, pedido:"#" + (10480 + n), dia:dia(1 + Math.floor(rnd() * 88)), cupom:cup, valor_centavos: Math.round((120 + rnd() * 380) * 100), importado_em:agora});
     }
     inf.forEach(i => { delete i._seg; });
-    return {inf, camp, posts, perfis, vendas};
+    const prog = [{publisher_id:pid, nome:"Pelotão Portal Exemplo", aberto:true, cupom_sufixo:"10", desconto:"10%", comissao_pct:8,
+      texto:"Você treina, cria conteúdo e já usa os nossos produtos? Inscreva-se no Pelotão: cupom exclusivo para os seus seguidores, comissão sobre as vendas e acesso antecipado aos lançamentos.",
+      regulamento:"1. Podem participar maiores de 18 anos com perfil profissional e público no Instagram.\n2. O cupom é pessoal e não pode ser divulgado em sites de cupons.\n3. A comissão é paga todo mês sobre os pedidos pagos com o seu cupom.\n4. A marca pode encerrar a participação a qualquer momento.", atualizado_em:agora}];
+    const inscr = [["Paula Andrade","paula.andrade.demo","paula@exemplo.com.br","(21) 99812-4410","Rio de Janeiro","RJ","Corro maratonas e falo de treino e alimentação para 48 mil pessoas. Já uso os produtos há um ano.",1],
+      ["Thiago Moura","thiago.moura.demo","thiago@exemplo.com.br","(31) 98701-2290","Belo Horizonte","MG","Personal trainer, posto treinos diários e gosto muito da marca.",2],
+      ["Ana Beatriz Lopes","anabia.lopes.demo","anabia@exemplo.com.br",null,"Curitiba","PR",null,3],
+      ["Marcos Ribeiro","marcos.ribeiro.demo","marcos@exemplo.com.br","(11) 97450-8811","São Paulo","SP","Ciclista e criador de conteúdo de esportes de resistência.",9]]
+      .map(([nome, ig, email, tel, cid, uf, mot, d], k) => ({id:"ins-" + k, publisher_id:pid, nome, instagram:ig, email, telefone:tel, cidade:cid, uf, motivo:mot, aceite_em:diaMenos(d).toISOString(), status: k === 3 ? "recusada" : "nova", influenciador_id:null, criado_em:diaMenos(d).toISOString(), decidido_em:null}));
+    return {inf, camp, posts, perfis, vendas, prog, inscr};
   }
   const INFLU = new URLSearchParams(location.search).has("influ");
   if(INFLU && !PUB.modulos.includes("influenciadores")) PUB.modulos.push("influenciadores");
-  const IN = INFLU ? gerarInflu() : {inf:[], camp:[], posts:[], perfis:[], vendas:[]};
+  const IN = INFLU ? gerarInflu() : {inf:[], camp:[], posts:[], perfis:[], vendas:[], prog:[], inscr:[]};
   const DB = {
     perfis:[{id:USER.id, email:USER.email, nome:"Visitante", empresa:"Portal Exemplo", admin:false, criado_em:agora}],
     publishers:[{id:"demo", dados:PUB}],
     acessos:[{user_id:USER.id, publisher_id:"demo", perfil:"master", concedido_em:agora}],
     propostas:[], convites:[], integracoes:[], ux_planos:[], servicos:[], servicos_config:[],
-    influ_influenciadores:IN.inf, influ_campanhas:IN.camp, influ_posts:IN.posts, influ_perfis:IN.perfis, influ_vendas:IN.vendas,
+    influ_influenciadores:IN.inf, influ_campanhas:IN.camp, influ_posts:IN.posts, influ_perfis:IN.perfis, influ_vendas:IN.vendas, influ_programa:IN.prog, influ_inscricoes:IN.inscr,
     analise_bases:[{publisher_id:"demo", dados:gerarBI(), atualizado_em:agora}],
     social_bases:[{publisher_id:"demo", dados:gerarSocial(), atualizado_em:agora}]
   };
@@ -206,7 +214,7 @@
       update(v){ op = "update"; valor = v; return api; }, delete(){ op = "delete"; return api; },
       insert(o){ const lista = Array.isArray(o) ? o : [o]; for(const x of lista){ if(tab === "propostas" || tab === "servicos" || tab === "influ_influenciadores" || tab === "influ_campanhas"){ x.id = x.id || "demo-" + Math.random().toString(36).slice(2); x.criado_em = x.criado_em || new Date().toISOString(); } (DB[tab] = DB[tab] || []).push(x); }
         const res = ok(lista), enc = {select(){ return enc; }, async single(){ return ok(lista[0]); }, then(a, b){ return Promise.resolve(res).then(a, b); }}; return enc; },
-      async upsert(o){ const chave = {publishers:"id", acessos:"user_id", analise_bases:"publisher_id", social_bases:"publisher_id", integracoes:"publisher_id", convites:"email", perfis:"id", servicos_config:"publisher_id", influ_vendas:"pedido"}[tab] || "id"; const lista = Array.isArray(o) ? o : [o]; for(const x of lista){ DB[tab] = (DB[tab]||[]).filter(r => r[chave] !== x[chave]); DB[tab].push(x); } return ok(lista); },
+      async upsert(o){ const chave = {publishers:"id", acessos:"user_id", analise_bases:"publisher_id", social_bases:"publisher_id", integracoes:"publisher_id", convites:"email", perfis:"id", servicos_config:"publisher_id", influ_vendas:"pedido", influ_programa:"publisher_id"}[tab] || "id"; const lista = Array.isArray(o) ? o : [o]; for(const x of lista){ DB[tab] = (DB[tab]||[]).filter(r => r[chave] !== x[chave]); DB[tab].push(x); } return ok(lista); },
       then(res, rej){ return Promise.resolve(executar()).then(res, rej); }
     };
     return api;

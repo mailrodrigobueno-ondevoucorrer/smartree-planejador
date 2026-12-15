@@ -8,7 +8,7 @@
 window.SmarTreeInflu = function(ctx){
 "use strict";
 const {esc} = ctx;
-const SECOES = [["visao","Visão geral"],["influ","Influenciadores"],["campanhas","Campanhas"],["vendas","Vendas por cupom"]];
+const SECOES = [["visao","Visão geral"],["influ","Influenciadores"],["inscricoes","Inscrições"],["campanhas","Campanhas"],["vendas","Vendas por cupom"]];
 const MES3 = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
 const hojeIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 const somaDias = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
@@ -24,7 +24,7 @@ const limpaTag = t => String(t || "").trim().toLowerCase().replace(/^#+/, "").re
 
 /* ---------- estado por cliente ---------- */
 const st = {};
-const E = () => { const pid = ctx.pubId(); if(!st[pid]) st[pid] = {inf:[], camp:[], posts:[], perfis:{}, vendas:[], carregado:false, carregando:false, erro:null,
+const E = () => { const pid = ctx.pubId(); if(!st[pid]) st[pid] = {inf:[], camp:[], posts:[], perfis:{}, vendas:[], prog:null, inscr:[], semInscr:false, filtroIns:"nova", editProg:false, sugest:{}, carregado:false, carregando:false, erro:null,
   editInf:null, editCamp:null, campSel:null, confirma:null, busca:"", periodo:"30", msg:null, imp:null}; return st[pid]; };
 let box = null, pelaTela = false;
 const secao = () => { const s = document.documentElement.dataset.insec || "visao"; return SECOES.some(([k]) => k === s) ? s : "visao"; };
@@ -42,6 +42,11 @@ async function carregar(forcar){
     e.camp = (b.data || []).sort((x, y) => String(y.inicio).localeCompare(String(x.inicio)));
     e.posts = c.data || []; e.perfis = {}; (d.data || []).forEach(p => { e.perfis[p.instagram] = p; }); e.vendas = f.data || [];
     e.erro = null;
+    // inscrições e programa (migração 017); se ainda não existir, o resto do módulo segue funcionando
+    try{
+      const [g, h] = await Promise.all([q("influ_programa"), q("influ_inscricoes").order("criado_em", {ascending:false}).limit(2000)]);
+      e.semInscr = !!(g.error || h.error); e.prog = (!g.error && g.data && g.data[0]) || null; e.inscr = (!h.error && h.data) || [];
+    }catch(err2){ e.semInscr = true; e.prog = null; e.inscr = []; }
   }catch(err){ e.erro = (err && err.message) || "erro"; }
   e.carregando = false; e.carregado = true;
   if(box && ctx.pubId() === pid) render(box);
@@ -92,7 +97,8 @@ const secHead = (n, h, sub) => `<header class="sv-sec-h"><span class="sv-n">${n}
 const head = (h, sub, acoes) => `<div class="result-head sv-head"><div class="sv-tit"><h2>${h}</h2><p class="note">${sub}</p></div>${acoes ? `<div class="actions">${acoes}</div>` : ""}</div>`;
 const card = (k, v, nota) => `<div class="card"><span class="k">${k}</span><span class="v">${v}</span>${nota ? `<span class="note">${nota}</span>` : ""}</div>`;
 const vazio = t => `<div class="sv-vazio">${t}</div>`;
-const navHtml = () => `<nav class="sv-nav" aria-label="Seções">${SECOES.map(([k, n]) => `<button type="button" data-innav="${k}" aria-current="${secao() === k ? "page" : "false"}">${n}</button>`).join("")}</nav>`;
+const novas = () => E().inscr.filter(x => x.status === "nova").length;
+const navHtml = () => `<nav class="sv-nav" aria-label="Seções">${SECOES.map(([k, n]) => `<button type="button" data-innav="${k}" aria-current="${secao() === k ? "page" : "false"}">${n}${k === "inscricoes" && novas() ? ` (${novas()})` : ""}</button>`).join("")}</nav>`;
 const aviso = () => { const e = E(); return e.erro ? `<div class="sv-aviso bad">Não foi possível carregar os dados do módulo.${ctx.admin() ? " Confira se a migração 016_influenciadores.sql foi rodada no Supabase." : ""}</div>` : e.msg ? `<div class="sv-aviso ${e.msg[1]}">${esc(e.msg[0])}</div>` : ""; };
 const igLink = h => `<a class="in-ig" href="https://www.instagram.com/${encodeURIComponent(h)}/" target="_blank" rel="noopener">@${esc(h)}</a>`;
 
@@ -100,7 +106,7 @@ function render(b){
   box = b; const e = E();
   if(!e.carregado) carregar();
   const s = secao();
-  const corpo = !e.carregado ? vazio("Carregando…") : s === "influ" ? telaInf() : s === "campanhas" ? (e.campSel ? telaCampanha() : telaCampanhas()) : s === "vendas" ? telaVendas() : telaVisao();
+  const corpo = !e.carregado ? vazio("Carregando…") : s === "influ" ? telaInf() : s === "campanhas" ? (e.campSel ? telaCampanha() : telaCampanhas()) : s === "vendas" ? telaVendas() : s === "inscricoes" ? telaInscricoes() : telaVisao();
   box.innerHTML = `<div class="sv in-mod">${navHtml()}${aviso()}${corpo}</div>`;
   ligar();
 }
@@ -121,6 +127,7 @@ function telaVisao(){
   }).sort((a, b) => b.v.valor - a.v.valor || b.eng - a.eng);
   const per = {"30":"últimos 30 dias", "90":"últimos 90 dias", "tudo":"todo o período"}[e.periodo];
   return head("Visão geral", `Influenciadores, campanhas e vendas por cupom · ${esc(nomeCliente())}`, periodoSel())
+    + (novas() ? `<button type="button" class="in-alerta" data-ir="inscricoes"><b>${novas()} ${novas() === 1 ? "inscrição nova aguardando" : "inscrições novas aguardando"} aprovação</b><span>Ver inscrições →</span></button>` : "")
     + `<div class="cards">${card("Influenciadores ativos", ativos.length, `${e.inf.length - ativos.length} ${e.inf.length - ativos.length === 1 ? "pausado" : "pausados"}`)}${card("Campanhas em andamento", emAnd.length, `${e.camp.length} no total`)}${card("Posts de campanha", postsCamp, "nas campanhas em andamento")}${card("Pedidos com cupom", num(dosInf.length), per)}${card("Receita com cupom", brl(receita), per)}</div>`
     + (emAnd.length ? `<div class="panel section"><div><h3>Campanhas em andamento</h3><p class="note">Quem já entregou o combinado em cada campanha.</p></div><div class="in-camps">${emAnd.map(c => {
         const ps = participantes(c), ent = ps.map(i => entrega(c, i)), ok = ent.filter(x => x.sit === "cumpriu").length;
@@ -177,6 +184,87 @@ function formInf(){
     <div class="sv-cfg-acoes"><button type="submit" class="btn primary">${e.editInf === "novo" ? "Cadastrar" : "Salvar alterações"}</button><button type="button" class="btn" data-incancela="1">Cancelar</button>
       ${e.editInf !== "novo" ? (e.confirma === i.id ? `<button type="button" class="btn danger" data-inexclui="${esc(i.id)}" data-ok="1">Confirmar exclusão</button>` : `<button type="button" class="btn sv-excluir" data-inexclui="${esc(i.id)}">Excluir</button>`) : ""}
       <div id="in-fmsg"></div></div></form>`;
+}
+
+/* Inscrições: programa (página pública) e aprovação em um clique */
+const linkPagina = () => { const base = String((window.SMARTREE_CONFIG || {}).dominioBase || "").trim(); const pid = ctx.pubId(); return base && pid && pid !== "demo" ? `https://${pid}.${base}/inscricao` : `${location.origin}/inscricao?p=${encodeURIComponent(pid || "")}`; };
+const semAcento = t => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "");
+function sugerirCupom(nome){
+  const e = E(), suf = cupomOk((e.prog && e.prog.cupom_sufixo) || "10").replace(/[^A-Z0-9_-]/g, "");
+  const base = cupomOk(semAcento(String(nome || "").trim().split(/\s+/)[0])).replace(/[^A-Z0-9]/g, "").slice(0, 20) || "CUPOM";
+  const usados = new Set(e.inf.map(i => cupomOk(i.cupom)));
+  let c = base + suf, k = 2; while(usados.has(c)) c = base + k++ + suf;
+  return c;
+}
+function telaInscricoes(){
+  const e = E(), P = e.prog, link = linkPagina();
+  if(e.semInscr) return head("Inscrições", esc(nomeCliente())) + `<div class="sv-aviso bad">As inscrições ainda não estão ativas no banco.${ctx.admin() ? " Rode a migração 017_influ_inscricoes.sql no Supabase." : " Fale com a SmarTree."}</div>`;
+  const cont = k => e.inscr.filter(x => x.status === k).length, lista = e.inscr.filter(x => x.status === e.filtroIns);
+  return head("Inscrições", P ? `${esc(P.nome)} · página ${P.aberto ? "aberta" : "fechada"} para novas inscrições` : "Configure o programa para abrir a página de inscrição",
+      P ? `<button type="button" class="btn" id="in-copialink">Copiar link da página</button><a class="btn" href="${esc(link)}" target="_blank" rel="noopener">Abrir página</a><button type="button" class="btn" id="in-editprog">Editar programa</button>` : "")
+    + (!P || e.editProg ? formProg() : `<div class="panel in-link"><span class="chip ${P.aberto ? "ok" : ""}">${P.aberto ? "Inscrições abertas" : "Inscrições fechadas"}</span><code>${esc(link)}</code><span class="note">Coloque esse link no site, na bio do Instagram ou envie para os candidatos.</span></div>`)
+    + (P ? `<div class="sv-filtros"><div class="an-dsem" role="group" aria-label="Filtro">${[["nova","Novas"],["aprovada","Aprovadas"],["recusada","Recusadas"]].map(([k, n]) => `<button type="button" class="btn sm" data-infil="${k}" aria-pressed="${e.filtroIns === k}">${n} (${cont(k)})</button>`).join("")}</div></div>
+      ${!lista.length ? vazio(e.filtroIns === "nova" ? "Nenhuma inscrição nova. Quando alguém se inscrever pela página, aparece aqui." : "Nada por aqui ainda.") : `<div class="in-ents">${lista.map(cardInscr).join("")}</div>`}` : "");
+}
+function cardInscr(x){
+  const e = E(), P = e.prog || {}, nova = x.status === "nova", sg = e.sugest[x.id] || (e.sugest[x.id] = sugerirCupom(x.nome));
+  const ja = e.inf.find(i => i.instagram === x.instagram), quando = String(x.criado_em || "").slice(0, 10);
+  return `<article class="panel in-ent in-ins" data-insid="${esc(x.id)}"><header><div class="sv-cli"><b>${esc(x.nome)}</b><small>${igLink(x.instagram)}${x.cidade || x.uf ? " · " + esc([x.cidade, x.uf].filter(Boolean).join("/")) : ""}</small></div>
+    <span class="chip ${nova ? "warn" : x.status === "aprovada" ? "ok" : ""}">${nova ? "Nova" : x.status === "aprovada" ? "Aprovada" : "Recusada"}</span></header>
+    <p class="in-ins-c">${esc(x.email)}${x.telefone ? ` · ${esc(x.telefone)}` : ""} · ${fmtData(quando)}</p>
+    ${x.motivo ? `<p class="in-ins-m">“${esc(x.motivo)}”</p>` : ""}
+    ${nova ? (ja ? `<div class="sv-aviso">@${esc(x.instagram)} já está cadastrado como influenciador.</div><div class="in-ins-acoes"><button type="button" class="btn sm" data-inrec="${esc(x.id)}">Arquivar como recusada</button></div>`
+      : `<div class="in-ins-f"><label>Cupom<input class="in" data-incup="${esc(x.id)}" value="${esc(sg)}" maxlength="40" autocapitalize="characters"></label><label>Desconto<input class="in" data-indesc="${esc(x.id)}" value="${esc(P.desconto || "")}" maxlength="30" placeholder="10%"></label><label>Comissão (%)<input class="in" data-incom="${esc(x.id)}" value="${P.comissao_pct ? String(P.comissao_pct).replace(".", ",") : ""}" inputmode="decimal" maxlength="6" placeholder="0"></label></div>
+      <div class="in-ins-acoes"><button type="button" class="btn primary sm" data-inapr="${esc(x.id)}">Aprovar</button><button type="button" class="btn sm" data-inrec="${esc(x.id)}">Recusar</button><span class="in-ins-msg" data-inmsg="${esc(x.id)}"></span></div>`)
+    : x.status === "aprovada" && x.influenciador_id && infDe(x.influenciador_id) ? `<p class="in-ins-c">Cupom <code class="in-cupom">${esc(infDe(x.influenciador_id).cupom)}</code></p>` : ""}
+  </article>`;
+}
+function formProg(){
+  const e = E(), P = e.prog || {nome: "Programa de embaixadores " + nomeCliente(), cupom_sufixo: "10", aberto: false};
+  return `<form class="panel sv-folha in-form" id="in-fprog" novalidate autocomplete="off">
+    <section class="sv-bloco">${secHead(1, "Página de inscrição", "O que o candidato vê. A página usa o logo e a cor da sua marca.")}<div class="sv-grade">
+      <div class="sv-f c4 mfull"><label for="in-pnome">Nome do programa <span class="ob">*</span></label><input id="in-pnome" class="in" maxlength="80" value="${esc(P.nome || "")}" placeholder="Pelotão da marca"></div>
+      <div class="sv-f c2 mfull"><label>&nbsp;</label><div class="sv-chk"><label><input type="checkbox" id="in-paberto" ${P.aberto ? "checked" : ""}> Inscrições abertas</label></div></div>
+      <div class="sv-f c6"><label for="in-ptexto">Apresentação</label><textarea id="in-ptexto" class="in" maxlength="1200" rows="4" placeholder="Quem pode participar, o que a marca oferece, como funciona o cupom…">${esc(P.texto || "")}</textarea></div>
+      <div class="sv-f c6"><label for="in-preg">Regulamento</label><textarea id="in-preg" class="in" maxlength="8000" rows="5" placeholder="Regras do programa que o candidato aceita ao se inscrever.">${esc(P.regulamento || "")}</textarea></div>
+    </div></section>
+    <section class="sv-bloco">${secHead(2, "Padrões da aprovação", "Já vêm preenchidos ao aprovar; dá para mudar em cada inscrição.")}<div class="sv-grade">
+      <div class="sv-f c2"><label for="in-psuf">Final do cupom</label><input id="in-psuf" class="in" maxlength="10" value="${esc(P.cupom_sufixo || "")}" placeholder="10" autocapitalize="characters"><span class="note">Primeiro nome + final: MARINA${esc(cupomOk(P.cupom_sufixo || "10"))}</span></div>
+      <div class="sv-f c2"><label for="in-pdesc">Desconto</label><input id="in-pdesc" class="in" maxlength="30" value="${esc(P.desconto || "")}" placeholder="10%"></div>
+      <div class="sv-f c2"><label for="in-pcom">Comissão (%)</label><input id="in-pcom" class="in" maxlength="6" inputmode="decimal" value="${P.comissao_pct ? String(P.comissao_pct).replace(".", ",") : ""}" placeholder="0"></div>
+    </div></section>
+    <div class="sv-cfg-acoes"><button type="submit" class="btn primary">Salvar programa</button>${e.prog ? `<button type="button" class="btn" data-inprogcancela="1">Cancelar</button>` : ""}<div id="in-fmsg"></div></div></form>`;
+}
+async function salvarProg(form){
+  const e = E(), v = id => (form.querySelector("#in-" + id).value || "").trim(), m = form.querySelector("#in-fmsg");
+  const dados = {publisher_id: ctx.pubId(), nome: v("pnome"), texto: v("ptexto") || null, regulamento: v("preg") || null, aberto: form.querySelector("#in-paberto").checked,
+    cupom_sufixo: cupomOk(v("psuf")).replace(/[^A-Z0-9_-]/g, "") || "10", desconto: v("pdesc") || null, comissao_pct: Math.min(100, Math.max(0, parseFloat(v("pcom").replace(",", ".")) || 0)), atualizado_em: new Date().toISOString()};
+  if(!dados.nome){ m.innerHTML = `<div class="sv-aviso bad">Informe o nome do programa.</div>`; return; }
+  const r = await ctx.sb.from("influ_programa").upsert(dados, {onConflict: "publisher_id"});
+  if(r.error){ m.innerHTML = `<div class="sv-aviso bad">Não foi possível salvar. ${esc(r.error.message || "")}</div>`; return; }
+  e.editProg = false; e.sugest = {}; e.msg = [dados.aberto ? "Programa salvo. A página de inscrição está aberta." : "Programa salvo. A página está fechada; marque Inscrições abertas quando quiser receber candidatos.", "ok"];
+  await carregar(true);
+}
+async function decidir(id, aprovar){
+  const e = E(), x = e.inscr.find(i => i.id === id), msgEl = box.querySelector(`[data-inmsg="${CSS.escape(id)}"]`), agora = new Date().toISOString();
+  const falha = t => { if(msgEl) msgEl.innerHTML = `<span class="in-bad">${esc(t)}</span>`; else { e.msg = [t, "bad"]; render(box); } };
+  if(!x) return;
+  if(!aprovar){
+    const r = await ctx.sb.from("influ_inscricoes").update({status: "recusada", decidido_em: agora}).eq("id", id).select().single();
+    if(r.error) return falha("Não foi possível recusar agora.");
+    e.msg = [`Inscrição de ${x.nome} recusada.`, "ok"]; return carregar(true);
+  }
+  const val = a => { const el = box.querySelector(`[${a}="${CSS.escape(id)}"]`); return el ? el.value.trim() : ""; };
+  const cupom = cupomOk(val("data-incup"));
+  if(!/^[A-Z0-9_-]{2,40}$/.test(cupom)) return falha("Cupom inválido: use de 2 a 40 letras, números, - ou _.");
+  const dono = e.inf.find(i => cupomOk(i.cupom) === cupom); if(dono) return falha(`O cupom ${cupom} já é de ${dono.nome}.`);
+  const r = await ctx.sb.from("influ_influenciadores").insert({publisher_id: ctx.pubId(), nome: x.nome, instagram: x.instagram, email: x.email, telefone: x.telefone || null, cupom,
+    desconto: val("data-indesc") || null, comissao_pct: Math.min(100, Math.max(0, parseFloat(val("data-incom").replace(",", ".")) || 0)), status: "ativo",
+    obs: [x.cidade && x.uf ? `${x.cidade}/${x.uf}` : x.cidade || x.uf, "Inscrito pela página em " + fmtData(String(x.criado_em).slice(0, 10))].filter(Boolean).join(" · "), atualizado_em: agora}).select().single();
+  if(r.error) return falha(/duplicate|unique/i.test(r.error.message || "") ? "Esse @ ou cupom já está cadastrado." : "Não foi possível aprovar agora.");
+  await ctx.sb.from("influ_inscricoes").update({status: "aprovada", decidido_em: agora, influenciador_id: r.data && r.data.id}).eq("id", id).select().single();
+  e.msg = [`${x.nome} aprovado com o cupom ${cupom}. Crie esse cupom na loja (enquanto a sincronia automática não estiver ligada).`, "ok"];
+  await carregar(true);
 }
 
 /* Campanhas */
@@ -409,6 +497,14 @@ function ligar(){
   box.querySelectorAll("[data-inmap]").forEach(s => s.onchange = () => { e.imp.map[s.dataset.inmap] = s.value === "" ? null : +s.value; render(box); });
   const im = $("#in-importar"); if(im) im.onclick = importar;
   const ic = $("#in-impcancela"); if(ic) ic.onclick = () => { e.imp = null; render(box); };
+  box.querySelectorAll("[data-infil]").forEach(b => b.onclick = () => { e.filtroIns = b.dataset.infil; render(box); });
+  box.querySelectorAll("[data-inapr]").forEach(b => b.onclick = () => { b.disabled = true; decidir(b.dataset.inapr, true).finally(() => { if(b.isConnected) b.disabled = false; }); });
+  box.querySelectorAll("[data-inrec]").forEach(b => b.onclick = () => { b.disabled = true; decidir(b.dataset.inrec, false); });
+  box.querySelectorAll("[data-incup]").forEach(i => i.oninput = () => { e.sugest[i.dataset.incup] = i.value; });
+  const fp = $("#in-fprog"); if(fp) fp.onsubmit = ev => { ev.preventDefault(); salvarProg(fp); };
+  const ep = $("#in-editprog"); if(ep) ep.onclick = () => { e.editProg = true; render(box); };
+  box.querySelectorAll("[data-inprogcancela]").forEach(b => b.onclick = () => { e.editProg = false; render(box); });
+  const cl = $("#in-copialink"); if(cl) cl.onclick = async () => { try{ await navigator.clipboard.writeText(linkPagina()); cl.textContent = "Link copiado"; }catch(err){ cl.textContent = "Não foi possível copiar"; } setTimeout(() => { if(cl.isConnected) cl.textContent = "Copiar link da página"; }, 2500); };
   const co = $("#in-cobrar"); if(co) co.onclick = async () => {
     const c = e.camp.find(x => x.id === e.campSel), dev = participantes(c).map(i => ({i, ...entrega(c, i)})).filter(x => x.sit === "pendente" || x.sit === "nao");
     const txt = `Campanha ${c.nome} (${fmtData(c.inicio)} a ${fmtData(c.fim)}) · ainda sem a entrega combinada:\n` + dev.map(x => `• ${x.i.nome} (@${x.i.instagram})${x.i.telefone ? " · " + x.i.telefone : ""} · ${x.n} de ${x.min} ${x.min == 1 ? "post" : "posts"}`).join("\n") + `\nConta como entrega: ${[(c.hashtags || []).map(t => "#" + t).join(" "), c.mencao ? "@" + c.mencao : ""].filter(Boolean).join(" ou ")}${c.exige_cupom ? " + cupom" : ""}.`;
@@ -418,7 +514,7 @@ function ligar(){
 }
 
 // troca de subpágina pelo menu lateral (ui3 muda html[data-insec])
-new MutationObserver(() => { if(box && box.isConnected && !box.closest("[hidden]")){ if(!pelaTela) Object.assign(E(), {editInf: null, editCamp: null, campSel: null, confirma: null, msg: null}); pelaTela = false; render(box); } }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-insec"]});
+new MutationObserver(() => { if(box && box.isConnected && !box.closest("[hidden]")){ if(!pelaTela) Object.assign(E(), {editInf: null, editCamp: null, campSel: null, confirma: null, msg: null, editProg: false}); pelaTela = false; render(box); } }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-insec"]});
 
 return {render, limpar: () => { box = null; }, recarregar: () => carregar(true)};
 };
