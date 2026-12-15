@@ -1,0 +1,424 @@
+/* SmarTree · módulo Influenciadores (piloto). Vendido junto com o Social Listening.
+   Subpáginas no menu lateral (html[data-insec]): Visão geral, Influenciadores, Campanhas, Vendas por cupom.
+   - Influenciadores: cadastro com @ do Instagram, cupom de desconto e comissão.
+   - Campanhas: período, hashtags, menção à marca e mínimo de posts; a entrega de cada influenciador é conferida
+     nos posts coletados todo dia pelo script do Social Listening (API oficial da Meta, Business Discovery).
+   - Vendas: pedidos com cupom importados da planilha da loja (CSV ou Excel), com receita e comissão por influenciador.
+   Banco: migração 016_influenciadores.sql (mesmas regras de acesso do app). */
+window.SmarTreeInflu = function(ctx){
+"use strict";
+const {esc} = ctx;
+const SECOES = [["visao","Visão geral"],["influ","Influenciadores"],["campanhas","Campanhas"],["vendas","Vendas por cupom"]];
+const MES3 = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+const hojeIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+const somaDias = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+const fmtData = iso => { if(!iso) return "—"; const [a, m, d] = String(iso).slice(0, 10).split("-"); return `${d}/${m}/${a}`; };
+const fmtCurta = iso => { if(!iso) return "—"; const [, m, d] = String(iso).slice(0, 10).split("-"); return `${+d} ${MES3[+m - 1]}`; };
+const brl = c => ((+c || 0) / 100).toLocaleString("pt-BR", {style:"currency", currency:"BRL"});
+const num = n => (n === null || n === undefined || n === "") ? "—" : (+n).toLocaleString("pt-BR");
+const compacto = n => { n = +n || 0; return n >= 1e6 ? (n / 1e6).toLocaleString("pt-BR", {maximumFractionDigits:1}) + " mi" : n >= 1e4 ? Math.round(n / 1e3).toLocaleString("pt-BR") + " mil" : n.toLocaleString("pt-BR"); };
+const arroba = h => String(h || "").trim().toLowerCase().replace(/^@+/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//, "").replace(/[/?#].*$/, "");
+const cupomOk = c => String(c || "").trim().toUpperCase().replace(/\s+/g, "");
+const tagsDe = txt => (String(txt || "").toLowerCase().match(/#[\p{L}\p{N}_]+/gu) || []).map(t => t.slice(1));
+const limpaTag = t => String(t || "").trim().toLowerCase().replace(/^#+/, "").replace(/[^\p{L}\p{N}_]/gu, "");
+
+/* ---------- estado por cliente ---------- */
+const st = {};
+const E = () => { const pid = ctx.pubId(); if(!st[pid]) st[pid] = {inf:[], camp:[], posts:[], perfis:{}, vendas:[], carregado:false, carregando:false, erro:null,
+  editInf:null, editCamp:null, campSel:null, confirma:null, busca:"", periodo:"30", msg:null, imp:null}; return st[pid]; };
+let box = null, pelaTela = false;
+const secao = () => { const s = document.documentElement.dataset.insec || "visao"; return SECOES.some(([k]) => k === s) ? s : "visao"; };
+
+async function carregar(forcar){
+  const e = E(), pid = ctx.pubId();
+  if(!ctx.sb || e.carregando || (e.carregado && !forcar)) return;
+  e.carregando = true;
+  try{
+    const q = t => ctx.sb.from(t).select("*").eq("publisher_id", pid);
+    const [a, b, c, d, f] = await Promise.all([q("influ_influenciadores"), q("influ_campanhas"), q("influ_posts").order("dia", {ascending:false}).limit(5000), q("influ_perfis"), q("influ_vendas").limit(20000)]);
+    const err = [a, b, c, d, f].find(r => r.error);
+    if(err) throw err.error;
+    e.inf = (a.data || []).sort((x, y) => String(x.nome).localeCompare(String(y.nome), "pt-BR"));
+    e.camp = (b.data || []).sort((x, y) => String(y.inicio).localeCompare(String(x.inicio)));
+    e.posts = c.data || []; e.perfis = {}; (d.data || []).forEach(p => { e.perfis[p.instagram] = p; }); e.vendas = f.data || [];
+    e.erro = null;
+  }catch(err){ e.erro = (err && err.message) || "erro"; }
+  e.carregando = false; e.carregado = true;
+  if(box && ctx.pubId() === pid) render(box);
+}
+
+/* ---------- regras de entrega ---------- */
+// um post conta para a campanha se estiver no período, tiver pelo menos uma hashtag da campanha ou a menção à marca,
+// e (se a campanha exigir) citar o cupom do influenciador
+function postsDaCampanha(c, inf){
+  const e = E(), h = new Set((c.hashtags || []).map(limpaTag)), men = arroba(c.mencao), cup = cupomOk(inf.cupom).toLowerCase();
+  return e.posts.filter(p => {
+    if(p.instagram !== inf.instagram) return false;
+    const dia = String(p.dia).slice(0, 10); if(dia < c.inicio || dia > c.fim) return false;
+    const leg = String(p.legenda || "").toLowerCase();
+    const temTag = tagsDe(leg).some(t => h.has(t)), temMen = men && new RegExp("@" + men.replace(/\./g, "\\.") + "(?![\\w.])").test(leg);
+    if(!(temTag || temMen)) return false;
+    if(c.exige_cupom && !leg.includes(cup)) return false;
+    return true;
+  }).sort((a, b) => String(b.dia).localeCompare(String(a.dia)));
+}
+const fase = c => { const h = hojeIso(); return h < c.inicio ? "agendada" : h > c.fim ? "encerrada" : "andamento"; };
+const FASE = {agendada:["Agendada","accent"], andamento:["Em andamento","warn"], encerrada:["Encerrada",""]};
+function entrega(c, inf){
+  const ps = postsDaCampanha(c, inf), n = ps.length, min = +c.posts_minimos || 1, f = fase(c);
+  const sit = n >= min ? "cumpriu" : f === "encerrada" ? "nao" : f === "agendada" ? "aguarda" : "pendente";
+  const eng = ps.reduce((s, p) => s + (+p.curt || 0) + (+p.coment || 0), 0);
+  return {ps, n, min, sit, eng};
+}
+const SIT = {cumpriu:["Cumpriu","ok"], pendente:["Pendente","warn"], nao:["Não cumpriu","bad"], aguarda:["Aguardando início",""]};
+const chipSit = s => `<span class="chip ${SIT[s][1]}">${SIT[s][0]}</span>`;
+const infDe = id => E().inf.find(i => i.id === id);
+const participantes = c => (c.participantes || []).map(infDe).filter(Boolean);
+
+/* ---------- vendas ---------- */
+function vendasPeriodo(){
+  const e = E(); if(e.periodo === "tudo") return e.vendas;
+  const ini = somaDias(hojeIso(), -(+e.periodo));
+  return e.vendas.filter(v => String(v.dia) >= ini);
+}
+function porCupom(lista){
+  const m = {}; lista.forEach(v => { const k = cupomOk(v.cupom); (m[k] = m[k] || {pedidos:0, valor:0}); m[k].pedidos++; m[k].valor += +v.valor_centavos || 0; });
+  return m;
+}
+
+/* ---------- tela ---------- */
+const nomeCliente = () => (ctx.pub() || {}).nome || "sua empresa";
+const secHead = (n, h, sub) => `<header class="sv-sec-h"><span class="sv-n">${n}</span><div><h3>${h}</h3>${sub ? `<p class="note">${sub}</p>` : ""}</div></header>`;
+const head = (h, sub, acoes) => `<div class="result-head sv-head"><div class="sv-tit"><h2>${h}</h2><p class="note">${sub}</p></div>${acoes ? `<div class="actions">${acoes}</div>` : ""}</div>`;
+const card = (k, v, nota) => `<div class="card"><span class="k">${k}</span><span class="v">${v}</span>${nota ? `<span class="note">${nota}</span>` : ""}</div>`;
+const vazio = t => `<div class="sv-vazio">${t}</div>`;
+const navHtml = () => `<nav class="sv-nav" aria-label="Seções">${SECOES.map(([k, n]) => `<button type="button" data-innav="${k}" aria-current="${secao() === k ? "page" : "false"}">${n}</button>`).join("")}</nav>`;
+const aviso = () => { const e = E(); return e.erro ? `<div class="sv-aviso bad">Não foi possível carregar os dados do módulo.${ctx.admin() ? " Confira se a migração 016_influenciadores.sql foi rodada no Supabase." : ""}</div>` : e.msg ? `<div class="sv-aviso ${e.msg[1]}">${esc(e.msg[0])}</div>` : ""; };
+const igLink = h => `<a class="in-ig" href="https://www.instagram.com/${encodeURIComponent(h)}/" target="_blank" rel="noopener">@${esc(h)}</a>`;
+
+function render(b){
+  box = b; const e = E();
+  if(!e.carregado) carregar();
+  const s = secao();
+  const corpo = !e.carregado ? vazio("Carregando…") : s === "influ" ? telaInf() : s === "campanhas" ? (e.campSel ? telaCampanha() : telaCampanhas()) : s === "vendas" ? telaVendas() : telaVisao();
+  box.innerHTML = `<div class="sv in-mod">${navHtml()}${aviso()}${corpo}</div>`;
+  ligar();
+}
+function vai(sec, extra){ const e = E(); Object.assign(e, {editInf:null, editCamp:null, campSel:null, confirma:null, msg:null}, extra || {}); if(document.documentElement.dataset.insec === sec) render(box); else { pelaTela = true; document.documentElement.dataset.insec = sec; } window.scrollTo(0, 0); }
+
+/* Visão geral */
+function telaVisao(){
+  const e = E(), ativos = e.inf.filter(i => i.status === "ativo"), emAnd = e.camp.filter(c => fase(c) === "andamento");
+  const vp = vendasPeriodo(), pc = porCupom(vp), cupons = new Set(e.inf.map(i => cupomOk(i.cupom)));
+  const dosInf = vp.filter(v => cupons.has(cupomOk(v.cupom))), receita = dosInf.reduce((s, v) => s + (+v.valor_centavos || 0), 0);
+  const postsCamp = emAnd.reduce((s, c) => s + participantes(c).reduce((t, i) => t + entrega(c, i).n, 0), 0);
+  if(!e.inf.length) return head("Influenciadores", `Cupons, campanhas e entregas · ${esc(nomeCliente())}`) + comoComeca();
+  const rank = e.inf.map(i => {
+    const v = pc[cupomOk(i.cupom)] || {pedidos:0, valor:0}, pf = (e.perfis[i.instagram] || {}).dados || {};
+    const camps = e.camp.filter(c => (c.participantes || []).includes(i.id) && fase(c) !== "agendada");
+    const ent = camps.map(c => entrega(c, i)), cumpriu = ent.filter(x => x.sit === "cumpriu").length, devendo = ent.filter(x => x.sit === "pendente" || x.sit === "nao").length;
+    return {i, v, seg: pf.seguidores, posts: ent.reduce((s, x) => s + x.n, 0), eng: ent.reduce((s, x) => s + x.eng, 0), cumpriu, devendo, com: Math.round(v.valor * (+i.comissao_pct || 0) / 100)};
+  }).sort((a, b) => b.v.valor - a.v.valor || b.eng - a.eng);
+  const per = {"30":"últimos 30 dias", "90":"últimos 90 dias", "tudo":"todo o período"}[e.periodo];
+  return head("Visão geral", `Influenciadores, campanhas e vendas por cupom · ${esc(nomeCliente())}`, periodoSel())
+    + `<div class="cards">${card("Influenciadores ativos", ativos.length, `${e.inf.length - ativos.length} ${e.inf.length - ativos.length === 1 ? "pausado" : "pausados"}`)}${card("Campanhas em andamento", emAnd.length, `${e.camp.length} no total`)}${card("Posts de campanha", postsCamp, "nas campanhas em andamento")}${card("Pedidos com cupom", num(dosInf.length), per)}${card("Receita com cupom", brl(receita), per)}</div>`
+    + (emAnd.length ? `<div class="panel section"><div><h3>Campanhas em andamento</h3><p class="note">Quem já entregou o combinado em cada campanha.</p></div><div class="in-camps">${emAnd.map(c => {
+        const ps = participantes(c), ent = ps.map(i => entrega(c, i)), ok = ent.filter(x => x.sit === "cumpriu").length;
+        const pct = ps.length ? Math.round(ok / ps.length * 100) : 0;
+        return `<button type="button" class="in-camp" data-incamp="${esc(c.id)}"><span class="in-camp-t"><b>${esc(c.nome)}</b><small>${fmtCurta(c.inicio)} a ${fmtCurta(c.fim)} · ${(c.hashtags || []).map(t => "#" + esc(t)).join(" ")}</small></span>
+          <span class="in-barra" role="img" aria-label="${ok} de ${ps.length} cumpriram"><i style="width:${pct}%"></i></span><span class="in-camp-n"><b>${ok} de ${ps.length}</b> cumpriram</span></button>`; }).join("")}</div></div>` : "")
+    + `<div class="panel section"><div><h3>Ranking de influenciadores</h3><p class="note">Ordenado pela receita dos pedidos com o cupom de cada um (${per}). Entregas contam as campanhas já iniciadas.</p></div>
+      <div class="tablebox"><table class="sv-tab in-tab"><thead><tr><th>#</th><th>Influenciador</th><th>Cupom</th><th class="num">Seguidores</th><th class="num">Posts de campanha</th><th class="num">Engajamento</th><th>Entregas</th><th class="num">Pedidos</th><th class="num">Receita</th><th class="num">Comissão</th></tr></thead><tbody>
+      ${rank.map((r, k) => `<tr><td data-l="#">${k + 1}º</td><td data-l="Influenciador" class="sv-cli"><b>${esc(r.i.nome)}</b><small>${igLink(r.i.instagram)}${r.i.status === "pausado" ? " · pausado" : ""}</small></td><td data-l="Cupom"><code class="in-cupom">${esc(r.i.cupom)}</code></td>
+        <td data-l="Seguidores" class="num">${r.seg ? compacto(r.seg) : "—"}</td><td data-l="Posts de campanha" class="num">${r.posts}</td><td data-l="Engajamento" class="num">${num(r.eng)}</td>
+        <td data-l="Entregas">${r.cumpriu + r.devendo ? `<span class="chip ${r.devendo ? "warn" : "ok"}">${r.cumpriu} de ${r.cumpriu + r.devendo}</span>` : "—"}</td>
+        <td data-l="Pedidos" class="num">${num(r.v.pedidos)}</td><td data-l="Receita" class="num"><b>${brl(r.v.valor)}</b></td><td data-l="Comissão" class="num">${r.i.comissao_pct ? brl(r.com) : "—"}</td></tr>`).join("")}
+      </tbody></table></div></div>`;
+}
+function periodoSel(){ const e = E(); return `<label class="sv-anosel">Vendas <select id="in-per" class="in">${[["30","Últimos 30 dias"],["90","Últimos 90 dias"],["tudo","Todo o período"]].map(([v, n]) => `<option value="${v}"${e.periodo === v ? " selected" : ""}>${n}</option>`).join("")}</select></label>`; }
+function comoComeca(){
+  return `<div class="panel sv-folha">
+    <section class="sv-bloco">${secHead(1, "Cadastre os influenciadores", "Nome, @ do Instagram (conta profissional), cupom de desconto e comissão.")}<div class="in-pad"><button type="button" class="btn primary" data-ir="influ" data-novo="1">Cadastrar influenciador</button></div></section>
+    <section class="sv-bloco">${secHead(2, "Crie a campanha", "Período, hashtags e menção à marca que contam como entrega, mínimo de posts e participantes.")}</section>
+    <section class="sv-bloco">${secHead(3, "Acompanhe as entregas", "Todo dia a coleta do Social Listening lê os posts públicos de cada influenciador e confere com a campanha.")}</section>
+    <section class="sv-bloco">${secHead(4, "Importe as vendas", "Envie a planilha de pedidos da loja (CSV ou Excel) para ver pedidos, receita e comissão de cada cupom.")}</section></div>`;
+}
+
+/* Influenciadores */
+function telaInf(){
+  const e = E(), q = e.busca.trim().toLowerCase();
+  const lista = e.inf.filter(i => !q || [i.nome, i.instagram, i.cupom, i.email].join(" ").toLowerCase().includes(q));
+  const ult = {}; e.posts.forEach(p => { if(!ult[p.instagram] || p.dia > ult[p.instagram]) ult[p.instagram] = p.dia; });
+  return head("Influenciadores", `${e.inf.length} ${e.inf.length === 1 ? "cadastrado" : "cadastrados"} · ${esc(nomeCliente())}`, `<button type="button" class="btn primary" id="in-novo">Novo influenciador</button>`)
+    + (e.editInf ? formInf() : "")
+    + (!e.inf.length ? (e.editInf ? "" : vazio("Nenhum influenciador ainda. Cadastre o primeiro em Novo influenciador."))
+      : `<div class="sv-filtros"><input id="in-busca" class="in" type="search" placeholder="Buscar por nome, @, cupom ou e-mail" value="${esc(e.busca)}" aria-label="Buscar"></div>
+      ${!lista.length ? vazio("Nada encontrado com essa busca.") : `<div class="tablebox"><table class="sv-tab in-tab"><thead><tr><th>Influenciador</th><th>Cupom</th><th class="num">Comissão</th><th class="num">Seguidores</th><th>Último post</th><th>Coleta</th><th>Status</th><th></th></tr></thead><tbody>
+      ${lista.map(i => { const pf = e.perfis[i.instagram], d = (pf && pf.dados) || {};
+        const col = !pf ? `<span class="sv-mail">Aguardando 1ª coleta</span>` : pf.erro ? `<span class="sv-mail in-bad" title="${esc(pf.erro)}">Não coletado</span>` : `<span class="sv-mail ok">${fmtCurta(String(pf.coletado_em).slice(0, 10))}</span>`;
+        return `<tr><td data-l="Influenciador" class="sv-cli"><b>${esc(i.nome)}</b><small>${igLink(i.instagram)}${i.email ? " · " + esc(i.email) : ""}</small></td>
+        <td data-l="Cupom"><code class="in-cupom">${esc(i.cupom)}</code>${i.desconto ? `<small>${esc(i.desconto)} de desconto</small>` : ""}</td><td data-l="Comissão" class="num">${i.comissao_pct ? (+i.comissao_pct).toLocaleString("pt-BR") + "%" : "—"}</td>
+        <td data-l="Seguidores" class="num">${d.seguidores ? compacto(d.seguidores) : "—"}</td><td data-l="Último post">${ult[i.instagram] ? fmtData(ult[i.instagram]) : "—"}</td><td data-l="Coleta">${col}</td>
+        <td data-l="Status"><span class="chip ${i.status === "ativo" ? "ok" : ""}">${i.status === "ativo" ? "Ativo" : "Pausado"}</span></td>
+        <td class="sv-bt"><button type="button" class="btn sm" data-ined="${esc(i.id)}">Editar</button></td></tr>`; }).join("")}</tbody></table></div>`}`);
+}
+function formInf(){
+  const e = E(), i = e.editInf === "novo" ? {status:"ativo", comissao_pct:0} : infDe(e.editInf) || {};
+  const f = (id, rot, val, extra, cls) => `<div class="sv-f ${cls || "c2"}"><label for="in-${id}">${rot}</label><input id="in-${id}" class="in" value="${esc(val ?? "")}" ${extra || ""}></div>`;
+  return `<form class="panel sv-folha in-form" id="in-finf" novalidate autocomplete="off">
+    <section class="sv-bloco">${secHead(e.editInf === "novo" ? "+" : "✎", e.editInf === "novo" ? "Novo influenciador" : esc(i.nome), "O @ precisa ser de uma conta profissional (Criador ou Empresa) e pública, para a coleta funcionar.")}
+    <div class="sv-grade">
+      ${f("nome", 'Nome <span class="ob">*</span>', i.nome, 'maxlength="120" required', "c3 mfull")}${f("instagram", '@ do Instagram <span class="ob">*</span>', i.instagram ? "@" + i.instagram : "", 'maxlength="60" placeholder="@perfil" required autocapitalize="off"', "c3 mfull")}
+      ${f("email", "E-mail", i.email, 'type="email" maxlength="120"', "c3 mfull")}${f("telefone", "WhatsApp", i.telefone, 'inputmode="tel" maxlength="20" placeholder="(11) 99999-9999"', "c3 mfull")}
+      ${f("cupom", 'Cupom <span class="ob">*</span>', i.cupom, 'maxlength="40" placeholder="MARIA10" required autocapitalize="characters"')}${f("desconto", "Desconto para o cliente", i.desconto, 'maxlength="30" placeholder="10%"')}${f("comissao", "Comissão sobre vendas (%)", i.comissao_pct ? String(i.comissao_pct).replace(".", ",") : "", 'inputmode="decimal" maxlength="6" placeholder="0"')}
+      <div class="sv-f c2"><label for="in-status">Status</label><select id="in-status" class="in"><option value="ativo"${i.status !== "pausado" ? " selected" : ""}>Ativo</option><option value="pausado"${i.status === "pausado" ? " selected" : ""}>Pausado (não coleta)</option></select></div>
+      <div class="sv-f c4 mfull"><label for="in-obs">Observações</label><input id="in-obs" class="in" maxlength="300" value="${esc(i.obs || "")}" placeholder="Nicho, contrato, forma de pagamento…"></div>
+    </div></section>
+    <div class="sv-cfg-acoes"><button type="submit" class="btn primary">${e.editInf === "novo" ? "Cadastrar" : "Salvar alterações"}</button><button type="button" class="btn" data-incancela="1">Cancelar</button>
+      ${e.editInf !== "novo" ? (e.confirma === i.id ? `<button type="button" class="btn danger" data-inexclui="${esc(i.id)}" data-ok="1">Confirmar exclusão</button>` : `<button type="button" class="btn sv-excluir" data-inexclui="${esc(i.id)}">Excluir</button>`) : ""}
+      <div id="in-fmsg"></div></div></form>`;
+}
+
+/* Campanhas */
+function telaCampanhas(){
+  const e = E();
+  return head("Campanhas", `Hashtags, menção e período que contam como entrega · ${esc(nomeCliente())}`, `<button type="button" class="btn primary" id="in-novacamp" ${e.inf.length ? "" : "disabled title=\"Cadastre um influenciador antes\""}>Nova campanha</button>`)
+    + (e.editCamp ? formCamp() : "")
+    + (!e.camp.length ? (e.editCamp ? "" : vazio(e.inf.length ? "Nenhuma campanha ainda. Crie a primeira em Nova campanha." : "Cadastre os influenciadores primeiro; depois crie a campanha."))
+      : `<div class="tablebox"><table class="sv-tab in-tab"><thead><tr><th>Campanha</th><th>Período</th><th>Conta como entrega</th><th class="num">Participantes</th><th>Cumpriram</th><th>Situação</th><th></th></tr></thead><tbody>
+      ${e.camp.map(c => { const ps = participantes(c), ok = ps.filter(i => entrega(c, i).sit === "cumpriu").length, f = fase(c);
+        return `<tr><td data-l="Campanha" class="sv-cli"><b>${esc(c.nome)}</b><small>mínimo de ${c.posts_minimos} ${c.posts_minimos == 1 ? "post" : "posts"} por influenciador</small></td><td data-l="Período">${fmtData(c.inicio)} a ${fmtData(c.fim)}</td>
+        <td data-l="Conta como entrega">${regraTxt(c)}</td><td data-l="Participantes" class="num">${ps.length}</td>
+        <td data-l="Cumpriram">${f === "agendada" ? "—" : `<span class="chip ${ok === ps.length && ps.length ? "ok" : f === "encerrada" ? "bad" : "warn"}">${ok} de ${ps.length}</span>`}</td>
+        <td data-l="Situação"><span class="chip ${FASE[f][1]}">${FASE[f][0]}</span></td>
+        <td class="sv-bt"><button type="button" class="btn sm" data-incamp="${esc(c.id)}">Abrir</button><button type="button" class="btn sm" data-inedc="${esc(c.id)}">Editar</button></td></tr>`; }).join("")}</tbody></table></div>`);
+}
+const regraTxt = c => [(c.hashtags || []).map(t => `#${esc(t)}`).join(" "), c.mencao ? `@${esc(c.mencao)}` : ""].filter(Boolean).join(" ou ") + (c.exige_cupom ? " + cupom" : "");
+function formCamp(){
+  const e = E(), c = e.editCamp === "novo" ? {inicio: hojeIso(), fim: somaDias(hojeIso(), 30), posts_minimos:1, hashtags:[], participantes: e.inf.filter(i => i.status === "ativo").map(i => i.id)} : e.camp.find(x => x.id === e.editCamp) || {};
+  const sel = new Set(c.participantes || []);
+  return `<form class="panel sv-folha in-form" id="in-fcamp" novalidate autocomplete="off">
+    <section class="sv-bloco">${secHead(1, e.editCamp === "novo" ? "Nova campanha" : esc(c.nome), "Nome e período em que os posts contam.")}<div class="sv-grade">
+      <div class="sv-f c3 mfull"><label for="in-cnome">Nome da campanha <span class="ob">*</span></label><input id="in-cnome" class="in" maxlength="120" value="${esc(c.nome || "")}" placeholder="Verão 2027" required></div>
+      <div class="sv-f c1"><label for="in-cini">Início <span class="ob">*</span></label><input id="in-cini" class="in" type="date" value="${esc(c.inicio || "")}" required></div>
+      <div class="sv-f c1"><label for="in-cfim">Fim <span class="ob">*</span></label><input id="in-cfim" class="in" type="date" value="${esc(c.fim || "")}" required></div>
+      <div class="sv-f c1"><label for="in-cmin">Posts mínimos</label><input id="in-cmin" class="in" type="number" min="1" max="50" value="${esc(c.posts_minimos || 1)}"></div>
+    </div></section>
+    <section class="sv-bloco">${secHead(2, "O que conta como entrega", "O post conta se tiver pelo menos uma das hashtags ou a menção à marca na legenda.")}<div class="sv-grade">
+      <div class="sv-f c3 mfull"><label for="in-ctags">Hashtags da campanha</label><input id="in-ctags" class="in" maxlength="300" value="${esc((c.hashtags || []).map(t => "#" + t).join(" "))}" placeholder="#verao2027 #minhamarca" autocapitalize="off"></div>
+      <div class="sv-f c3 mfull"><label for="in-cmen">Menção à marca</label><input id="in-cmen" class="in" maxlength="60" value="${c.mencao ? "@" + esc(c.mencao) : ""}" placeholder="@minhamarca" autocapitalize="off"></div>
+      <div class="sv-f c6"><div class="sv-chk"><label><input type="checkbox" id="in-ccup" ${c.exige_cupom ? "checked" : ""}> O post também precisa citar o cupom do influenciador</label></div></div>
+      <div class="sv-f c6"><label for="in-cbrief">Briefing (opcional)</label><textarea id="in-cbrief" class="in" maxlength="1500" rows="3" placeholder="O que cada influenciador deve publicar, formato, datas, tom…">${esc(c.briefing || "")}</textarea></div>
+    </div></section>
+    <section class="sv-bloco">${secHead(3, "Participantes", `${sel.size} de ${e.inf.length} selecionados`)}<div class="in-part">
+      <div class="in-part-acoes"><button type="button" class="sv-lnk" data-intodos="1">Marcar todos os ativos</button><button type="button" class="sv-lnk" data-innenhum="1">Desmarcar todos</button></div>
+      <div class="sv-chk in-chk">${e.inf.map(i => `<label><input type="checkbox" class="in-cpart" value="${esc(i.id)}" ${sel.has(i.id) ? "checked" : ""}> ${esc(i.nome)} <small>@${esc(i.instagram)}${i.status === "pausado" ? " · pausado" : ""}</small></label>`).join("")}</div></div></section>
+    <div class="sv-cfg-acoes"><button type="submit" class="btn primary">${e.editCamp === "novo" ? "Criar campanha" : "Salvar alterações"}</button><button type="button" class="btn" data-incancela="1">Cancelar</button>
+      ${e.editCamp !== "novo" ? (e.confirma === c.id ? `<button type="button" class="btn danger" data-inexcc="${esc(c.id)}" data-ok="1">Confirmar exclusão</button>` : `<button type="button" class="btn sv-excluir" data-inexcc="${esc(c.id)}">Excluir</button>`) : ""}
+      <div id="in-fmsg"></div></div></form>`;
+}
+function telaCampanha(){
+  const e = E(), c = e.camp.find(x => x.id === e.campSel);
+  if(!c){ e.campSel = null; return telaCampanhas(); }
+  const ps = participantes(c), ent = ps.map(i => ({i, ...entrega(c, i)})).sort((a, b) => ({cumpriu:2, pendente:1, aguarda:1, nao:0}[a.sit] - {cumpriu:2, pendente:1, aguarda:1, nao:0}[b.sit]) || b.n - a.n);
+  const conta = s => ent.filter(x => x.sit === s).length, f = fase(c), totPosts = ent.reduce((s, x) => s + x.n, 0), eng = ent.reduce((s, x) => s + x.eng, 0);
+  const dev = ent.filter(x => x.sit === "pendente" || x.sit === "nao");
+  return head(esc(c.nome), `${fmtData(c.inicio)} a ${fmtData(c.fim)} · conta como entrega: ${regraTxt(c)} · mínimo de ${c.posts_minimos} ${c.posts_minimos == 1 ? "post" : "posts"}`,
+      `<button type="button" class="btn" data-involta="1">Voltar às campanhas</button>${dev.length ? `<button type="button" class="btn" id="in-cobrar">Copiar lista de pendentes</button>` : ""}<button type="button" class="btn" data-inedc="${esc(c.id)}">Editar</button>`)
+    + `<div class="cards">${card("Situação", FASE[f][0], f === "andamento" ? `faltam ${Math.max(0, Math.round((new Date(c.fim + "T23:59:59") - Date.now()) / 864e5))} dias` : "")}${card("Cumpriram", `${conta("cumpriu")} de ${ps.length}`)}${card(f === "encerrada" ? "Não cumpriram" : "Pendentes", f === "encerrada" ? conta("nao") : conta("pendente"))}${card("Posts encontrados", totPosts)}${card("Engajamento", num(eng), "curtidas + comentários")}</div>`
+    + (c.briefing ? `<div class="panel section in-brief"><h3>Briefing</h3><p>${esc(c.briefing).replace(/\n/g, "<br>")}</p></div>` : "")
+    + (!ps.length ? vazio("Nenhum participante nesta campanha. Use Editar para escolher os influenciadores.")
+      : `<div class="in-ents">${ent.map(x => { const pf = e.perfis[x.i.instagram];
+        return `<article class="panel in-ent"><header><div class="sv-cli"><b>${esc(x.i.nome)}</b><small>${igLink(x.i.instagram)} · cupom <code class="in-cupom">${esc(x.i.cupom)}</code></small></div>${chipSit(x.sit)}</header>
+        <p class="in-ent-n"><b>${x.n}</b> de ${x.min} ${x.min == 1 ? "post" : "posts"}${x.n ? ` · ${num(x.eng)} de engajamento` : ""}${pf && pf.erro ? ` · <span class="in-bad">perfil não coletado</span>` : !pf ? " · aguardando a 1ª coleta" : ""}</p>
+        ${x.ps.length ? `<div class="in-posts">${x.ps.slice(0, 6).map(p => `<a class="in-post" href="${esc(/^https:\/\//.test(p.link || "") ? p.link : "#")}" target="_blank" rel="noopener" title="${esc(String(p.legenda || "").slice(0, 200))}">${/^https:\/\//.test(p.thumb || "") ? `<img src="${esc(p.thumb)}" alt="" loading="lazy">` : `<span class="in-sem">${{REELS:"Reels", CAROUSEL_ALBUM:"Carrossel", IMAGE:"Foto", VIDEO:"Vídeo"}[p.tipo] || "Post"}</span>`}<span>${fmtCurta(p.dia)} · ${num((+p.curt || 0) + (+p.coment || 0))}</span></a>`).join("")}</div>` : ""}
+        </article>`; }).join("")}</div>`);
+}
+
+/* Vendas por cupom */
+function telaVendas(){
+  const e = E(), vp = vendasPeriodo(), pc = porCupom(vp), mapaInf = {}; e.inf.forEach(i => { mapaInf[cupomOk(i.cupom)] = i; });
+  const linhas = Object.keys(pc).map(k => ({k, i: mapaInf[k], ...pc[k]})).sort((a, b) => b.valor - a.valor);
+  const dosInf = linhas.filter(l => l.i), outros = linhas.filter(l => !l.i);
+  const rec = dosInf.reduce((s, l) => s + l.valor, 0), ped = dosInf.reduce((s, l) => s + l.pedidos, 0), com = dosInf.reduce((s, l) => s + Math.round(l.valor * (+l.i.comissao_pct || 0) / 100), 0);
+  const ultimo = e.vendas.reduce((m, v) => String(v.importado_em || "") > m ? String(v.importado_em) : m, "");
+  return head("Vendas por cupom", `${e.vendas.length ? `${num(e.vendas.length)} pedidos importados${ultimo ? ` · última importação em ${fmtData(ultimo.slice(0, 10))}` : ""}` : "Importe a planilha de pedidos da loja"} · ${esc(nomeCliente())}`, periodoSel())
+    + importador()
+    + (!e.vendas.length ? "" : `<div class="cards">${card("Pedidos com cupom de influenciador", num(ped))}${card("Receita", brl(rec))}${card("Ticket médio", ped ? brl(Math.round(rec / ped)) : "—")}${card("Comissão a pagar", brl(com))}</div>
+      ${!linhas.length ? vazio("Nenhum pedido no período escolhido.") : `<div class="tablebox"><table class="sv-tab in-tab"><thead><tr><th>Cupom</th><th>Influenciador</th><th class="num">Pedidos</th><th class="num">Receita</th><th class="num">Ticket médio</th><th class="num">Comissão</th></tr></thead><tbody>
+      ${dosInf.concat(outros).map(l => `<tr><td data-l="Cupom"><code class="in-cupom">${esc(l.k)}</code></td><td data-l="Influenciador" class="sv-cli">${l.i ? `<b>${esc(l.i.nome)}</b><small>${igLink(l.i.instagram)}${l.i.comissao_pct ? ` · ${(+l.i.comissao_pct).toLocaleString("pt-BR")}% de comissão` : ""}</small>` : `<span class="sv-mail">Cupom fora do cadastro</span>`}</td>
+        <td data-l="Pedidos" class="num">${num(l.pedidos)}</td><td data-l="Receita" class="num"><b>${brl(l.valor)}</b></td><td data-l="Ticket médio" class="num">${brl(Math.round(l.valor / l.pedidos))}</td><td data-l="Comissão" class="num">${l.i && l.i.comissao_pct ? brl(Math.round(l.valor * l.i.comissao_pct / 100)) : "—"}</td></tr>`).join("")}</tbody></table></div>`}`);
+}
+function importador(){
+  const e = E(), imp = e.imp;
+  if(!imp) return `<div class="panel section in-imp"><div><h3>Importar planilha de pedidos</h3><p class="note">Exporte os pedidos da loja (Shopify, Nuvemshop, VTEX, Tray, WooCommerce ou outra) em CSV ou Excel. A SmarTree identifica as colunas de pedido, data, cupom e valor e guarda só os pedidos com cupom. Pedidos repetidos são atualizados, não duplicados.</p></div>
+    <label class="in-arq"><input type="file" id="in-arq" accept=".csv,.txt,.xlsx,.xls"><span class="btn">Escolher arquivo</span><span class="note">CSV ou Excel, até 20 mil linhas</span></label></div>`;
+  const opts = sel => `<option value="">—</option>` + imp.cab.map((c, k) => `<option value="${k}"${sel === k ? " selected" : ""}>${esc(c || "Coluna " + (k + 1))}</option>`).join("");
+  const conv = converter(), cupons = new Set(E().inf.map(i => cupomOk(i.cupom))), conhecidos = conv.ok.filter(v => cupons.has(v.cupom)).length;
+  return `<div class="panel section in-imp"><div><h3>Conferir importação · ${esc(imp.nome)}</h3><p class="note">${num(imp.linhas.length)} linhas lidas. Confira se cada informação está na coluna certa.</p></div>
+    <div class="sv-grade in-map">${[["pedido","Número do pedido"],["dia","Data"],["cupom","Cupom"],["valor","Valor total"]].map(([k, n]) => `<div class="sv-f c1 mfull"><label for="in-m-${k}">${n}</label><select id="in-m-${k}" class="in" data-inmap="${k}">${opts(imp.map[k])}</select></div>`).join("")}</div>
+    <div class="sv-aviso ${conv.ok.length ? "ok" : "bad"}">${conv.ok.length ? `${num(conv.ok.length)} pedidos com cupom prontos para importar · ${num(conhecidos)} com cupom de influenciador cadastrado.` : "Nenhum pedido com cupom encontrado com essas colunas."}${conv.ruins ? ` ${num(conv.ruins)} ${conv.ruins === 1 ? "linha com cupom foi ignorada" : "linhas com cupom foram ignoradas"} por data ou valor ilegível.` : ""}</div>
+    ${conv.ok.length ? `<div class="tablebox"><table class="sv-tab in-tab"><thead><tr><th>Pedido</th><th>Data</th><th>Cupom</th><th class="num">Valor</th></tr></thead><tbody>${conv.ok.slice(0, 5).map(v => `<tr><td data-l="Pedido">${esc(v.pedido)}</td><td data-l="Data">${fmtData(v.dia)}</td><td data-l="Cupom"><code class="in-cupom">${esc(v.cupom)}</code></td><td data-l="Valor" class="num">${brl(v.valor_centavos)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    <div class="in-imp-acoes"><button type="button" class="btn primary" id="in-importar" ${conv.ok.length ? "" : "disabled"}>Importar ${num(conv.ok.length)} pedidos</button><button type="button" class="btn" id="in-impcancela">Cancelar</button></div></div>`;
+}
+// leitura de CSV (vírgula, ponto e vírgula ou tab; aspas) e de Excel (SheetJS já carregado no app)
+function lerCsv(txt){
+  txt = txt.replace(/^﻿/, "");
+  const prim = txt.split(/\r?\n/, 1)[0] || "", sep = [";", ",", "\t"].map(s => [s, prim.split(s).length]).sort((a, b) => b[1] - a[1])[0][0];
+  const rows = []; let row = [], cel = "", q = false;
+  for(let k = 0; k < txt.length; k++){
+    const ch = txt[k];
+    if(q){ if(ch === '"'){ if(txt[k + 1] === '"'){ cel += '"'; k++; } else q = false; } else cel += ch; }
+    else if(ch === '"') q = true;
+    else if(ch === sep){ row.push(cel); cel = ""; }
+    else if(ch === "\n" || ch === "\r"){ if(ch === "\r" && txt[k + 1] === "\n") k++; row.push(cel); rows.push(row); row = []; cel = ""; }
+    else cel += ch;
+  }
+  if(cel !== "" || row.length){ row.push(cel); rows.push(row); }
+  return rows.filter(r => r.some(c => String(c).trim() !== ""));
+}
+function adivinhar(cab){
+  const n = cab.map(c => String(c || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""));
+  const acha = (...res) => { for(const re of res){ const k = n.findIndex(c => re.test(c)); if(k >= 0) return k; } return null; };
+  return {
+    cupom: acha(/cupo|coupon|discount code|codigo de desconto|cod.*desconto|voucher|promo/),
+    pedido: acha(/^(n(umero|o|º)?\.?\s*(do\s*)?pedido|pedido|order\s*(id|number|#)?|id do pedido)$/, /pedido|order|^name$|^id$/),
+    dia: acha(/data (do )?pedido|data da compra|order date|created at|^data$|^date$/, /data|date|criad|created/),
+    valor: acha(/^(valor )?total( do pedido)?$|^total$|order total|valor total|total pago|^valor$/, /total|valor|amount|subtotal/)
+  };
+}
+function paraData(v){
+  if(v instanceof Date && !isNaN(v)) return v.toISOString().slice(0, 10);
+  if(typeof v === "number" && v > 20000 && v < 80000){ const d = new Date(Math.round((v - 25569) * 864e5)); return d.toISOString().slice(0, 10); }
+  const s = String(v || "").trim(); let m;
+  if((m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s))) return `${m[1]}-${m[2]}-${m[3]}`;
+  if((m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/.exec(s))){ const a = m[3].length === 2 ? "20" + m[3] : m[3]; return `${a}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`; }
+  return null;
+}
+function paraCentavos(v){
+  if(typeof v === "number") return Math.round(v * 100);
+  let s = String(v || "").replace(/[^\d,.-]/g, ""); if(!s) return null;
+  const uv = s.lastIndexOf(","), up = s.lastIndexOf(".");
+  if(uv > up) s = s.replace(/\./g, "").replace(",", "."); else s = s.replace(/,/g, "");
+  const n = parseFloat(s); return isFinite(n) ? Math.round(n * 100) : null;
+}
+function converter(){
+  const imp = E().imp, m = imp.map, ok = {}, vistos = new Set(); let ruins = 0;
+  if(m.cupom === null || m.cupom === undefined || m.cupom === "") return {ok: [], ruins: 0};
+  imp.linhas.forEach((r, k) => {
+    const cupom = cupomOk(r[m.cupom]); if(!cupom || cupom === "-") return;
+    const dia = m.dia !== null && m.dia !== "" ? paraData(r[m.dia]) : null, valor = m.valor !== null && m.valor !== "" ? paraCentavos(r[m.valor]) : null;
+    if(!dia || valor === null){ ruins++; return; }
+    const pedido = String((m.pedido !== null && m.pedido !== "" ? r[m.pedido] : "") || `linha-${k + 2}`).trim().slice(0, 80);
+    if(vistos.has(pedido)) return; vistos.add(pedido); // Shopify repete o pedido em cada item: fica a 1ª linha
+    ok[pedido] = {pedido, dia, cupom: cupom.split(/[,;]/)[0], valor_centavos: valor};
+  });
+  return {ok: Object.values(ok), ruins};
+}
+async function abrirArquivo(file){
+  const e = E(); let linhas;
+  try{
+    if(/\.xlsx?$/i.test(file.name)){
+      if(!window.XLSX) throw new Error("Leitor de Excel indisponível. Salve a planilha como CSV.");
+      const wb = window.XLSX.read(await file.arrayBuffer(), {type: "array", cellDates: true});
+      linhas = window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header: 1, raw: true, defval: ""});
+    } else {
+      const buf = await file.arrayBuffer(); let txt = new TextDecoder("utf-8").decode(buf);
+      if(txt.includes("�")) txt = new TextDecoder("windows-1252").decode(buf);
+      linhas = lerCsv(txt);
+    }
+  }catch(err){ e.msg = [err.message || "Não foi possível ler o arquivo.", "bad"]; render(box); return; }
+  if(!linhas || linhas.length < 2){ e.msg = ["A planilha está vazia ou só tem o cabeçalho.", "bad"]; render(box); return; }
+  if(linhas.length > 20001){ e.msg = ["A planilha tem mais de 20 mil linhas. Exporte um período menor.", "bad"]; render(box); return; }
+  const cab = linhas[0].map(c => String(c ?? "").trim());
+  e.imp = {nome: file.name, cab, linhas: linhas.slice(1), map: adivinhar(cab)}; e.msg = null; render(box);
+}
+async function importar(){
+  const e = E(), conv = converter(), pid = ctx.pubId(), agora = new Date().toISOString();
+  const lotes = conv.ok.map(v => ({publisher_id: pid, ...v, importado_em: agora}));
+  const b = box.querySelector("#in-importar"); if(b){ b.disabled = true; b.textContent = "Importando…"; }
+  for(let k = 0; k < lotes.length; k += 500){
+    const r = await ctx.sb.from("influ_vendas").upsert(lotes.slice(k, k + 500), {onConflict: "publisher_id,pedido"});
+    if(r.error){ e.msg = ["Não foi possível importar agora. " + (r.error.message || ""), "bad"]; render(box); return; }
+  }
+  e.imp = null; e.msg = [`${num(lotes.length)} pedidos com cupom importados.`, "ok"]; e.carregado = false; await carregar(true);
+}
+
+/* ---------- gravação ---------- */
+async function salvarInf(form){
+  const e = E(), v = id => (form.querySelector("#in-" + id).value || "").trim(), m = form.querySelector("#in-fmsg");
+  const dados = {nome: v("nome"), instagram: arroba(v("instagram")), email: v("email") || null, telefone: v("telefone") || null, cupom: cupomOk(v("cupom")), desconto: v("desconto") || null,
+    comissao_pct: Math.min(100, Math.max(0, parseFloat(v("comissao").replace(",", ".")) || 0)), status: form.querySelector("#in-status").value, obs: v("obs") || null, atualizado_em: new Date().toISOString()};
+  const erro = !dados.nome ? "Informe o nome." : !/^[a-z0-9._]{1,30}$/.test(dados.instagram) ? "Confira o @ do Instagram (letras, números, ponto e _)." : !/^[A-Z0-9_-]{2,40}$/.test(dados.cupom) ? "O cupom deve ter de 2 a 40 letras, números, - ou _ (sem espaço)." : dados.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dados.email) ? "Confira o e-mail." : "";
+  const dup = !erro && e.inf.find(i => i.id !== e.editInf && (i.instagram === dados.instagram || cupomOk(i.cupom) === dados.cupom));
+  if(erro || dup){ m.innerHTML = `<div class="sv-aviso bad">${esc(erro || (dup.instagram === dados.instagram ? `@${dados.instagram} já está cadastrado.` : `O cupom ${dados.cupom} já é de ${dup.nome}.`))}</div>`; return; }
+  const r = e.editInf === "novo" ? await ctx.sb.from("influ_influenciadores").insert({...dados, publisher_id: ctx.pubId()}).select().single()
+    : await ctx.sb.from("influ_influenciadores").update(dados).eq("id", e.editInf).select().single();
+  if(r.error){ m.innerHTML = `<div class="sv-aviso bad">Não foi possível salvar. ${esc(/duplicate|unique/i.test(r.error.message || "") ? "Esse @ ou cupom já está cadastrado." : r.error.message || "")}</div>`; return; }
+  const novo = e.editInf === "novo";
+  e.editInf = null; e.msg = [novo ? `${dados.nome} cadastrado. Os posts aparecem depois da próxima coleta diária do Social Listening.` : "Alterações salvas.", "ok"];
+  await carregar(true);
+}
+async function salvarCamp(form){
+  const e = E(), v = id => (form.querySelector("#in-" + id).value || "").trim(), m = form.querySelector("#in-fmsg");
+  const tags = [...new Set(v("ctags").split(/[\s,;]+/).map(limpaTag).filter(Boolean))].slice(0, 20);
+  const dados = {nome: v("cnome"), inicio: v("cini"), fim: v("cfim"), hashtags: tags, mencao: arroba(v("cmen")) || null, exige_cupom: form.querySelector("#in-ccup").checked,
+    posts_minimos: Math.min(50, Math.max(1, parseInt(v("cmin"), 10) || 1)), briefing: v("cbrief") || null,
+    participantes: [...form.querySelectorAll(".in-cpart:checked")].map(x => x.value), atualizado_em: new Date().toISOString()};
+  const erro = !dados.nome ? "Informe o nome da campanha." : !dados.inicio || !dados.fim ? "Informe o início e o fim." : dados.fim < dados.inicio ? "O fim não pode ser antes do início." : !tags.length && !dados.mencao ? "Informe pelo menos uma hashtag ou a menção à marca." : !dados.participantes.length ? "Escolha pelo menos um participante." : "";
+  if(erro){ m.innerHTML = `<div class="sv-aviso bad">${esc(erro)}</div>`; return; }
+  const r = e.editCamp === "novo" ? await ctx.sb.from("influ_campanhas").insert({...dados, publisher_id: ctx.pubId()}).select().single()
+    : await ctx.sb.from("influ_campanhas").update(dados).eq("id", e.editCamp).select().single();
+  if(r.error){ m.innerHTML = `<div class="sv-aviso bad">Não foi possível salvar. ${esc(r.error.message || "")}</div>`; return; }
+  const id = (r.data && r.data.id) || e.editCamp;
+  e.editCamp = null; e.campSel = id; e.msg = ["Campanha salva.", "ok"];
+  await carregar(true);
+}
+async function excluir(tab, id){
+  const e = E(), r = await ctx.sb.from(tab).delete().eq("id", id);
+  if(r.error){ e.msg = ["Não foi possível excluir agora.", "bad"]; render(box); return; }
+  Object.assign(e, {editInf: null, editCamp: null, campSel: null, confirma: null, msg: ["Excluído.", "ok"]});
+  await carregar(true);
+}
+
+/* ---------- eventos ---------- */
+function ligar(){
+  const e = E(), $ = s => box.querySelector(s);
+  box.querySelectorAll("[data-innav]").forEach(b => b.onclick = () => vai(b.dataset.innav));
+  box.querySelectorAll("[data-ir]").forEach(b => b.onclick = () => vai(b.dataset.ir, b.dataset.novo ? {editInf: "novo"} : null));
+  box.querySelectorAll("[data-incamp]").forEach(b => b.onclick = () => vai("campanhas", {campSel: b.dataset.incamp}));
+  box.querySelectorAll("[data-inedc]").forEach(b => b.onclick = () => vai("campanhas", {editCamp: b.dataset.inedc}));
+  box.querySelectorAll("[data-ined]").forEach(b => b.onclick = () => { Object.assign(e, {editInf: b.dataset.ined, confirma: null, msg: null}); render(box); window.scrollTo(0, 0); });
+  box.querySelectorAll("[data-incancela]").forEach(b => b.onclick = () => { Object.assign(e, {editInf: null, editCamp: null, confirma: null, msg: null}); render(box); });
+  box.querySelectorAll("[data-involta]").forEach(b => b.onclick = () => { Object.assign(e, {campSel: null, msg: null}); render(box); });
+  box.querySelectorAll("[data-inexclui]").forEach(b => b.onclick = () => { if(b.dataset.ok) excluir("influ_influenciadores", b.dataset.inexclui); else { e.confirma = b.dataset.inexclui; render(box); } });
+  box.querySelectorAll("[data-inexcc]").forEach(b => b.onclick = () => { if(b.dataset.ok) excluir("influ_campanhas", b.dataset.inexcc); else { e.confirma = b.dataset.inexcc; render(box); } });
+  const nv = $("#in-novo"); if(nv) nv.onclick = () => { Object.assign(e, {editInf: "novo", confirma: null, msg: null}); render(box); setTimeout(() => { const x = box.querySelector("#in-nome"); if(x) x.focus(); }, 0); };
+  const nc = $("#in-novacamp"); if(nc) nc.onclick = () => { Object.assign(e, {editCamp: "novo", campSel: null, confirma: null, msg: null}); render(box); };
+  const fi = $("#in-finf"); if(fi) fi.onsubmit = ev => { ev.preventDefault(); salvarInf(fi); };
+  const fc = $("#in-fcamp"); if(fc){
+    fc.onsubmit = ev => { ev.preventDefault(); salvarCamp(fc); };
+    const conta = () => { const t = fc.querySelectorAll(".in-cpart:checked").length, n = fc.querySelector(".in-part").closest(".sv-bloco").querySelector(".note"); if(n) n.textContent = `${t} de ${e.inf.length} selecionados`; };
+    fc.querySelectorAll(".in-cpart").forEach(x => x.onchange = conta);
+    const todos = fc.querySelector("[data-intodos]"); if(todos) todos.onclick = () => { fc.querySelectorAll(".in-cpart").forEach(x => { const i = infDe(x.value); x.checked = !!i && i.status === "ativo"; }); conta(); };
+    const nen = fc.querySelector("[data-innenhum]"); if(nen) nen.onclick = () => { fc.querySelectorAll(".in-cpart").forEach(x => x.checked = false); conta(); };
+  }
+  const bu = $("#in-busca"); if(bu) bu.addEventListener("input", () => { e.busca = bu.value; const pos = bu.selectionStart; render(box); const nb = box.querySelector("#in-busca"); if(nb){ nb.focus(); nb.setSelectionRange(pos, pos); } });
+  const pe = $("#in-per"); if(pe) pe.onchange = () => { e.periodo = pe.value; render(box); };
+  const ar = $("#in-arq"); if(ar) ar.onchange = () => { if(ar.files[0]) abrirArquivo(ar.files[0]); };
+  box.querySelectorAll("[data-inmap]").forEach(s => s.onchange = () => { e.imp.map[s.dataset.inmap] = s.value === "" ? null : +s.value; render(box); });
+  const im = $("#in-importar"); if(im) im.onclick = importar;
+  const ic = $("#in-impcancela"); if(ic) ic.onclick = () => { e.imp = null; render(box); };
+  const co = $("#in-cobrar"); if(co) co.onclick = async () => {
+    const c = e.camp.find(x => x.id === e.campSel), dev = participantes(c).map(i => ({i, ...entrega(c, i)})).filter(x => x.sit === "pendente" || x.sit === "nao");
+    const txt = `Campanha ${c.nome} (${fmtData(c.inicio)} a ${fmtData(c.fim)}) · ainda sem a entrega combinada:\n` + dev.map(x => `• ${x.i.nome} (@${x.i.instagram})${x.i.telefone ? " · " + x.i.telefone : ""} · ${x.n} de ${x.min} ${x.min == 1 ? "post" : "posts"}`).join("\n") + `\nConta como entrega: ${[(c.hashtags || []).map(t => "#" + t).join(" "), c.mencao ? "@" + c.mencao : ""].filter(Boolean).join(" ou ")}${c.exige_cupom ? " + cupom" : ""}.`;
+    try{ await navigator.clipboard.writeText(txt); co.textContent = "Lista copiada"; }catch(err){ co.textContent = "Não foi possível copiar"; }
+    setTimeout(() => { if(co.isConnected) co.textContent = "Copiar lista de pendentes"; }, 2500);
+  };
+}
+
+// troca de subpágina pelo menu lateral (ui3 muda html[data-insec])
+new MutationObserver(() => { if(box && box.isConnected && !box.closest("[hidden]")){ if(!pelaTela) Object.assign(E(), {editInf: null, editCamp: null, campSel: null, confirma: null, msg: null}); pelaTela = false; render(box); } }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-insec"]});
+
+return {render, limpar: () => { box = null; }, recarregar: () => carregar(true)};
+};

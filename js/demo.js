@@ -139,11 +139,52 @@
 
   const USER = {id:"demo-user", email:"visitante@demo.smartree.com.br"};
   const agora = new Date().toISOString();
+
+  /* ---------- Influenciadores (piloto): só com ?influ=1 no endereço ---------- */
+  function gerarInflu(){
+    const pid = "demo", hoje0 = isoDe(hoje), dia = k => isoDe(diaMenos(k));
+    const inf = [
+      ["Marina Costa","marina.costa.demo","MARINA10","10%",8,182000,"ativo"], ["Lucas Prado","lucas.prado.demo","LUCAS15","15%",10,96400,"ativo"],
+      ["Bia Ramos","bia.ramos.demo","BIA10","10%",8,241500,"ativo"], ["Rafa Mendes","rafa.mendes.demo","RAFA10","10%",5,38900,"ativo"],
+      ["Júlia Teles","julia.teles.demo","JULIA20","20%",10,512000,"ativo"], ["Diego Nunes","diego.nunes.demo","DIEGO10","10%",6,64300,"ativo"],
+      ["Carol Vieira","carol.vieira.demo","CAROL10","10%",8,27800,"pausado"]
+    ].map(([nome, ig, cupom, desc, com, seg, status], k) => ({id:"inf-" + k, publisher_id:pid, nome, instagram:ig, email: ig.split(".")[0] + "@exemplo.com.br", telefone:"(11) 9" + (8000 + k * 37) + "-" + (1000 + k * 211), cupom, desconto:desc, comissao_pct:com, status, obs:null, criado_em:agora, _seg:seg}));
+    const camp = [
+      {id:"camp-verao", nome:"Verão 2027", inicio:dia(20), fim:isoDe(new Date(hoje.getTime() + 10 * 864e5)), hashtags:["verao2027","modaexemplo"], mencao:"portalexemplo", exige_cupom:false, posts_minimos:2, participantes:["inf-0","inf-1","inf-2","inf-3","inf-4","inf-5"], briefing:"Dois posts no feed ou Reels com a coleção de verão, usando #verao2027 e marcando @portalexemplo. Citar o cupom na legenda."},
+      {id:"camp-black", nome:"Black Friday", inicio:dia(52), fim:dia(24), hashtags:["blackexemplo"], mencao:null, exige_cupom:true, posts_minimos:1, participantes:["inf-0","inf-1","inf-2","inf-4"], briefing:"Um post com #blackexemplo e o cupom de cada influenciador na legenda."},
+      {id:"camp-outono", nome:"Coleção Outono", inicio:isoDe(new Date(hoje.getTime() + 15 * 864e5)), fim:isoDe(new Date(hoje.getTime() + 45 * 864e5)), hashtags:["outonoexemplo"], mencao:"portalexemplo", exige_cupom:false, posts_minimos:1, participantes:["inf-0","inf-2","inf-4"], briefing:null}
+    ].map(c => ({...c, publisher_id:pid, criado_em:agora}));
+    const verao = {0:3, 1:2, 2:1, 3:0, 4:2, 5:1}, black = {0:1, 1:1, 2:0, 4:1};
+    const temas = ["Look do dia", "Treino de hoje", "Receita rápida", "Bastidores", "Viagem de fim de semana", "Rotina da manhã", "Dica de estilo", "Unboxing"];
+    const posts = [], perfis = [];
+    inf.forEach((i, k) => {
+      if(i.status === "ativo") perfis.push({publisher_id:pid, instagram:i.instagram, dados:{username:i.instagram, nome:i.nome, seguidores:i._seg, publicacoes:300 + k * 57}, erro: k === 3 ? null : null, coletado_em:agora});
+      const base = Math.round(i._seg * 0.035), add = (d, leg, tipo) => posts.push({publisher_id:pid, instagram:i.instagram, post_id:i.instagram + "-" + posts.length, dia:dia(d), hora: 9 + Math.floor(rnd() * 12), tipo, legenda:leg,
+        curt: Math.round(base * ruido(0.5)), coment: Math.round(base * 0.04 * ruido(0.6)), views:null, link:"https://www.instagram.com/" + i.instagram + "/", thumb:null, coletado_em:agora});
+      if(i.status !== "ativo") return;
+      for(let n = 0; n < 18; n++) add(2 + Math.floor(rnd() * 66), temas[Math.floor(rnd() * temas.length)] + " ✨ #lifestyle #sp", rnd() < .5 ? "REELS" : rnd() < .5 ? "CAROUSEL_ALBUM" : "IMAGE");
+      for(let n = 0; n < (verao[k] || 0); n++) add(2 + n * 5 + k, `Minha seleção da coleção de verão da @portalexemplo 🌞 Use o cupom ${i.cupom} e ganhe ${i.desconto} de desconto. #verao2027 #modaexemplo #publi`, n % 2 ? "CAROUSEL_ALBUM" : "REELS");
+      for(let n = 0; n < (black[k] || 0); n++) add(30 + k, `Black Friday chegou! Com o cupom ${i.cupom} tem ${i.desconto} off em tudo. #blackexemplo #publi`, "REELS");
+    });
+    if(perfis[3]) perfis[3] = {...perfis[3], erro:"A Meta não devolveu dados de @rafa.mendes.demo. O perfil precisa ser profissional (comercial ou criador) e público."};
+    const pesos = [["MARINA10",9],["LUCAS15",5],["BIA10",11],["RAFA10",1],["JULIA20",16],["DIEGO10",3],["CAROL10",1],["FRETEGRATIS",4],["BEMVINDO5",3]], tot = pesos.reduce((s, p) => s + p[1], 0);
+    const vendas = [];
+    for(let n = 0; n < 420; n++){
+      let r = rnd() * tot, cup = pesos[0][0]; for(const [c, w] of pesos){ if((r -= w) <= 0){ cup = c; break; } }
+      vendas.push({publisher_id:pid, pedido:"#" + (10480 + n), dia:dia(1 + Math.floor(rnd() * 88)), cupom:cup, valor_centavos: Math.round((120 + rnd() * 380) * 100), importado_em:agora});
+    }
+    inf.forEach(i => { delete i._seg; });
+    return {inf, camp, posts, perfis, vendas};
+  }
+  const INFLU = new URLSearchParams(location.search).has("influ");
+  if(INFLU && !PUB.modulos.includes("influenciadores")) PUB.modulos.push("influenciadores");
+  const IN = INFLU ? gerarInflu() : {inf:[], camp:[], posts:[], perfis:[], vendas:[]};
   const DB = {
     perfis:[{id:USER.id, email:USER.email, nome:"Visitante", empresa:"Portal Exemplo", admin:false, criado_em:agora}],
     publishers:[{id:"demo", dados:PUB}],
     acessos:[{user_id:USER.id, publisher_id:"demo", perfil:"master", concedido_em:agora}],
     propostas:[], convites:[], integracoes:[], ux_planos:[], servicos:[], servicos_config:[],
+    influ_influenciadores:IN.inf, influ_campanhas:IN.camp, influ_posts:IN.posts, influ_perfis:IN.perfis, influ_vendas:IN.vendas,
     analise_bases:[{publisher_id:"demo", dados:gerarBI(), atualizado_em:agora}],
     social_bases:[{publisher_id:"demo", dados:gerarSocial(), atualizado_em:agora}]
   };
@@ -163,9 +204,9 @@
       select(){ return api; }, eq(c, v){ filtros.push([c, v]); return api; }, order(c, o){ ordem = {c, asc: !o || o.ascending !== false}; return api; },
       async maybeSingle(){ return ok(linhas()[0] || null); }, async single(){ if(op === "update") executar(); return ok(linhas()[0] || null); }, limit(){ return api; },
       update(v){ op = "update"; valor = v; return api; }, delete(){ op = "delete"; return api; },
-      insert(o){ const lista = Array.isArray(o) ? o : [o]; for(const x of lista){ if(tab === "propostas" || tab === "servicos"){ x.id = x.id || "demo-" + Math.random().toString(36).slice(2); x.criado_em = x.criado_em || new Date().toISOString(); } (DB[tab] = DB[tab] || []).push(x); }
+      insert(o){ const lista = Array.isArray(o) ? o : [o]; for(const x of lista){ if(tab === "propostas" || tab === "servicos" || tab === "influ_influenciadores" || tab === "influ_campanhas"){ x.id = x.id || "demo-" + Math.random().toString(36).slice(2); x.criado_em = x.criado_em || new Date().toISOString(); } (DB[tab] = DB[tab] || []).push(x); }
         const res = ok(lista), enc = {select(){ return enc; }, async single(){ return ok(lista[0]); }, then(a, b){ return Promise.resolve(res).then(a, b); }}; return enc; },
-      async upsert(o){ const chave = {publishers:"id", acessos:"user_id", analise_bases:"publisher_id", social_bases:"publisher_id", integracoes:"publisher_id", convites:"email", perfis:"id", servicos_config:"publisher_id"}[tab] || "id"; const lista = Array.isArray(o) ? o : [o]; for(const x of lista){ DB[tab] = (DB[tab]||[]).filter(r => r[chave] !== x[chave]); DB[tab].push(x); } return ok(lista); },
+      async upsert(o){ const chave = {publishers:"id", acessos:"user_id", analise_bases:"publisher_id", social_bases:"publisher_id", integracoes:"publisher_id", convites:"email", perfis:"id", servicos_config:"publisher_id", influ_vendas:"pedido"}[tab] || "id"; const lista = Array.isArray(o) ? o : [o]; for(const x of lista){ DB[tab] = (DB[tab]||[]).filter(r => r[chave] !== x[chave]); DB[tab].push(x); } return ok(lista); },
       then(res, rej){ return Promise.resolve(executar()).then(res, rej); }
     };
     return api;

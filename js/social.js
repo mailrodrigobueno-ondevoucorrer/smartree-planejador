@@ -279,7 +279,8 @@ function scriptMeta(pub, pid, token, handle, hora, tags, conc){
  * Busca os dados públicos do perfil profissional @${handle} (seguidores, número de publicações e as
  * publicações recentes com curtidas e comentários) e envia para a SmarTree.
  *
- * Também consulta os concorrentes cadastrados (perfis profissionais e públicos), pela mesma API.
+ * Também consulta os concorrentes cadastrados (perfis profissionais e públicos), pela mesma API,
+ * e, se o módulo Influenciadores estiver ativo, os influenciadores cadastrados na SmarTree.
  *
  * Funções (rode nesta ordem na primeira vez):
  *   salvarTokenMeta()   cole o token da Meta na linha indicada e rode uma vez
@@ -336,6 +337,25 @@ function coletarInstagram() {
     try { coletarHashtags(); }
     catch (e) { Logger.log('Hashtags não coletadas: ' + e.message); }
   }
+  try { coletarInfluenciadores(); }
+  catch (e) { Logger.log('Influenciadores não coletados: ' + e.message); }
+}
+
+/** Módulo Influenciadores: pede à SmarTree a lista de @ ativos e envia as publicações recentes de cada um (legenda completa). */
+function coletarInfluenciadores() {
+  let lista;
+  try { lista = rpc('influ_lista', { p_publisher: CONFIG.publisher, p_token: CONFIG.codigoIntegracao }); }
+  catch (e) { if (/influ_lista|404|PGRST202/.test(e.message)) return; throw e; }   // módulo ainda não instalado no banco
+  (lista || []).forEach(function (h) {
+    try {
+      const r = buscarPerfil(h, 1, 2200);
+      rpc('influ_importar', { p_publisher: CONFIG.publisher, p_token: CONFIG.codigoIntegracao, p_handle: h, p_perfil: r.perfil, p_posts: r.posts, p_erro: null });
+      Logger.log('Influenciador @' + r.perfil.username + ': ' + r.posts.length + ' publicações enviadas.');
+    } catch (e) {
+      Logger.log('Influenciador @' + h + ' não coletado: ' + e.message);
+      try { rpc('influ_importar', { p_publisher: CONFIG.publisher, p_token: CONFIG.codigoIntegracao, p_handle: h, p_perfil: null, p_posts: [], p_erro: String(e.message).slice(0, 300) }); } catch (e2) {}
+    }
+  });
 }
 
 /** Guarda as mudanças de bio e link de cada perfil (últimas 15) e envia junto com o perfil. */
@@ -352,11 +372,11 @@ function historicoBio(handle, perfil) {
 }
 
 /** Perfil profissional e público pelo @: seguidores, total de publicações e publicações recentes (com data e hora). */
-function buscarPerfil(handle) {
+function buscarPerfil(handle, paginas, tamLegenda) {
   const igId = PropertiesService.getScriptProperties().getProperty('IG_ID');
   const campos = 'id,caption,like_count,comments_count,view_count,media_type,media_product_type,timestamp,permalink,media_url,thumbnail_url';
   let perfil = null, posts = [], depois = '';
-  for (let p = 0; p < CONFIG.paginas; p++) {
+  for (let p = 0; p < (paginas || CONFIG.paginas); p++) {
     const media = 'media' + (depois ? '.after(' + depois + ')' : '') + '.limit(50){' + campos + '}';
     const r = meta(igId, 'business_discovery.username(' + handle + '){username,name,biography,website,followers_count,media_count,' + media + '}', '');
     const bd = r.business_discovery;
@@ -367,7 +387,7 @@ function buscarPerfil(handle) {
       const quando = new Date(m.timestamp);
       posts.push({
         id: m.id, dia: Utilities.formatDate(quando, 'America/Sao_Paulo', 'yyyy-MM-dd'), hora: Number(Utilities.formatDate(quando, 'America/Sao_Paulo', 'H')),
-        tipo: m.media_product_type === 'REELS' ? 'REELS' : m.media_type, legenda: String(m.caption || '').slice(0, 400),
+        tipo: m.media_product_type === 'REELS' ? 'REELS' : m.media_type, legenda: String(m.caption || '').slice(0, tamLegenda || 400),
         curt: m.like_count == null ? null : m.like_count, coment: m.comments_count == null ? null : m.comments_count, views: m.view_count == null ? null : m.view_count, link: m.permalink,
         thumb: m.thumbnail_url || m.media_url || null
       });
