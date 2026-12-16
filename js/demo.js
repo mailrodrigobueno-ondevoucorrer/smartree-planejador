@@ -175,6 +175,10 @@
     }
     inf.forEach(i => { delete i._seg; });
     const prog = [{publisher_id:pid, nome:"Pelotão Portal Exemplo", aberto:true, cupom_sufixo:"10", desconto:"10%", comissao_pct:8,
+      pagina:{titulo:"Entre para o Pelotão", cta:"Quero fazer parte", cor:"", banner:"", formTitulo:"Faça sua inscrição", beneficiosTitulo:"O que você ganha no Pelotão",
+        beneficios:[{t:"Cupom com o seu nome", x:"Seus seguidores compram com 10% de desconto."},{t:"8% de comissão", x:"Sobre cada pedido pago com o seu cupom, todo mês."},{t:"Kit de boas-vindas", x:"Os produtos da temporada na sua casa."},{t:"Lançamentos antes", x:"Acesso antecipado às coleções."}],
+        passos:[{t:"Inscreva-se", x:"Conte quem você é e qual é o seu @."},{t:"Aprovação em até 5 dias", x:"A equipe avalia o seu perfil e envia o seu cupom."},{t:"Divulgue e ganhe", x:"Publique com #pelotaoexemplo e acompanhe as suas vendas."}],
+        faq:[{t:"Preciso ter quantos seguidores?", x:"Não existe mínimo. Avaliamos o conteúdo e a relação com a marca."},{t:"Quando recebo a comissão?", x:"Até o dia 10 de cada mês, por PIX."}]},
       texto:"Você treina, cria conteúdo e já usa os nossos produtos? Inscreva-se no Pelotão: cupom exclusivo para os seus seguidores, comissão sobre as vendas e acesso antecipado aos lançamentos.",
       regulamento:"1. Podem participar maiores de 18 anos com perfil profissional e público no Instagram.\n2. O cupom é pessoal e não pode ser divulgado em sites de cupons.\n3. A comissão é paga todo mês sobre os pedidos pagos com o seu cupom.\n4. A marca pode encerrar a participação a qualquer momento.", atualizado_em:agora}];
     const inscr = [["Paula Andrade","paula.andrade.demo","paula@exemplo.com.br","(21) 99812-4410","Rio de Janeiro","RJ","Corro maratonas e falo de treino e alimentação para 48 mil pessoas. Já uso os produtos há um ano.",1],

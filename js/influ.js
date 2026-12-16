@@ -200,10 +200,10 @@ function telaInscricoes(){
   const e = E(), P = e.prog, link = linkPagina();
   if(e.semInscr) return head("Inscrições", esc(nomeCliente())) + `<div class="sv-aviso bad">As inscrições ainda não estão ativas no banco.${ctx.admin() ? " Rode a migração 017_influ_inscricoes.sql no Supabase." : " Fale com a SmarTree."}</div>`;
   const cont = k => e.inscr.filter(x => x.status === k).length, lista = e.inscr.filter(x => x.status === e.filtroIns);
-  return head("Inscrições", P ? `${esc(P.nome)} · página ${P.aberto ? "aberta" : "fechada"} para novas inscrições` : "Configure o programa para abrir a página de inscrição",
-      P ? `<button type="button" class="btn" id="in-copialink">Copiar link da página</button><a class="btn" href="${esc(link)}" target="_blank" rel="noopener">Abrir página</a><button type="button" class="btn" id="in-editprog">Editar programa</button>` : "")
-    + (!P || e.editProg ? formProg() : `<div class="panel in-link"><span class="chip ${P.aberto ? "ok" : ""}">${P.aberto ? "Inscrições abertas" : "Inscrições fechadas"}</span><code>${esc(link)}</code><span class="note">Coloque esse link no site, na bio do Instagram ou envie para os candidatos.</span></div>`)
-    + (P ? `<div class="sv-filtros"><div class="an-dsem" role="group" aria-label="Filtro">${[["nova","Novas"],["aprovada","Aprovadas"],["recusada","Recusadas"]].map(([k, n]) => `<button type="button" class="btn sm" data-infil="${k}" aria-pressed="${e.filtroIns === k}">${n} (${cont(k)})</button>`).join("")}</div></div>
+  return head(e.editProg || !P ? "Página de inscrição" : "Inscrições", P ? `${esc(P.nome)} · página ${P.aberto ? "aberta" : "fechada"} para novas inscrições` : "Monte a página a partir do modelo padrão e abra para inscrições",
+      P ? `<button type="button" class="btn" id="in-copialink">Copiar link da página</button><a class="btn" href="${esc(link)}" target="_blank" rel="noopener">Abrir página</a>${ehMaster() ? `<button type="button" class="btn" id="in-editprog">Editar página</button>` : ""}` : "")
+    + ((!P || e.editProg) && ehMaster() ? formProg() : !P ? `<div class="sv-aviso">A página de inscrição ainda não foi criada. Peça ao usuário Master da sua empresa para montar a página.</div>` : `<div class="panel in-link"><span class="chip ${P.aberto ? "ok" : ""}">${P.aberto ? "Inscrições abertas" : "Inscrições fechadas"}</span><code>${esc(link)}</code><span class="note">Coloque esse link no site, na bio do Instagram ou envie para os candidatos.</span></div>`)
+    + (P && !e.editProg ? `<div class="sv-filtros"><div class="an-dsem" role="group" aria-label="Filtro">${[["nova","Novas"],["aprovada","Aprovadas"],["recusada","Recusadas"]].map(([k, n]) => `<button type="button" class="btn sm" data-infil="${k}" aria-pressed="${e.filtroIns === k}">${n} (${cont(k)})</button>`).join("")}</div></div>
       ${!lista.length ? vazio(e.filtroIns === "nova" ? "Nenhuma inscrição nova. Quando alguém se inscrever pela página, aparece aqui." : "Nada por aqui ainda.") : `<div class="in-ents">${lista.map(cardInscr).join("")}</div>`}` : "");
 }
 function cardInscr(x){
@@ -219,31 +219,118 @@ function cardInscr(x){
     : x.status === "aprovada" && x.influenciador_id && infDe(x.influenciador_id) ? `<p class="in-ins-c">Cupom <code class="in-cupom">${esc(infDe(x.influenciador_id).cupom)}</code></p>` : ""}
   </article>`;
 }
+const ehMaster = () => ["admin","master"].includes(ctx.perfil());
+// modelo padrão da página: o Master parte dele e ajusta ao produto
+function modeloPagina(){
+  const n = nomeCliente();
+  return {nome: "Programa de embaixadores " + n, aberto: false, cupom_sufixo: "10", desconto: "10%", comissao_pct: 0,
+    texto: `Você cria conteúdo e já usa ${n}? Entre para o programa e ganhe um cupom exclusivo para os seus seguidores, comissão sobre as vendas e novidades em primeira mão.`,
+    regulamento: "1. Podem participar maiores de 18 anos com perfil profissional e público no Instagram.\n2. O cupom é pessoal e não pode ser divulgado em sites de cupons.\n3. A comissão é calculada sobre os pedidos pagos com o seu cupom.\n4. A marca pode encerrar a participação a qualquer momento.",
+    pagina: {titulo: "Faça parte do nosso time de embaixadores", cta: "Quero participar", cor: "", banner: "", formTitulo: "Faça sua inscrição", beneficiosTitulo: "O que você ganha",
+      beneficios: [{t: "Cupom exclusivo", x: "Um código com o seu nome para os seus seguidores comprarem com desconto."}, {t: "Comissão sobre vendas", x: "Você ganha uma parte de cada pedido feito com o seu cupom."}, {t: "Lançamentos antes", x: "Receba as novidades antes de todo mundo."}],
+      passos: [{t: "Inscreva-se", x: "Preencha o formulário com o seu @ do Instagram."}, {t: "Aprovação", x: "A equipe avalia o seu perfil e envia o seu cupom."}, {t: "Divulgue", x: "Publique com o seu cupom e acompanhe os resultados."}],
+      faq: [{t: "Preciso ter muitos seguidores?", x: "Não. Avaliamos o seu conteúdo e a sua relação com a marca, não só o número de seguidores."}, {t: "Quanto tempo leva a aprovação?", x: "Respondemos em poucos dias pelo e-mail ou WhatsApp informado."}]}};
+}
+const LIM = {beneficios: 4, passos: 3, faq: 6};
 function formProg(){
-  const e = E(), P = e.prog || {nome: "Programa de embaixadores " + nomeCliente(), cupom_sufixo: "10", aberto: false};
-  return `<form class="panel sv-folha in-form" id="in-fprog" novalidate autocomplete="off">
-    <section class="sv-bloco">${secHead(1, "Página de inscrição", "O que o candidato vê. A página usa o logo e a cor da sua marca.")}<div class="sv-grade">
-      <div class="sv-f c4 mfull"><label for="in-pnome">Nome do programa <span class="ob">*</span></label><input id="in-pnome" class="in" maxlength="80" value="${esc(P.nome || "")}" placeholder="Pelotão da marca"></div>
-      <div class="sv-f c2 mfull"><label>&nbsp;</label><div class="sv-chk"><label><input type="checkbox" id="in-paberto" ${P.aberto ? "checked" : ""}> Inscrições abertas</label></div></div>
-      <div class="sv-f c6"><label for="in-ptexto">Apresentação</label><textarea id="in-ptexto" class="in" maxlength="1200" rows="4" placeholder="Quem pode participar, o que a marca oferece, como funciona o cupom…">${esc(P.texto || "")}</textarea></div>
-      <div class="sv-f c6"><label for="in-preg">Regulamento</label><textarea id="in-preg" class="in" maxlength="8000" rows="5" placeholder="Regras do programa que o candidato aceita ao se inscrever.">${esc(P.regulamento || "")}</textarea></div>
-    </div></section>
-    <section class="sv-bloco">${secHead(2, "Padrões da aprovação", "Já vêm preenchidos ao aprovar; dá para mudar em cada inscrição.")}<div class="sv-grade">
-      <div class="sv-f c2"><label for="in-psuf">Final do cupom</label><input id="in-psuf" class="in" maxlength="10" value="${esc(P.cupom_sufixo || "")}" placeholder="10" autocapitalize="characters"><span class="note">Primeiro nome + final: MARINA${esc(cupomOk(P.cupom_sufixo || "10"))}</span></div>
+  const e = E(), base = modeloPagina(), P = e.prog ? {...base, ...e.prog, pagina: {...base.pagina, ...((e.prog && e.prog.pagina) || {})}} : base, G = P.pagina;
+  const marca = (ctx.pub() || {}).marca || {}, corMarca = /^#[0-9a-f]{6}$/i.test(marca.cor || "") ? marca.cor : "#1F6B45";
+  const pares = (k, tit, rotT, rotX) => { const arr = G[k] || []; return Array.from({length: LIM[k]}, (_, i) => { const it = arr[i] || {};
+    return `<div class="in-par"><span class="in-par-n">${i + 1}</span><input class="in" data-pg="${k}.${i}.t" maxlength="80" value="${esc(it.t || "")}" placeholder="${esc(rotT)}"><textarea class="in" data-pg="${k}.${i}.x" maxlength="${k === "faq" ? 500 : 220}" rows="2" placeholder="${esc(rotX)}">${esc(it.x || "")}</textarea></div>`; }).join(""); };
+  return `<div class="in-editor"><form class="panel sv-folha in-form" id="in-fprog" novalidate autocomplete="off">
+    <section class="sv-bloco">${secHead(1, "Programa", "Nome interno e se a página está recebendo inscrições.")}<div class="sv-grade">
+      <div class="sv-f c4 mfull"><label for="in-pnome">Nome do programa <span class="ob">*</span></label><input id="in-pnome" class="in" maxlength="80" value="${esc(P.nome || "")}"></div>
+      <div class="sv-f c2 mfull"><label>&nbsp;</label><div class="sv-chk"><label><input type="checkbox" id="in-paberto" ${P.aberto ? "checked" : ""}> Inscrições abertas</label></div></div></div></section>
+    <section class="sv-bloco">${secHead(2, "Banner", "A primeira coisa que o candidato vê. Use uma foto do produto ou de alguém usando.")}<div class="sv-grade">
+      <div class="sv-f c6"><label for="in-gtit">Título</label><input id="in-gtit" class="in" data-pg="titulo" maxlength="90" value="${esc(G.titulo || "")}"></div>
+      <div class="sv-f c6"><label for="in-ptexto">Chamada</label><textarea id="in-ptexto" class="in" maxlength="400" rows="3">${esc(P.texto || "")}</textarea></div>
+      <div class="sv-f c2 mfull"><label for="in-gcta">Texto do botão</label><input id="in-gcta" class="in" data-pg="cta" maxlength="30" value="${esc(G.cta || "")}"></div>
+      <div class="sv-f c2 mfull"><label for="in-gcor">Cor de destaque</label><div class="in-cor"><input type="color" id="in-gcor" value="${esc(/^#[0-9a-f]{6}$/i.test(G.cor || "") ? G.cor : corMarca)}"><button type="button" class="sv-lnk" id="in-cormarca">Usar a cor da marca</button></div><input type="hidden" data-pg="cor" id="in-gcorv" value="${esc(G.cor || "")}"></div>
+      <div class="sv-f c6"><label>Imagem do banner</label><div class="in-banner">${G.banner ? `<img src="${esc(G.banner)}" alt="" id="in-bprev">` : `<span class="in-bvazio" id="in-bprev">Sem imagem: o banner usa a cor de destaque</span>`}
+        <label class="in-arq"><input type="file" id="in-bfile" accept="image/jpeg,image/png,image/webp"><span class="btn sm">${G.banner ? "Trocar imagem" : "Enviar imagem"}</span></label><button type="button" class="sv-lnk" id="in-bdel" ${G.banner ? "" : "hidden"}>Remover</button>
+        <span class="note">Foto na horizontal, de preferência 1920 × 800 px. A página escurece a foto para o texto aparecer.</span></div><input type="hidden" data-pg="banner" id="in-gban" value="${esc(G.banner || "")}"><div id="in-bmsg"></div></div></div></section>
+    <section class="sv-bloco">${secHead(3, "Benefícios", "Até 4. Deixe em branco o que não quiser mostrar.")}<div class="in-pad"><div class="sv-f"><label for="in-gbt">Título da seção</label><input id="in-gbt" class="in" data-pg="beneficiosTitulo" maxlength="60" value="${esc(G.beneficiosTitulo || "")}"></div>${pares("beneficios", "", "Benefício", "Explique em uma frase")}</div></section>
+    <section class="sv-bloco">${secHead(4, "Como funciona", "Os passos até o candidato começar a divulgar.")}<div class="in-pad">${pares("passos", "", "Passo", "O que acontece")}</div></section>
+    <section class="sv-bloco">${secHead(5, "Formulário e regulamento", "O formulário é padrão: nome, @, e-mail, WhatsApp, cidade e motivo.")}<div class="sv-grade">
+      <div class="sv-f c3 mfull"><label for="in-gft">Título do formulário</label><input id="in-gft" class="in" data-pg="formTitulo" maxlength="60" value="${esc(G.formTitulo || "")}"></div>
+      <div class="sv-f c6"><label for="in-preg">Regulamento</label><textarea id="in-preg" class="in" maxlength="8000" rows="5">${esc(P.regulamento || "")}</textarea></div></div></section>
+    <section class="sv-bloco">${secHead(6, "Perguntas frequentes", "Até 6. Deixe em branco o que não quiser mostrar.")}<div class="in-pad">${pares("faq", "", "Pergunta", "Resposta")}</div></section>
+    <section class="sv-bloco">${secHead(7, "Padrões da aprovação", "Já vêm preenchidos ao aprovar; dá para mudar em cada inscrição.")}<div class="sv-grade">
+      <div class="sv-f c2"><label for="in-psuf">Final do cupom</label><input id="in-psuf" class="in" maxlength="10" value="${esc(P.cupom_sufixo || "")}" autocapitalize="characters"><span class="note">Primeiro nome + final: MARINA${esc(cupomOk(P.cupom_sufixo || "10"))}</span></div>
       <div class="sv-f c2"><label for="in-pdesc">Desconto</label><input id="in-pdesc" class="in" maxlength="30" value="${esc(P.desconto || "")}" placeholder="10%"></div>
-      <div class="sv-f c2"><label for="in-pcom">Comissão (%)</label><input id="in-pcom" class="in" maxlength="6" inputmode="decimal" value="${P.comissao_pct ? String(P.comissao_pct).replace(".", ",") : ""}" placeholder="0"></div>
-    </div></section>
-    <div class="sv-cfg-acoes"><button type="submit" class="btn primary">Salvar programa</button>${e.prog ? `<button type="button" class="btn" data-inprogcancela="1">Cancelar</button>` : ""}<div id="in-fmsg"></div></div></form>`;
+      <div class="sv-f c2"><label for="in-pcom">Comissão (%)</label><input id="in-pcom" class="in" maxlength="6" inputmode="decimal" value="${P.comissao_pct ? String(P.comissao_pct).replace(".", ",") : ""}" placeholder="0"></div></div></section>
+    <div class="sv-cfg-acoes"><button type="submit" class="btn primary">Salvar página</button>${e.prog ? `<button type="button" class="btn" data-inprogcancela="1">Cancelar</button>` : ""}<div id="in-fmsg"></div></div></form>
+    <aside class="in-prev"><div class="in-prev-bar"><b>Prévia</b><div class="an-dsem" role="group" aria-label="Tamanho da prévia"><button type="button" class="btn sm" data-inprevtam="cel" aria-pressed="true">Celular</button><button type="button" class="btn sm" data-inprevtam="desk" aria-pressed="false">Computador</button></div></div>
+      <div class="in-prev-moldura cel" id="in-prevm"><iframe id="in-previa" title="Prévia da página de inscrição" src="inscricao?previa=1"></iframe></div></aside></div>`;
+}
+// junta o rascunho do formulário no mesmo formato que fica salvo
+function coletarProg(form){
+  const v = id => { const x = form.querySelector("#in-" + id); return x ? (x.value || "").trim() : ""; };
+  const pagina = {beneficios: [], passos: [], faq: []};
+  form.querySelectorAll("[data-pg]").forEach(el => {
+    const ks = el.dataset.pg.split("."), val = (el.value || "").trim();
+    if(ks.length === 1) pagina[ks[0]] = val;
+    else { const arr = pagina[ks[0]], i = +ks[1]; arr[i] = arr[i] || {t: "", x: ""}; arr[i][ks[2]] = val; }
+  });
+  ["beneficios", "passos", "faq"].forEach(k => { pagina[k] = pagina[k].filter(it => it && (it.t || it.x)); });
+  return {nome: v("pnome"), texto: v("ptexto") || null, regulamento: v("preg") || null, aberto: form.querySelector("#in-paberto").checked,
+    cupom_sufixo: cupomOk(v("psuf")).replace(/[^A-Z0-9_-]/g, "") || "10", desconto: v("pdesc") || null, comissao_pct: Math.min(100, Math.max(0, parseFloat(v("pcom").replace(",", ".")) || 0)), pagina};
+}
+let bannerLocal = "";   // imagem escolhida mas ainda não enviada (só na prévia)
+function enviarPrevia(form){
+  const ifr = box && box.querySelector("#in-previa"); if(!ifr || !ifr.contentWindow) return;
+  const d = coletarProg(form); if(bannerLocal && !d.pagina.banner) d.pagina.banner = bannerLocal;
+  const pub = ctx.pub() || {};
+  ifr.contentWindow.postMessage({tipo: "smartree-previa", dados: {nome: nomeCliente(), marca: pub.marca || {}, programa: {...d, aberto: true}}}, location.origin);
+}
+async function prepararBanner(file){
+  const img = await new Promise((ok, falha) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => falha(new Error("Não foi possível ler a imagem.")); i.src = URL.createObjectURL(file); });
+  const larg = Math.min(1920, img.naturalWidth), alt = Math.round(img.naturalHeight * larg / img.naturalWidth);
+  const cv = document.createElement("canvas"); cv.width = larg; cv.height = alt; cv.getContext("2d").drawImage(img, 0, 0, larg, alt);
+  const blob = await new Promise(ok => cv.toBlob(ok, "image/jpeg", 0.85));
+  return {blob, aviso: img.naturalWidth < 1200 ? "A imagem é pequena (menos de 1200 px de largura) e pode ficar borrada em telas grandes." : img.naturalHeight > img.naturalWidth ? "A imagem está na vertical; no banner ela será cortada. Prefira uma foto na horizontal." : ""};
 }
 async function salvarProg(form){
-  const e = E(), v = id => (form.querySelector("#in-" + id).value || "").trim(), m = form.querySelector("#in-fmsg");
-  const dados = {publisher_id: ctx.pubId(), nome: v("pnome"), texto: v("ptexto") || null, regulamento: v("preg") || null, aberto: form.querySelector("#in-paberto").checked,
-    cupom_sufixo: cupomOk(v("psuf")).replace(/[^A-Z0-9_-]/g, "") || "10", desconto: v("pdesc") || null, comissao_pct: Math.min(100, Math.max(0, parseFloat(v("pcom").replace(",", ".")) || 0)), atualizado_em: new Date().toISOString()};
-  if(!dados.nome){ m.innerHTML = `<div class="sv-aviso bad">Informe o nome do programa.</div>`; return; }
-  const r = await ctx.sb.from("influ_programa").upsert(dados, {onConflict: "publisher_id"});
-  if(r.error){ m.innerHTML = `<div class="sv-aviso bad">Não foi possível salvar. ${esc(r.error.message || "")}</div>`; return; }
-  e.editProg = false; e.sugest = {}; e.msg = [dados.aberto ? "Programa salvo. A página de inscrição está aberta." : "Programa salvo. A página está fechada; marque Inscrições abertas quando quiser receber candidatos.", "ok"];
+  const e = E(), m = form.querySelector("#in-fmsg"), d = coletarProg(form);
+  if(!d.nome){ m.innerHTML = `<div class="sv-aviso bad">Informe o nome do programa.</div>`; return; }
+  if(bannerLocal && !d.pagina.banner){ m.innerHTML = `<div class="sv-aviso bad">A imagem do banner ainda não foi enviada. Escolha a imagem de novo ou remova.</div>`; return; }
+  const r = await ctx.sb.from("influ_programa").upsert({publisher_id: ctx.pubId(), ...d, atualizado_em: new Date().toISOString()}, {onConflict: "publisher_id"});
+  if(r.error){ m.innerHTML = `<div class="sv-aviso bad">Não foi possível salvar. ${esc(/row-level|policy|permission/i.test(r.error.message || "") ? "Só o perfil Master altera a página." : r.error.message || "")}</div>`; return; }
+  bannerLocal = ""; e.editProg = false; e.sugest = {}; e.msg = [d.aberto ? "Página salva e aberta para inscrições." : "Página salva. Ela está fechada; marque Inscrições abertas quando quiser receber candidatos.", "ok"];
   await carregar(true);
+}
+function ligarEditor(){
+  const fp = box.querySelector("#in-fprog"); if(!fp) return;
+  const e = E(); let t = null;
+  const atualiza = () => { clearTimeout(t); t = setTimeout(() => enviarPrevia(fp), 150); };
+  fp.addEventListener("input", atualiza); fp.addEventListener("change", atualiza);
+  const cor = fp.querySelector("#in-gcor"), corV = fp.querySelector("#in-gcorv");
+  cor.addEventListener("input", () => { corV.value = cor.value; atualiza(); });
+  fp.querySelector("#in-cormarca").onclick = () => { const mc = ((ctx.pub() || {}).marca || {}).cor; corV.value = ""; if(/^#[0-9a-f]{6}$/i.test(mc || "")) cor.value = mc; atualiza(); };
+  const ban = fp.querySelector("#in-gban"), bmsg = fp.querySelector("#in-bmsg");
+  const mostraBanner = src => { const atual = fp.querySelector("#in-bprev"); const novo = src ? Object.assign(document.createElement("img"), {src, alt: "", id: "in-bprev"}) : Object.assign(document.createElement("span"), {className: "in-bvazio", id: "in-bprev", textContent: "Sem imagem: o banner usa a cor de destaque"}); atual.replaceWith(novo); };
+  fp.querySelector("#in-bfile").onchange = async ev => {
+    const f = ev.target.files[0]; if(!f) return;
+    bmsg.innerHTML = `<div class="sv-aviso">Preparando a imagem…</div>`;
+    try{
+      const {blob, aviso} = await prepararBanner(f);
+      if(bannerLocal) URL.revokeObjectURL(bannerLocal);
+      bannerLocal = URL.createObjectURL(blob); ban.value = ""; mostraBanner(bannerLocal); fp.querySelector("#in-bdel").hidden = false; atualiza();
+      const caminho = `${ctx.pubId()}/banner-${Date.now()}.jpg`;
+      const up = await ctx.sb.storage.from("influ-lp").upload(caminho, blob, {contentType: "image/jpeg", upsert: true});
+      if(up.error){ bmsg.innerHTML = `<div class="sv-aviso bad">A imagem aparece na prévia, mas não foi enviada: ${esc(String(up.error.message || "erro").replace(/\.+$/, ""))}.</div>`; return; }
+      const pu = ctx.sb.storage.from("influ-lp").getPublicUrl(caminho);
+      ban.value = (pu && pu.data && pu.data.publicUrl) || ""; bannerLocal = ""; mostraBanner(ban.value); atualiza();
+      bmsg.innerHTML = aviso ? `<div class="sv-aviso">${esc(aviso)}</div>` : `<div class="sv-aviso ok">Imagem enviada. Salve a página para publicar.</div>`;
+    }catch(err){ bmsg.innerHTML = `<div class="sv-aviso bad">${esc(err.message || "Não foi possível usar essa imagem.")}</div>`; }
+  };
+  const del = fp.querySelector("#in-bdel"); del.onclick = () => { ban.value = ""; bannerLocal = ""; mostraBanner(""); del.hidden = true; bmsg.innerHTML = ""; atualiza(); };
+  box.querySelectorAll("[data-inprevtam]").forEach(b => b.onclick = () => { box.querySelectorAll("[data-inprevtam]").forEach(x => x.setAttribute("aria-pressed", String(x === b))); box.querySelector("#in-prevm").className = "in-prev-moldura " + b.dataset.inprevtam; escala(); });
+  const escala = () => { const m = box.querySelector("#in-prevm"), f = box.querySelector("#in-previa"); if(!m || !f) return; const desk = m.classList.contains("desk"), w = desk ? 1280 : 390, k = Math.min(1, m.clientWidth / w); f.style.width = w + "px"; f.style.height = Math.round((desk ? 900 : 760) / k) + "px"; f.style.transform = `scale(${k})`; m.style.height = (desk ? 900 : 760) + "px"; };
+  escala(); window.addEventListener("resize", escala);
+  e._prevOuvinte && window.removeEventListener("message", e._prevOuvinte);
+  e._prevOuvinte = ev => { if(ev.origin === location.origin && ev.data && ev.data.tipo === "smartree-previa-pronta") enviarPrevia(fp); };
+  window.addEventListener("message", e._prevOuvinte);
 }
 async function decidir(id, aprovar){
   const e = E(), x = e.inscr.find(i => i.id === id), msgEl = box.querySelector(`[data-inmsg="${CSS.escape(id)}"]`), agora = new Date().toISOString();
@@ -501,7 +588,7 @@ function ligar(){
   box.querySelectorAll("[data-inapr]").forEach(b => b.onclick = () => { b.disabled = true; decidir(b.dataset.inapr, true).finally(() => { if(b.isConnected) b.disabled = false; }); });
   box.querySelectorAll("[data-inrec]").forEach(b => b.onclick = () => { b.disabled = true; decidir(b.dataset.inrec, false); });
   box.querySelectorAll("[data-incup]").forEach(i => i.oninput = () => { e.sugest[i.dataset.incup] = i.value; });
-  const fp = $("#in-fprog"); if(fp) fp.onsubmit = ev => { ev.preventDefault(); salvarProg(fp); };
+  const fp = $("#in-fprog"); if(fp){ fp.onsubmit = ev => { ev.preventDefault(); salvarProg(fp); }; ligarEditor(); }
   const ep = $("#in-editprog"); if(ep) ep.onclick = () => { e.editProg = true; render(box); };
   box.querySelectorAll("[data-inprogcancela]").forEach(b => b.onclick = () => { e.editProg = false; render(box); });
   const cl = $("#in-copialink"); if(cl) cl.onclick = async () => { try{ await navigator.clipboard.writeText(linkPagina()); cl.textContent = "Link copiado"; }catch(err){ cl.textContent = "Não foi possível copiar"; } setTimeout(() => { if(cl.isConnected) cl.textContent = "Copiar link da página"; }, 2500); };

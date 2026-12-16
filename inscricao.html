@@ -7,20 +7,47 @@
 <meta name="description" content="Inscrição no programa de embaixadores.">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <style>
-  :root{--brand:#1F6B45;--bg:#F6F7F9;--surface:#fff;--fg:#14181F;--muted:#5B6472;--line:#E3E6EB;--bad:#B4313B;--ok:#1E7A46}
+  /* Página única de inscrição: cada cliente monta o conteúdo no módulo Influenciadores (influ_programa.pagina). */
+  :root{--brand:#1F6B45;--bg:#F6F7F9;--surface:#fff;--fg:#14181F;--muted:#5B6472;--line:#E3E6EB;--bad:#B4313B}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 Inter,system-ui,-apple-system,Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased}
-  .wrap{max-width:640px;margin:0 auto;padding:24px max(16px,env(safe-area-inset-right,0px)) 48px max(16px,env(safe-area-inset-left,0px))}
-  .topo{display:flex;align-items:center;justify-content:center;min-height:56px;margin:8px 0 20px}
-  .topo img{max-height:52px;max-width:220px;object-fit:contain}
-  .topo b{font-size:22px;letter-spacing:-.01em}
+  .gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .larg{max-width:1040px;margin:0 auto}
+  .topo{display:flex;align-items:center;justify-content:center;min-height:72px}
+  .topo img{max-height:48px;max-width:200px;object-fit:contain}
+  .topo b{font-size:21px;letter-spacing:-.01em}
+  /* banner */
+  .hero{position:relative;color:#fff;background:var(--brand);overflow:hidden}
+  .hero.img{background:#111 var(--banner) center/cover no-repeat}
+  .hero.img::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.72) 0%,rgba(0,0,0,.45) 55%,rgba(0,0,0,.15) 100%)}
+  .hero .in{position:relative;padding-top:64px;padding-bottom:64px;max-width:1040px;margin:0 auto}
+  .hero h1{font-size:44px;line-height:1.08;letter-spacing:-.03em;margin:0 0 14px;max-width:640px;text-wrap:balance;font-weight:800}
+  .hero p{font-size:18px;line-height:1.55;margin:0 0 26px;max-width:560px;opacity:.94;white-space:pre-line}
+  .cta{display:inline-flex;align-items:center;justify-content:center;font:700 16px Inter,system-ui,sans-serif;border:0;border-radius:999px;padding:15px 28px;background:#fff;color:var(--brand);text-decoration:none;cursor:pointer;min-height:52px}
+  .hero:not(.img) .cta{background:#fff}
+  .hero.img .cta{background:var(--brand);color:#fff}
+  /* seções */
+  section.sec{padding-top:56px}
+  .sec h2{font-size:28px;line-height:1.15;letter-spacing:-.02em;margin:0 0 22px;text-align:center;text-wrap:balance}
+  .ben{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+  .ben div{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px}
+  .ben i{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:color-mix(in srgb,var(--brand) 14%,#fff);color:var(--brand);font-style:normal;font-weight:800;margin-bottom:12px}
+  .ben b{display:block;font-size:16px;margin-bottom:4px}
+  .ben span{font-size:14.5px;color:var(--muted)}
+  .passos{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;counter-reset:p}
+  .passos div{position:relative;padding:20px 20px 20px 64px;background:var(--surface);border:1px solid var(--line);border-radius:14px}
+  .passos div::before{counter-increment:p;content:counter(p);position:absolute;left:18px;top:18px;width:32px;height:32px;border-radius:50%;background:var(--brand);color:#fff;font-weight:800;display:grid;place-items:center;font-size:15px}
+  .passos b{display:block;margin-bottom:2px}
+  .passos span{font-size:14.5px;color:var(--muted)}
+  /* formulário */
+  .formwrap{max-width:640px;margin:0 auto}
   .card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px 24px;box-shadow:0 1px 2px rgba(20,24,31,.04)}
   .faixa{height:6px;border-radius:16px 16px 0 0;background:var(--brand);margin:-28px -24px 24px}
-  h1{font-size:26px;line-height:1.2;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+  .card h2{text-align:left;font-size:24px;margin:0 0 6px}
   .intro{color:var(--muted);margin:0 0 4px;white-space:pre-line}
-  form{display:flex;flex-direction:column;gap:16px;margin-top:24px}
+  form{display:flex;flex-direction:column;gap:16px;margin-top:20px}
   .linha{display:grid;grid-template-columns:minmax(0,1fr) 96px;gap:12px}
   label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
   label small{font-weight:400;color:var(--muted);font-size:13px}
@@ -34,7 +61,7 @@
   .reg{white-space:pre-line;font-size:14px;color:var(--muted);margin-top:10px;max-height:260px;overflow:auto}
   .aceite{flex-direction:row;align-items:flex-start;gap:10px;font-weight:500}
   .aceite input{width:22px;height:22px;min-height:0;margin:1px 0 0;flex:none;accent-color:var(--brand)}
-  button{font:600 16px Inter,system-ui,sans-serif;border:0;border-radius:10px;padding:14px 20px;background:var(--brand);color:#fff;cursor:pointer;min-height:50px}
+  button.env{font:600 16px Inter,system-ui,sans-serif;border:0;border-radius:10px;padding:14px 20px;background:var(--brand);color:#fff;cursor:pointer;min-height:50px}
   button:disabled{opacity:.6;cursor:default}
   .msg{border-radius:10px;padding:12px 14px;font-size:14px;background:#FBEAEC;color:var(--bad)}
   .msg:empty{display:none}
@@ -42,44 +69,57 @@
   .lgpd a{color:inherit}
   .fim{text-align:center;padding:12px 0}
   .fim .ic{width:56px;height:56px;border-radius:50%;background:color-mix(in srgb,var(--brand) 14%,#fff);color:var(--brand);display:grid;place-items:center;margin:0 auto 14px;font-size:28px;font-weight:700}
-  .rod{text-align:center;font-size:12px;color:var(--muted);margin-top:20px}
+  /* perguntas */
+  .faq{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:10px}
+  .faq details{background:var(--surface);padding:16px 18px}
+  .faq summary{font-size:15.5px}
+  .faq p{margin:10px 0 0;color:var(--muted);font-size:15px;white-space:pre-line}
+  .rod{text-align:center;font-size:12px;color:var(--muted);padding:40px 16px 32px}
   .rod a{color:inherit}
+  .previa{position:sticky;top:0;z-index:5;background:#14181F;color:#fff;text-align:center;font-size:12.5px;padding:6px 12px}
   [hidden]{display:none!important}
-  @media (max-width:420px){.card{padding:24px 18px}.faixa{margin:-24px -18px 20px}h1{font-size:23px}}
+  @media (max-width:640px){.hero.img::before{background:linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,.7))}.hero .in{padding-top:44px;padding-bottom:44px}.hero h1{font-size:32px}.hero p{font-size:16.5px}.sec h2{font-size:23px}section.sec{padding-top:40px}.card{padding:24px 18px}.faixa{margin:-24px -18px 20px}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="topo" id="topo"></div>
-  <main class="card" id="card"><div class="faixa"></div><p class="intro">Carregando…</p></main>
-  <p class="rod">Inscrições pela <a href="https://smartree.com.br" target="_blank" rel="noopener">SmarTree</a></p>
-</div>
+<div class="previa" id="previa" hidden>Prévia da página · o envio está desativado</div>
+<header class="topo gut" id="topo"></header>
+<main id="pag"><div class="formwrap gut"><div class="card"><div class="faixa"></div><p class="intro">Carregando…</p></div></div></main>
+<p class="rod">Inscrições pela <a href="https://smartree.com.br" target="_blank" rel="noopener">SmarTree</a></p>
 <script src="config.js"></script>
 <script>
 (function(){
   "use strict";
   var CFG = window.SMARTREE_CONFIG || {}, SB = String(CFG.supabaseUrl || "").replace(/\/+$/, ""), KEY = CFG.supabaseAnonKey || "", BASE = String(CFG.dominioBase || "").toLowerCase();
-  var host = location.hostname.toLowerCase(), q = new URLSearchParams(location.search);
+  var host = location.hostname.toLowerCase(), q = new URLSearchParams(location.search), PREVIA = q.get("previa") === "1" && window.parent !== window;
   var pid = (BASE && host.slice(-(BASE.length + 1)) === "." + BASE) ? host.slice(0, -(BASE.length + 1)) : null;
   if(!pid || ["app","www","admin","api","demo"].indexOf(pid) >= 0) pid = q.get("p");
   pid = pid && /^[a-z0-9-]{1,64}$/.test(pid) ? pid : null;
-  var card = document.getElementById("card"), topo = document.getElementById("topo");
+  var pag = document.getElementById("pag"), topo = document.getElementById("topo");
   var esc = function(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); };
+  var url = function(u){ return /^https:\/\//.test(u || "") ? u : null; };
   var UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
   function rpc(fn, corpo){
     return fetch(SB + "/rest/v1/rpc/" + fn, {method:"POST", headers:{"Content-Type":"application/json", apikey:KEY, Authorization:"Bearer " + KEY}, body:JSON.stringify(corpo)})
       .then(function(r){ return r.text().then(function(t){ var j = null; try{ j = t ? JSON.parse(t) : null; }catch(e){} if(!r.ok) throw new Error((j && (j.message || j.hint)) || "Não foi possível falar com o servidor."); return j; }); });
   }
-  function aviso(titulo, txt){ card.innerHTML = '<div class="faixa"></div><h1>' + esc(titulo) + '</h1><p class="intro">' + esc(txt) + '</p>'; }
-  if(!pid || !SB){ aviso("Página não encontrada", "Confira o endereço que você recebeu."); return; }
-  rpc("influ_programa_publico", {p_id: pid}).then(function(d){
-    if(!d || !d.programa){ aviso("Página não encontrada", "Este programa não está disponível. Confira o endereço que você recebeu."); return; }
-    var marca = d.marca || {}, cor = /^#[0-9a-f]{6}$/i.test(marca.cor || "") ? marca.cor : null, logo = /^https:\/\//.test(marca.logoUrl || "") ? marca.logoUrl : null, P = d.programa;
-    if(cor) document.documentElement.style.setProperty("--brand", cor);
+  function aviso(titulo, txt){ pag.innerHTML = '<div class="formwrap gut" style="padding-top:8px"><div class="card"><div class="faixa"></div><h2>' + esc(titulo) + '</h2><p class="intro">' + esc(txt) + '</p></div></div>'; }
+  var limpos = function(a){ return (Array.isArray(a) ? a : []).filter(function(x){ return x && (String(x.t || "").trim() || String(x.x || "").trim()); }); };
+
+  function montar(d){
+    var marca = d.marca || {}, P = d.programa || {}, G = P.pagina || {};
+    var cor = /^#[0-9a-f]{6}$/i.test(G.cor || "") ? G.cor : /^#[0-9a-f]{6}$/i.test(marca.cor || "") ? marca.cor : "#1F6B45";
+    var logo = url(marca.logoUrl), banner = url(G.banner) || (PREVIA && /^blob:/.test(G.banner || "") ? G.banner : null);
+    document.documentElement.style.setProperty("--brand", cor);
     topo.innerHTML = logo ? '<img src="' + esc(logo) + '" alt="' + esc(d.nome) + '">' : '<b>' + esc(d.nome) + '</b>';
-    document.title = (P.nome || "Inscrição") + " · " + (d.nome || "");
-    if(!P.aberto){ aviso(P.nome || "Inscrições", "As inscrições estão fechadas no momento. Acompanhe " + (d.nome || "a marca") + " nas redes para saber quando abrirem de novo."); return; }
-    card.innerHTML = '<div class="faixa"></div><h1>' + esc(P.nome) + '</h1>' + (P.texto ? '<p class="intro">' + esc(P.texto) + '</p>' : '') +
+    document.title = (G.titulo || P.nome || "Inscrição") + " · " + (d.nome || "");
+    if(!P.aberto && !PREVIA){ aviso(P.nome || "Inscrições", "As inscrições estão fechadas no momento. Acompanhe " + (d.nome || "a marca") + " nas redes para saber quando abrirem de novo."); return; }
+    var ben = limpos(G.beneficios), pas = limpos(G.passos), faq = limpos(G.faq), cta = G.cta || "Quero participar";
+    var h = '<section class="hero' + (banner ? ' img" style="--banner:url(\'' + esc(banner).replace(/'/g, "%27") + '\')"' : '"') + '><div class="in gut"><h1>' + esc(G.titulo || P.nome || "Programa de embaixadores") + '</h1>' +
+      (P.texto ? '<p>' + esc(P.texto) + '</p>' : '') + '<a class="cta" href="#inscricao">' + esc(cta) + '</a></div></section>';
+    if(ben.length) h += '<section class="sec gut"><div class="larg"><h2>' + esc(G.beneficiosTitulo || "O que você ganha") + '</h2><div class="ben">' + ben.map(function(b, k){ return '<div><i>' + (k + 1) + '</i><b>' + esc(b.t) + '</b><span>' + esc(b.x) + '</span></div>'; }).join("") + '</div></div></section>';
+    if(pas.length) h += '<section class="sec gut"><div class="larg"><h2>Como funciona</h2><div class="passos">' + pas.map(function(b){ return '<div><b>' + esc(b.t) + '</b><span>' + esc(b.x) + '</span></div>'; }).join("") + '</div></div></section>';
+    h += '<section class="sec gut" id="inscricao"><div class="formwrap"><div class="card"><div class="faixa"></div><h2>' + esc(G.formTitulo || "Faça sua inscrição") + '</h2>' +
       '<form id="f" novalidate autocomplete="on">' +
       '<label><span>Nome completo <span class="ob">*</span></span><input id="nome" name="name" autocomplete="name" maxlength="120" required></label>' +
       '<label><span>Seu @ do Instagram <span class="ob">*</span></span><small>Use uma conta profissional (Criador ou Empresa) e pública.</small><input id="instagram" maxlength="60" placeholder="@seuperfil" autocapitalize="off" autocorrect="off" spellcheck="false" required></label>' +
@@ -90,14 +130,21 @@
       (P.regulamento ? '<details><summary>Ler o regulamento</summary><div class="reg">' + esc(P.regulamento) + '</div></details>' : '') +
       '<label class="aceite"><input type="checkbox" id="aceite" required><span>Li e aceito ' + (P.regulamento ? 'o regulamento do programa' : 'as condições do programa') + ' <span class="ob">*</span></span></label>' +
       '<div class="msg" id="msg" role="alert"></div>' +
-      '<button type="submit" id="enviar">Enviar inscrição</button>' +
+      '<button type="submit" class="env" id="enviar">Enviar inscrição</button>' +
       '<p class="lgpd">Seus dados ficam com ' + esc(d.nome || "a marca") + ', que avalia a inscrição e fala com você pelos contatos informados. Tratamento conforme a LGPD; veja a <a href="https://smartree.com.br/privacidade" target="_blank" rel="noopener">política de privacidade</a>.</p>' +
-      '</form>';
-    var f = document.getElementById("f"), msg = document.getElementById("msg"), bt = document.getElementById("enviar");
+      '</form></div></div></section>';
+    if(faq.length) h += '<section class="sec gut"><div class="larg"><h2>Perguntas frequentes</h2><div class="faq">' + faq.map(function(b){ return '<details><summary>' + esc(b.t) + '</summary><p>' + esc(b.x) + '</p></details>'; }).join("") + '</div></div></section>';
+    pag.innerHTML = h;
+    ligarForm(d);
+  }
+
+  function ligarForm(d){
+    var f = document.getElementById("f"), msg = document.getElementById("msg"), bt = document.getElementById("enviar"), P = d.programa || {};
     var tel = document.getElementById("telefone");
     tel.addEventListener("input", function(){ var n = tel.value.replace(/\D/g, "").slice(0, 11); tel.value = n.length > 10 ? "(" + n.slice(0,2) + ") " + n.slice(2,7) + "-" + n.slice(7) : n.length > 6 ? "(" + n.slice(0,2) + ") " + n.slice(2,6) + "-" + n.slice(6) : n.length > 2 ? "(" + n.slice(0,2) + ") " + n.slice(2) : n; });
     f.addEventListener("submit", function(ev){
       ev.preventDefault(); msg.textContent = "";
+      if(PREVIA){ msg.textContent = "Prévia: o envio está desativado."; return; }
       var v = function(id){ return document.getElementById(id).value.trim(); };
       var ig = v("instagram").toLowerCase().replace(/^@+/, "").replace(/^https?:\/\/(www\.)?instagram\.com\//, "").replace(/[/?#].*$/, "");
       var erros = [];
@@ -107,11 +154,28 @@
       bt.disabled = true; bt.textContent = "Enviando…";
       rpc("influ_inscrever", {p_publisher: pid, p_dados: {nome: v("nome"), instagram: ig, email: v("email"), telefone: v("telefone"), cidade: v("cidade"), uf: v("uf"), motivo: v("motivo"), aceite: true}})
         .then(function(){
-          card.innerHTML = '<div class="faixa"></div><div class="fim"><div class="ic" aria-hidden="true">✓</div><h1>Inscrição recebida!</h1><p class="intro">Obrigado, ' + esc(v("nome").split(" ")[0]) + '. A equipe de ' + esc(d.nome || "a marca") + ' vai avaliar o seu perfil @' + esc(ig) + ' e fala com você pelo e-mail ou WhatsApp informado.</p></div>';
-          window.scrollTo(0, 0);
+          var card = f.closest(".card");
+          card.innerHTML = '<div class="faixa"></div><div class="fim"><div class="ic" aria-hidden="true">✓</div><h2 style="text-align:center">Inscrição recebida!</h2><p class="intro">Obrigado, ' + esc(v("nome").split(" ")[0]) + '. A equipe de ' + esc(d.nome || "a marca") + ' vai avaliar o seu perfil @' + esc(ig) + ' e fala com você pelo e-mail ou WhatsApp informado.</p></div>';
+          card.scrollIntoView({behavior: "smooth", block: "center"});
         })
         .catch(function(err){ msg.textContent = err.message || "Não foi possível enviar agora. Tente de novo."; bt.disabled = false; bt.textContent = "Enviar inscrição"; });
     });
+  }
+
+  // prévia dentro do editor do módulo: recebe o rascunho por mensagem (mesma origem) e remonta a página
+  if(PREVIA){
+    document.getElementById("previa").hidden = false;
+    window.addEventListener("message", function(ev){
+      if(ev.origin !== location.origin || !ev.data || ev.data.tipo !== "smartree-previa") return;
+      var y = window.scrollY; montar(ev.data.dados || {}); window.scrollTo(0, y);
+    });
+    window.parent.postMessage({tipo: "smartree-previa-pronta"}, location.origin);
+    return;
+  }
+  if(!pid || !SB){ aviso("Página não encontrada", "Confira o endereço que você recebeu."); return; }
+  rpc("influ_programa_publico", {p_id: pid}).then(function(d){
+    if(!d || !d.programa){ aviso("Página não encontrada", "Este programa não está disponível. Confira o endereço que você recebeu."); return; }
+    montar(d);
   }).catch(function(){ aviso("Não foi possível carregar", "Confira a internet e tente de novo em alguns instantes."); });
 })();
 </script>
