@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Portal do parceiro</title>
+<meta name="robots" content="noindex">
+<meta name="description" content="Acompanhe suas vendas, seu Instagram, suas campanhas e seus pagamentos.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+  /* Portal do influenciador: cada um vê só os próprios ganhos, Instagram, campanhas e pagamentos. Visual na cor da marca. */
+  :root{--brand:#1F6B45;--bg:#F6F7F9;--surface:#fff;--fg:#14181F;--muted:#5B6472;--line:#E3E6EB;--bad:#B4313B;--ok:#1E7A46;--warn:#A15C07;--info:#2457C5}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 Inter,system-ui,-apple-system,Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+  .gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .larg{max-width:1080px;margin:0 auto}
+  [hidden]{display:none!important}
+  button,input,select,textarea{font:inherit}
+  a{color:var(--brand)}
+  .demo{background:#14181F;color:#fff;font-size:12.5px;text-align:center;padding:7px 12px}
+  /* topo */
+  header.top{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+  .top .in{display:flex;align-items:center;gap:14px;min-height:64px}
+  .top .logo{display:flex;align-items:center;min-width:0}
+  .top .logo img{max-height:38px;max-width:150px;object-fit:contain}
+  .top .logo b{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .top .eu{margin-left:auto;display:flex;align-items:center;gap:10px;min-width:0}
+  .top .eu span{font-size:13.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+  .lnk{background:none;border:0;padding:6px 4px;color:var(--brand);font-weight:600;cursor:pointer;font-size:14px}
+  nav.abas{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+  nav.abas::-webkit-scrollbar{display:none}
+  nav.abas button{flex:none;background:none;border:0;border-bottom:3px solid transparent;padding:12px 12px 10px;font-weight:600;color:var(--muted);cursor:pointer;font-size:14.5px}
+  nav.abas button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--brand)}
+  main{padding-top:24px;padding-bottom:48px}
+  h1{font-size:26px;line-height:1.15;letter-spacing:-.02em;margin:0 0 4px;text-wrap:balance}
+  h2{font-size:18px;letter-spacing:-.01em;margin:0 0 12px}
+  .sub{color:var(--muted);margin:0 0 20px}
+  /* blocos */
+  .bloco{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .card small{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+  .card b{display:block;font-size:24px;letter-spacing:-.02em;margin-top:6px;font-variant-numeric:tabular-nums}
+  .card span{display:block;font-size:12.5px;color:var(--muted);margin-top:2px}
+  .cupom{display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px;background:var(--brand);color:#fff;border-radius:16px;padding:22px 24px;margin-bottom:16px}
+  .cupom small{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.08em;opacity:.85;font-weight:600}
+  .cupom code{display:block;font:800 30px/1.1 Inter,system-ui,sans-serif;letter-spacing:.04em;margin-top:4px;word-break:break-all}
+  .cupom p{margin:0;opacity:.92;font-size:14px;flex:1 1 240px}
+  .cupom button{background:#fff;color:var(--brand);border:0;border-radius:999px;padding:11px 20px;font-weight:700;cursor:pointer;min-height:44px}
+  /* gráfico de barras */
+  .barras{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:10px;align-items:end;height:190px;padding-top:22px;border-bottom:1px solid var(--line)}
+  .barra{position:relative;height:100%;display:flex;align-items:flex-end}
+  .barra i{display:block;width:100%;max-width:56px;margin:0 auto;background:var(--brand);border-radius:4px 4px 0 0;min-height:2px}
+  .barra.atual i{background:color-mix(in srgb,var(--brand) 45%,#fff)}
+  .barra em{position:absolute;left:0;right:0;text-align:center;font-style:normal;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--fg)}
+  .rotulos{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:10px;margin-top:6px}
+  .rotulos span{text-align:center;font-size:12px;color:var(--muted)}
+  /* tabelas */
+  .tab{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{text-align:left;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+  td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .chip{display:inline-block;font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;background:#EEF0F3;color:var(--muted);white-space:nowrap}
+  .chip.ok{background:#E3F3EA;color:var(--ok)}.chip.warn{background:#FCF0DC;color:var(--warn)}.chip.bad{background:#FBEAEC;color:var(--bad)}.chip.info{background:#E6EDFB;color:var(--info)}
+  .nota{font-size:13px;color:var(--muted);margin:12px 0 0}
+  .aviso{border-radius:12px;padding:12px 14px;font-size:14px;background:#FCF0DC;color:#6B3D05;margin-bottom:16px}
+  .aviso.ok{background:#E3F3EA;color:#145232}
+  /* posts */
+  .posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+  .post{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface);display:flex;flex-direction:column}
+  .post .th{aspect-ratio:1/1;background:#EEF0F3 center/cover no-repeat;display:grid;place-items:center;color:var(--muted);font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;max-width:100%}
+  .post .tx{padding:10px 12px;font-size:13px;display:flex;flex-direction:column;gap:6px;flex:1}
+  .post .lg{color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .post .mt{display:flex;gap:12px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:auto}
+  .post .tg{font-size:11.5px;font-weight:700;color:var(--brand)}
+  /* campanhas */
+  .camp{border:1px solid var(--line);border-radius:14px;background:var(--surface);padding:18px 20px;margin-bottom:14px}
+  .camp .hd{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-bottom:8px}
+  .camp h3{margin:0;font-size:17px}
+  .camp .per{color:var(--muted);font-size:13.5px}
+  .tags{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+  .tags span{background:color-mix(in srgb,var(--brand) 10%,#fff);color:var(--brand);font-weight:600;font-size:13px;padding:4px 10px;border-radius:999px}
+  .brief{white-space:pre-line;background:var(--bg);border-radius:10px;padding:12px 14px;font-size:14px;margin:10px 0}
+  .prog{display:flex;align-items:center;gap:12px;margin-top:12px;font-size:14px}
+  .prog .tr{flex:1;height:8px;border-radius:99px;background:#EEF0F3;overflow:hidden}
+  .prog .tr i{display:block;height:100%;background:var(--brand);border-radius:99px}
+  /* formulários */
+  .grade{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  label{display:flex;flex-direction:column;gap:6px;font-size:13.5px;font-weight:600;min-width:0}
+  label small{font-weight:400;color:var(--muted);font-size:12.5px}
+  input,select{font-size:16px;color:var(--fg);background:#fff;border:1px solid #CDD2DA;border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+  input[type=file]{padding:8px}
+  input:focus,select:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 18%,transparent)}
+  .seg{display:inline-flex;border:1px solid #CDD2DA;border-radius:10px;overflow:hidden}
+  .seg button{background:#fff;border:0;padding:9px 16px;font-weight:600;cursor:pointer;color:var(--muted);min-height:42px}
+  .seg button[aria-pressed="true"]{background:var(--brand);color:#fff}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:10px;padding:11px 18px;background:var(--brand);color:#fff;font-weight:600;cursor:pointer;min-height:44px;text-decoration:none}
+  .btn.sec{background:#fff;color:var(--fg);border:1px solid #CDD2DA}
+  .btn:disabled{opacity:.6;cursor:default}
+  .acoes{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+  .msg{font-size:14px;color:var(--bad)}
+  .msg.ok{color:var(--ok)}
+  .msg:empty{display:none}
+  .nf{display:grid;grid-template-columns:140px minmax(0,1fr) auto;gap:10px;align-items:end;background:var(--bg);border-radius:10px;padding:12px;margin-top:8px}
+  /* entrada */
+  .entrada{max-width:440px;margin:24px auto 0}
+  .entrada .bloco{padding:26px 24px}
+  .faixa{height:6px;border-radius:14px 14px 0 0;background:var(--brand);margin:-26px -24px 22px}
+  .entrada form{display:flex;flex-direction:column;gap:14px;margin-top:16px}
+  .entrada .btn{width:100%;min-height:48px;font-size:16px}
+  .alt{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-top:14px;font-size:14px}
+  .marcas{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+  .marcas button{display:flex;align-items:center;gap:12px;text-align:left;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer;font-weight:600}
+  .rod{text-align:center;font-size:12px;color:var(--muted);padding:8px 16px 32px}
+  .rod a{color:inherit}
+  .vazio{color:var(--muted);text-align:center;padding:24px 8px;font-size:14px}
+  @media (max-width:720px){
+    h1{font-size:22px}.top .eu span{display:none}.grade{grid-template-columns:1fr}.nf{grid-template-columns:1fr}
+    .cupom code{font-size:26px}.barras{height:150px;gap:6px}.rotulos{gap:6px}.barra em{font-size:10.5px}
+    table.cartoes thead{display:none}table.cartoes tr{display:block;border-bottom:1px solid var(--line);padding:8px 0}table.cartoes td{display:flex;justify-content:space-between;gap:12px;border:0;padding:4px 0;text-align:right}
+    table.cartoes td::before{content:attr(data-l);color:var(--muted);font-size:12.5px;text-align:left}table.cartoes td.num{white-space:normal}
+  }
+</style>
+</head>
+<body>
+<div class="demo" id="demo" hidden><b>Demonstração</b> · dados fictícios de uma parceira. Nada do que você fizer aqui é gravado.</div>
+<header class="top gut" id="topo"><div class="larg"><div class="in"><div class="logo" id="logo"><b>Portal do parceiro</b></div><div class="eu" id="eu" hidden><span id="euNome"></span><button class="lnk" id="sair" type="button">Sair</button></div></div><nav class="abas" id="abas" role="tablist" hidden></nav></div></header>
+<main class="gut"><div class="larg" id="pag"><p class="vazio">Carregando…</p></div></main>
+<p class="rod">Portal de parceiros pela <a href="https://smartree.com.br" target="_blank" rel="noopener">SmarTree</a> · <a href="https://smartree.com.br/privacidade" target="_blank" rel="noopener">Privacidade</a></p>
+<script src="config.js"></script>
+<script>
+(function(){
+  "use strict";
+  var CFG = window.SMARTREE_CONFIG || {}, SB = String(CFG.supabaseUrl || "").replace(/\/+$/, ""), KEY = CFG.supabaseAnonKey || "", BASE = String(CFG.dominioBase || "").toLowerCase();
+  var host = location.hostname.toLowerCase(), q = new URLSearchParams(location.search), DEMO = q.get("demo") === "1";
+  var pid = (BASE && host.slice(-(BASE.length + 1)) === "." + BASE) ? host.slice(0, -(BASE.length + 1)) : null;
+  if(!pid || ["app","www","admin","api","demo"].indexOf(pid) >= 0) pid = q.get("p");
+  pid = pid && /^[a-z0-9-]{1,64}$/.test(pid) ? pid : null;
+  var $ = function(id){ return document.getElementById(id); }, pag = $("pag");
+  var esc = function(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); };
+  var url = function(u){ return /^https:\/\//.test(u || "") ? u : null; };
+  var brl = function(c){ return (Math.round(+c || 0) / 100).toLocaleString("pt-BR", {style:"currency", currency:"BRL"}); };
+  var int = function(n){ return (Math.round(+n || 0)).toLocaleString("pt-BR"); };
+  var compacto = function(n){ n = +n || 0; return n >= 1e6 ? (n / 1e6).toLocaleString("pt-BR", {maximumFractionDigits:1}) + " mi" : n >= 1e4 ? (n / 1e3).toLocaleString("pt-BR", {maximumFractionDigits:1}) + " mil" : int(n); };
+  var pct = function(n, d){ return (+n || 0).toLocaleString("pt-BR", {maximumFractionDigits: d == null ? 1 : d}) + "%"; };
+  var MESES = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"], MESES_L = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+  var isoHoje = function(){ var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  var fmtData = function(s){ if(!s) return "—"; var p = String(s).slice(0, 10).split("-"); return p[2] + "/" + p[1] + "/" + p[0]; };
+  var mesCurto = function(ym){ var p = ym.split("-"); return MESES[+p[1] - 1] + "/" + p[0].slice(2); };
+  var mesLongo = function(ym){ var p = String(ym).slice(0, 7).split("-"); return MESES_L[+p[1] - 1] + " de " + p[0]; };
+  var somaMes = function(ym, k){ var p = ym.split("-"), d = new Date(+p[0], +p[1] - 1 + k, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+  var arroba = function(h){ return String(h || "").trim().toLowerCase().replace(/^@+/, ""); };
+  var tagsDe = function(t){ return (String(t || "").toLowerCase().match(/#[\p{L}\p{N}_]+/gu) || []).map(function(x){ return x.slice(1); }); };
+  var limpaTag = function(t){ return String(t || "").trim().toLowerCase().replace(/^#+/, "").replace(/[^\p{L}\p{N}_]/gu, ""); };
+  var TIPO = {REELS:"Reels", CAROUSEL_ALBUM:"Carrossel", IMAGE:"Foto", VIDEO:"Vídeo"};
+  var ST_PG = {a_pagar:["A pagar","warn"], nf_enviada:["Nota enviada","info"], pago:["Pago","ok"], cancelado:["Cancelado",""]};
+
+  /* ---------- sessão (Supabase Auth direto pela API) ---------- */
+  var SK = "smartree-parceiro", S = null;
+  try{ S = JSON.parse(localStorage.getItem(SK) || "null"); }catch(e){}
+  function guardar(t){
+    S = t ? {access_token: t.access_token, refresh_token: t.refresh_token, expires_at: t.expires_at || Math.floor(Date.now() / 1000) + (+t.expires_in || 3600), email: (t.user && t.user.email) || (S && S.email) || ""} : null;
+    try{ if(S) localStorage.setItem(SK, JSON.stringify(S)); else localStorage.removeItem(SK); }catch(e){}
+  }
+  var TRAD = [[/invalid login credentials/i, "E-mail ou senha incorretos."], [/email not confirmed/i, "Confirme o seu e-mail pelo link que enviamos antes de entrar."],
+    [/already registered|already been registered/i, "Este e-mail já tem acesso. Entre com a sua senha ou use “Esqueci a senha”."], [/password should be at least (\d+)/i, function(m){ return "A senha precisa ter pelo menos " + m[1] + " caracteres."; }],
+    [/rate limit|too many/i, "Muitas tentativas seguidas. Espere alguns minutos e tente de novo."], [/same.*password|different from the old/i, "Use uma senha diferente da anterior."], [/weak|pwned/i, "Essa senha é fraca ou já vazou em outro site. Escolha outra."]];
+  function traduz(t){ t = String(t || ""); for(var k = 0; k < TRAD.length; k++){ var m = t.match(TRAD[k][0]); if(m) return typeof TRAD[k][1] === "function" ? TRAD[k][1](m) : TRAD[k][1]; } return t.replace(/\.+$/, "") + "."; }
+  function chamar(caminho, corpo, metodo, bearer){
+    return fetch(SB + caminho, {method: metodo || "POST", headers: {"Content-Type": "application/json", apikey: KEY, Authorization: "Bearer " + (bearer || KEY)}, body: corpo == null ? undefined : JSON.stringify(corpo)})
+      .then(function(r){ return r.text().then(function(t){ var j = null; try{ j = t ? JSON.parse(t) : null; }catch(e){}
+        if(!r.ok){ var m = j && (j.error_description || j.msg || j.message || j.error); var er = new Error(m ? traduz(m) : "Não foi possível falar com o servidor."); er.status = r.status; er.code = j && (j.code || j.error_code); throw er; }
+        return j; }); }, function(){ throw new Error("Sem conexão. Confira a internet e tente de novo."); });
+  }
+  function token(){
+    if(!S) return Promise.reject(new Error("sessao"));
+    if(Date.now() / 1000 < S.expires_at - 60) return Promise.resolve(S.access_token);
+    return chamar("/auth/v1/token?grant_type=refresh_token", {refresh_token: S.refresh_token}).then(function(t){ guardar(t); return S.access_token; }, function(e){ guardar(null); throw new Error("sessao"); });
+  }
+  function rpc(fn, corpo, anon){
+    if(anon) return chamar("/rest/v1/rpc/" + fn, corpo || {});
+    return token().then(function(tk){ return chamar("/rest/v1/rpc/" + fn, corpo || {}, "POST", tk); });
+  }
+  var voltaPara = function(){ return location.origin + location.pathname + (pid && !/\.smartree/.test(host) ? "?p=" + pid : ""); };
+
+  /* ---------- marca (cor e logo) ---------- */
+  var MARCA = {nome: "", logo: null, cor: "#1F6B45"};
+  function aplicarMarca(nome, marca, cor){
+    MARCA.nome = nome || MARCA.nome; MARCA.logo = url(marca && marca.logoUrl) || MARCA.logo;
+    var c = [cor, marca && marca.cor].filter(function(x){ return /^#[0-9a-f]{6}$/i.test(x || ""); })[0]; if(c) MARCA.cor = c;
+    document.documentElement.style.setProperty("--brand", MARCA.cor);
+    $("logo").innerHTML = MARCA.logo ? '<img src="' + esc(MARCA.logo) + '" alt="' + esc(MARCA.nome) + '">' : '<b>' + esc(MARCA.nome || "Portal do parceiro") + '</b>';
+    document.title = "Portal do parceiro" + (MARCA.nome ? " · " + MARCA.nome : "");
+  }
+
+  /* ---------- telas de entrada ---------- */
+  function telaEntrada(modo, aviso){
+    $("abas").hidden = true; $("eu").hidden = true;
+    var nome = MARCA.nome || "a marca", T = {
+      entrar: ["Entre no seu portal", "Acompanhe suas vendas, seu Instagram, suas campanhas e seus pagamentos com " + nome + ".", "Entrar"],
+      criar: ["Crie o seu acesso", "Use o mesmo e-mail que você informou para " + nome + ". Enviaremos um link para confirmar.", "Criar acesso"],
+      esqueci: ["Esqueci a senha", "Informe o seu e-mail e enviaremos um link para criar uma nova senha.", "Enviar link"],
+      nova: ["Crie uma nova senha", "Escolha uma senha com pelo menos 8 caracteres.", "Salvar senha"]}[modo];
+    pag.innerHTML = '<div class="entrada"><div class="bloco"><div class="faixa"></div><h1>' + T[0] + '</h1><p class="sub" style="margin:0">' + esc(T[1]) + '</p>' +
+      (aviso ? '<div class="aviso ' + (aviso.ok ? "ok" : "") + '" style="margin:16px 0 0">' + esc(aviso.t) + '</div>' : '') +
+      '<form id="fe" novalidate>' +
+      (modo !== "nova" ? '<label>E-mail<input id="em" type="email" autocomplete="email" required value="' + esc((S && S.email) || q.get("email") || "") + '"></label>' : '') +
+      (modo !== "esqueci" ? '<label>' + (modo === "entrar" ? "Senha" : "Nova senha") + '<input id="pw" type="password" autocomplete="' + (modo === "entrar" ? "current-password" : "new-password") + '" required minlength="8"></label>' : '') +
+      (modo === "criar" || modo === "nova" ? '<label>Repita a senha<input id="pw2" type="password" autocomplete="new-password" required></label>' : '') +
+      '<div class="msg" id="me" role="alert"></div><button class="btn" id="be">' + T[2] + '</button></form>' +
+      '<div class="alt">' + (modo === "entrar" ? '<button class="lnk" data-m="criar">Primeiro acesso</button><button class="lnk" data-m="esqueci">Esqueci a senha</button>' : modo === "nova" ? '' : '<button class="lnk" data-m="entrar">Voltar para entrar</button>') + '</div></div></div>';
+    pag.querySelectorAll("[data-m]").forEach(function(b){ b.onclick = function(){ telaEntrada(b.dataset.m); }; });
+    var f = $("fe"), me = $("me"), be = $("be");
+    if(f.querySelector("input")) setTimeout(function(){ var i = f.querySelector("input:not([value]),input[value='']") || f.querySelector("input"); try{ i.focus(); }catch(e){} }, 30);
+    f.onsubmit = function(ev){
+      ev.preventDefault(); me.textContent = ""; me.className = "msg";
+      var em = $("em") ? $("em").value.trim().toLowerCase() : "", pw = $("pw") ? $("pw").value : "", pw2 = $("pw2") ? $("pw2").value : "";
+      if($("em") && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){ me.textContent = "Confira o seu e-mail."; return; }
+      if((modo === "criar" || modo === "nova") && pw.length < 8){ me.textContent = "A senha precisa ter pelo menos 8 caracteres."; return; }
+      if(modo === "entrar" && !pw){ me.textContent = "Informe a sua senha."; return; }
+      if(pw2 !== "" && pw !== pw2 || (modo === "criar" || modo === "nova") && pw !== pw2){ me.textContent = "As senhas não são iguais."; return; }
+      be.disabled = true;
+      var fim = function(){ be.disabled = false; }, erro = function(e){ me.textContent = e.message; fim(); };
+      if(modo === "entrar") chamar("/auth/v1/token?grant_type=password", {email: em, password: pw}).then(function(t){ guardar(t); iniciar(); }, erro);
+      else if(modo === "criar") chamar("/auth/v1/signup?redirect_to=" + encodeURIComponent(voltaPara()), {email: em, password: pw}).then(function(t){
+          if(t && t.access_token){ guardar(t); iniciar(); return; }
+          if(S) S.email = em;
+          telaEntrada("entrar", {ok: true, t: "Pronto! Enviamos um link para " + em + ". Abra o e-mail, confirme e depois entre com a sua senha. Se não chegar em alguns minutos, olhe a caixa de spam."});
+        }, erro);
+      else if(modo === "esqueci") chamar("/auth/v1/recover?redirect_to=" + encodeURIComponent(voltaPara()), {email: em}).then(function(){
+          telaEntrada("entrar", {ok: true, t: "Se " + em + " tiver acesso, você vai receber um link para criar uma nova senha."}); }, erro);
+      else token().then(function(tk){ return chamar("/auth/v1/user", {password: pw}, "PUT", tk); }).then(function(){ iniciar({ok: true, t: "Senha alterada."}); }, function(e){ if(e.message === "sessao") telaEntrada("esqueci", {t: "O link expirou. Peça um novo."}); else erro(e); });
+    };
+  }
+  function telaAviso(titulo, txt, sair){
+    $("abas").hidden = true; $("eu").hidden = !S;
+    pag.innerHTML = '<div class="entrada"><div class="bloco"><div class="faixa"></div><h1>' + esc(titulo) + '</h1><p class="sub" style="margin:8px 0 0">' + esc(txt) + '</p>' +
+      (sair ? '<div class="acoes"><button class="btn sec" id="trocar">Entrar com outro e-mail</button></div>' : '') + '</div></div>';
+    if(sair) $("trocar").onclick = sairAgora;
+  }
+  function sairAgora(){
+    if(DEMO){ location.href = location.pathname; return; }
+    var tk = S && S.access_token; guardar(null);
+    if(tk) fetch(SB + "/auth/v1/logout", {method: "POST", headers: {apikey: KEY, Authorization: "Bearer " + tk}}).catch(function(){});
+    telaEntrada("entrar");
+  }
+  $("sair").onclick = sairAgora;
+
+  /* ---------- carregar ---------- */
+  var D = null, ABA = "ganhos";
+  try{ var a0 = (location.hash || "").slice(1); if(["ganhos","instagram","campanhas","financeiro"].indexOf(a0) >= 0) ABA = a0; }catch(e){}
+  function iniciar(aviso){
+    pag.innerHTML = '<p class="vazio">Carregando…</p>';
+    rpc("influ_portal_entrar").then(function(r){
+      if(r && r.confirmar){ telaAviso("Confirme o seu e-mail", "Abra o link que enviamos para " + ((S && S.email) || "o seu e-mail") + " e entre de novo.", true); return; }
+      var ms = (r && r.marcas) || [];
+      if(!ms.length){ telaAviso("Acesso ainda não liberado", "O e-mail " + ((S && S.email) || "") + " ainda não foi liberado no portal" + (MARCA.nome ? " de " + MARCA.nome : "") + ". Peça à equipe da marca para liberar o seu acesso com este e-mail.", true); return; }
+      var m = ms.filter(function(x){ return x.publisher === pid; })[0] || (ms.length === 1 ? ms[0] : null);
+      if(!m){ escolherMarca(ms); return; }
+      pid = m.publisher; carregar(aviso);
+    }, function(e){ if(e.message === "sessao" || e.status === 401) telaEntrada("entrar"); else telaAviso("Não foi possível abrir o portal", e.message + " Se o problema continuar, avise a equipe da marca.", true); });
+  }
+  function escolherMarca(ms){
+    $("eu").hidden = false; $("euNome").textContent = (S && S.email) || "";
+    pag.innerHTML = '<div class="entrada"><div class="bloco"><div class="faixa"></div><h1>Escolha a marca</h1><p class="sub" style="margin:0">Você é parceiro de mais de uma marca.</p><div class="marcas">' +
+      ms.map(function(m, k){ return '<button data-k="' + k + '">' + (url(m.marca && m.marca.logoUrl) ? '<img src="' + esc(m.marca.logoUrl) + '" alt="" style="max-height:28px;max-width:90px;object-fit:contain">' : '') + esc(m.nome || m.publisher) + '</button>'; }).join("") + '</div></div></div>';
+    pag.querySelectorAll("[data-k]").forEach(function(b){ b.onclick = function(){ var m = ms[+b.dataset.k]; pid = m.publisher; aplicarMarca(m.nome, m.marca); carregar(); }; });
+  }
+  function carregar(aviso){
+    var p = DEMO ? Promise.resolve(demoDados()) : rpc("influ_portal_dados", {p_publisher: pid});
+    p.then(function(d){
+      D = d; D.posts = D.posts || []; D.campanhas = D.campanhas || []; D.vendas = D.vendas || []; D.pagamentos = D.pagamentos || [];
+      var mk = D.marca || {}; aplicarMarca(mk.nome, mk.marca);
+      $("eu").hidden = false; $("euNome").textContent = D.eu.nome + " · @" + D.eu.instagram;
+      montarAbas(); render(); if(aviso) avisoTopo(aviso);
+    }, function(e){ if(e.message === "sessao") telaEntrada("entrar"); else telaAviso("Não foi possível abrir o portal", e.message, true); });
+  }
+  function avisoTopo(a){ var d = document.createElement("div"); d.className = "aviso " + (a.ok ? "ok" : ""); d.textContent = a.t; pag.prepend(d); setTimeout(function(){ d.remove(); }, 5000); }
+  var ABAS = [["ganhos","Ganhos"],["instagram","Meu Instagram"],["campanhas","Campanhas"],["financeiro","Financeiro"]];
+  function montarAbas(){
+    var n = $("abas"); n.hidden = false;
+    var pend = D.pagamentos.filter(function(g){ return g.status === "a_pagar"; }).length + (receb().ok ? 0 : 1);
+    n.innerHTML = ABAS.map(function(a){ return '<button role="tab" data-a="' + a[0] + '" aria-selected="' + (a[0] === ABA) + '">' + a[1] + (a[0] === "financeiro" && pend ? ' <span class="chip warn" style="padding:1px 7px;margin-left:2px">' + pend + '</span>' : '') + '</button>'; }).join("");
+    n.querySelectorAll("button").forEach(function(b){ b.onclick = function(){ ABA = b.dataset.a; try{ history.replaceState(null, "", "#" + ABA); }catch(e){} montarAbas(); render(); window.scrollTo(0, 0); }; });
+  }
+  function render(){ pag.innerHTML = {ganhos: telaGanhos, instagram: telaInsta, campanhas: telaCamp, financeiro: telaFin}[ABA](); ligar(); }
+
+  /* ---------- Ganhos ---------- */
+  function porMes(){
+    var m = {}; D.vendas.forEach(function(v){ var k = String(v.dia).slice(0, 7); var x = m[k] || (m[k] = {pedidos: 0, receita: 0}); x.pedidos += +v.pedidos || 0; x.receita += +v.receita || 0; }); return m;
+  }
+  var pgDoMes = function(ym){ return D.pagamentos.filter(function(g){ return String(g.competencia).slice(0, 7) === ym; })[0]; };
+  function telaGanhos(){
+    var eu = D.eu, pc = +eu.comissao_pct || 0, M = porMes(), atual = isoHoje().slice(0, 7), x = M[atual] || {pedidos: 0, receita: 0};
+    var aReceber = D.pagamentos.filter(function(g){ return g.status === "a_pagar" || g.status === "nf_enviada"; }).reduce(function(s, g){ return s + (+g.valor || 0); }, 0);
+    var ano = isoHoje().slice(0, 4), recebido = D.pagamentos.filter(function(g){ return g.status === "pago" && String(g.pago_em || g.competencia).slice(0, 4) === ano; }).reduce(function(s, g){ return s + (+g.valor || 0); }, 0);
+    var meses = []; for(var k = -5; k <= 0; k++) meses.push(somaMes(atual, k));
+    var serie = meses.map(function(ym){ var g = pgDoMes(ym), v = M[ym] || {pedidos: 0, receita: 0}; return {ym: ym, v: v, g: g, com: g ? +g.valor : Math.round(v.receita * pc / 100)}; });
+    var max = Math.max.apply(null, serie.map(function(s){ return s.com; }).concat([1]));
+    var ult = D.vendas.reduce(function(m, v){ return v.dia > m ? v.dia : m; }, "");
+    var h = '<h1>Olá, ' + esc(String(eu.nome || "").split(" ")[0]) + '</h1><p class="sub">Suas vendas com ' + esc(MARCA.nome || "a marca") + (ult ? ' · pedidos atualizados até ' + fmtData(ult) : '') + '.</p>';
+    h += '<div class="cupom"><div><small>Seu cupom</small><code id="cupom">' + esc(eu.cupom) + '</code></div><p>' + (eu.desconto ? '<b>' + esc(eu.desconto) + '</b> de desconto para os seus seguidores. ' : '') + 'Você ganha <b>' + pct(pc) + '</b> de comissão sobre cada pedido pago com ele.</p><button type="button" id="copiar">Copiar cupom</button></div>';
+    h += '<div class="cards">' +
+      '<div class="card"><small>Comissão de ' + MESES_L[+atual.slice(5) - 1] + '</small><b>' + brl(Math.round(x.receita * pc / 100)) + '</b><span>estimada, mês em andamento</span></div>' +
+      '<div class="card"><small>Pedidos no mês</small><b>' + int(x.pedidos) + '</b><span>' + brl(x.receita) + ' em vendas</span></div>' +
+      '<div class="card"><small>A receber</small><b>' + brl(aReceber) + '</b><span>' + (aReceber ? 'meses fechados pela marca' : 'nada pendente') + '</span></div>' +
+      '<div class="card"><small>Recebido em ' + ano + '</small><b>' + brl(recebido) + '</b><span>pagamentos confirmados</span></div></div>';
+    h += '<div class="bloco"><h2>Comissão nos últimos 6 meses</h2><div class="barras" style="--n:6" role="img" aria-label="Comissão por mês">' + serie.map(function(s){ var a = Math.round(s.com / max * 100);
+        return '<div class="barra' + (s.ym === atual ? ' atual' : '') + '" title="' + mesLongo(s.ym) + ': ' + brl(s.com) + ' · ' + int(s.v.pedidos) + ' pedidos"><i style="height:' + a + '%"></i><em style="bottom:calc(' + a + '% + 4px)">' + (s.com ? brl(s.com).replace(/,\d\d$/, "") : "") + '</em></div>'; }).join("") +
+      '</div><div class="rotulos" style="--n:6">' + serie.map(function(s){ return '<span>' + mesCurto(s.ym) + '</span>'; }).join("") + '</div>' +
+      '<p class="nota">A barra mais clara é o mês em andamento (estimativa).</p></div>';
+    var linhas = serie.slice().reverse().filter(function(s){ return s.v.pedidos || s.g; });
+    h += '<div class="bloco"><h2>Mês a mês</h2>' + (linhas.length ? '<div class="tab"><table class="cartoes"><thead><tr><th>Mês</th><th class="num">Pedidos</th><th class="num">Vendas</th><th class="num">Comissão</th><th>Situação</th></tr></thead><tbody>' +
+      linhas.map(function(s){ var st = s.ym === atual ? ["Em andamento",""] : s.g ? ST_PG[s.g.status] : ["Aguardando fechamento",""];
+        return '<tr><td data-l="Mês">' + mesLongo(s.ym) + '</td><td data-l="Pedidos" class="num">' + int(s.g ? s.g.pedidos : s.v.pedidos) + '</td><td data-l="Vendas" class="num">' + brl(s.g ? s.g.receita : s.v.receita) + '</td><td data-l="Comissão" class="num"><b>' + brl(s.com) + '</b></td><td data-l="Situação"><span class="chip ' + st[1] + '">' + st[0] + (s.g && s.g.status === "pago" && s.g.pago_em ? ' em ' + fmtData(s.g.pago_em) : '') + '</span></td></tr>'; }).join("") +
+      '</tbody></table></div>' : '<p class="vazio">Ainda não há vendas com o seu cupom. Assim que os pedidos entrarem, eles aparecem aqui.</p>') +
+      '<p class="nota">Os valores do mês em andamento são estimados e podem mudar com cancelamentos e devoluções. O valor final é o do fechamento feito pela marca.</p></div>';
+    return h;
+  }
+
+  /* ---------- Meu Instagram ---------- */
+  function telaInsta(){
+    var pf = D.perfil || {}, d = pf.dados || {}, ps = D.posts.slice().sort(function(a, b){ return String(b.dia).localeCompare(String(a.dia)); });
+    var lim = (function(){ var x = new Date(); x.setDate(x.getDate() - 30); return x.toISOString().slice(0, 10); })(), rec = ps.filter(function(p){ return String(p.dia) >= lim; });
+    var eng = function(p){ return (+p.curt || 0) + (+p.coment || 0); }, base = rec.length ? rec : ps.slice(0, 12);
+    var mCurt = base.length ? base.reduce(function(s, p){ return s + (+p.curt || 0); }, 0) / base.length : 0, mCom = base.length ? base.reduce(function(s, p){ return s + (+p.coment || 0); }, 0) / base.length : 0;
+    var taxa = d.seguidores && base.length ? (mCurt + mCom) / d.seguidores * 100 : null;
+    var h = '<h1>Meu Instagram</h1><p class="sub">@' + esc(D.eu.instagram) + (pf.coletado_em ? ' · atualizado em ' + fmtData(pf.coletado_em) : '') + '. Dados públicos do seu perfil profissional.</p>';
+    if(pf.erro) h += '<div class="aviso">Não conseguimos ler o seu perfil na última atualização: ' + esc(pf.erro) + '</div>';
+    else if(!pf.dados) h += '<div class="aviso">O seu perfil ainda não foi lido. Ele entra na próxima coleta (uma vez por dia). O perfil precisa ser profissional (Criador ou Empresa) e público.</div>';
+    h += '<div class="cards">' +
+      '<div class="card"><small>Seguidores</small><b>' + (d.seguidores != null ? compacto(d.seguidores) : "—") + '</b><span>' + (d.publicacoes != null ? int(d.publicacoes) + ' publicações' : '&nbsp;') + '</span></div>' +
+      '<div class="card"><small>Posts em 30 dias</small><b>' + int(rec.length) + '</b><span>' + (rec.length ? (rec.length / 4.3).toLocaleString("pt-BR", {maximumFractionDigits: 1}) + ' por semana' : 'nenhum no período') + '</span></div>' +
+      '<div class="card"><small>Média de curtidas</small><b>' + compacto(mCurt) + '</b><span>' + compacto(mCom) + ' comentários por post</span></div>' +
+      '<div class="card"><small>Engajamento</small><b>' + (taxa == null ? "—" : pct(taxa, 2)) + '</b><span>curtidas + comentários ÷ seguidores</span></div></div>';
+    var fm = {}; base.forEach(function(p){ var t = TIPO[p.tipo] || "Outro", x = fm[t] || (fm[t] = {n: 0, c: 0, m: 0}); x.n++; x.c += +p.curt || 0; x.m += +p.coment || 0; });
+    var fl = Object.keys(fm).sort(function(a, b){ return fm[b].c / fm[b].n - fm[a].c / fm[a].n; });
+    if(fl.length) h += '<div class="bloco"><h2>Desempenho por formato</h2><p class="nota" style="margin:-6px 0 10px">' + (rec.length ? 'Posts dos últimos 30 dias.' : 'Seus 12 posts mais recentes.') + '</p><div class="tab"><table class="cartoes"><thead><tr><th>Formato</th><th class="num">Posts</th><th class="num">Média de curtidas</th><th class="num">Média de comentários</th></tr></thead><tbody>' +
+      fl.map(function(t){ var x = fm[t]; return '<tr><td data-l="Formato"><b>' + t + '</b></td><td data-l="Posts" class="num">' + x.n + '</td><td data-l="Curtidas" class="num">' + compacto(x.c / x.n) + '</td><td data-l="Comentários" class="num">' + compacto(x.m / x.n) + '</td></tr>'; }).join("") + '</tbody></table></div></div>';
+    var marcados = {}; D.campanhas.forEach(function(c){ postsCamp(c).forEach(function(p){ marcados[p.id] = c.nome; }); });
+    var top = base.slice().sort(function(a, b){ return eng(b) - eng(a); }).slice(0, 4);
+    if(top.length) h += '<div class="bloco"><h2>Seus posts com mais engajamento</h2>' + gradePosts(top, marcados) + '</div>';
+    h += '<div class="bloco"><h2>Publicações recentes</h2>' + (ps.length ? gradePosts(ps.slice(0, 12), marcados) : '<p class="vazio">Nenhuma publicação lida ainda.</p>') + '</div>';
+    return h;
+  }
+  function gradePosts(lista, marcados){
+    return '<div class="posts">' + lista.map(function(p){ var th = url(p.thumb);
+      return '<div class="post"><div class="th"' + (th ? ' style="background-image:url(\'' + esc(th).replace(/'/g, "%27") + '\')"' : '') + '>' + (th ? '' : esc(TIPO[p.tipo] || "Post")) + '</div><div class="tx">' +
+        (marcados[p.id] ? '<span class="tg">Conta para ' + esc(marcados[p.id]) + '</span>' : '') +
+        '<span style="color:var(--muted);font-size:12px">' + fmtData(p.dia) + ' · ' + esc(TIPO[p.tipo] || "Post") + '</span><span class="lg">' + esc(p.legenda || "") + '</span>' +
+        '<div class="mt"><span title="Curtidas">♥ ' + compacto(p.curt) + '</span><span title="Comentários">💬 ' + compacto(p.coment) + '</span>' + (url(p.link) ? '<a href="' + esc(p.link) + '" target="_blank" rel="noopener" style="margin-left:auto;font-weight:600">Ver</a>' : '') + '</div></div></div>'; }).join("") + '</div>';
+  }
+
+  /* ---------- Campanhas ---------- */
+  function postsCamp(c){
+    var h = {}; (c.hashtags || []).forEach(function(t){ h[limpaTag(t)] = 1; }); var men = arroba(c.mencao), cup = String(D.eu.cupom || "").toLowerCase();
+    return D.posts.filter(function(p){ var dia = String(p.dia).slice(0, 10); if(dia < c.inicio || dia > c.fim) return false;
+      var leg = String(p.legenda || "").toLowerCase(), tag = tagsDe(leg).some(function(t){ return h[t]; }), m = men && new RegExp("@" + men.replace(/\./g, "\\.") + "(?![\\w.])").test(leg);
+      return (tag || m) && (!c.exige_cupom || leg.indexOf(cup) >= 0); });
+  }
+  function telaCamp(){
+    var hoje = isoHoje(), cs = D.campanhas.slice().sort(function(a, b){ var fa = a.fim < hoje ? 2 : a.inicio > hoje ? 1 : 0, fb = b.fim < hoje ? 2 : b.inicio > hoje ? 1 : 0; return fa - fb || String(b.inicio).localeCompare(String(a.inicio)); });
+    var h = '<h1>Campanhas</h1><p class="sub">As campanhas de que você participa. Um post conta quando sai no período e usa uma das hashtags ou marca o perfil da marca.</p>';
+    if(!cs.length) return h + '<div class="bloco"><p class="vazio">Você ainda não está em nenhuma campanha.</p></div>';
+    return h + cs.map(function(c){
+      var ps = postsCamp(c), n = ps.length, min = +c.posts_minimos || 1, f = hoje < c.inicio ? "agendada" : hoje > c.fim ? "encerrada" : "andamento";
+      var sit = n >= min ? ["Cumprida","ok"] : f === "encerrada" ? ["Não cumprida","bad"] : f === "agendada" ? ["Começa em " + fmtData(c.inicio),"info"] : [(min - n > 1 ? "Faltam " + (min - n) + " posts" : "Falta 1 post"),"warn"];
+      var tags = (c.hashtags || []).map(function(t){ return "#" + limpaTag(t); }).concat(c.mencao ? ["@" + arroba(c.mencao)] : []);
+      return '<div class="camp"><div class="hd"><h3>' + esc(c.nome) + '</h3><span class="chip ' + sit[1] + '">' + sit[0] + '</span><span class="per">' + fmtData(c.inicio) + ' a ' + fmtData(c.fim) + '</span></div>' +
+        (tags.length ? '<div class="tags">' + tags.map(function(t){ return '<span>' + esc(t) + '</span>'; }).join("") + '</div>' : '') +
+        (c.exige_cupom ? '<p class="nota" style="margin:0 0 6px">Cite o seu cupom <b>' + esc(D.eu.cupom) + '</b> na legenda para o post contar.</p>' : '') +
+        (c.briefing ? '<div class="brief">' + esc(c.briefing) + '</div>' : '') +
+        '<div class="prog"><div class="tr"><i style="width:' + Math.min(100, Math.round(n / min * 100)) + '%"></i></div><b>' + n + ' de ' + min + '</b> post' + (min > 1 ? 's' : '') + '</div>' +
+        '<div class="acoes" style="margin-top:12px">' + (tags.length ? '<button class="btn sec" data-copiar="' + esc(tags.join(" ")) + '">Copiar hashtags</button>' : '') + '</div>' +
+        (n ? '<details style="margin-top:12px"><summary style="cursor:pointer;font-weight:600;font-size:14px">Posts que contaram (' + n + ')</summary><div style="margin-top:12px">' + gradePosts(ps, {}) + '</div></details>' : '') + '</div>';
+    }).join("") + '<p class="nota">Stories não aparecem aqui: o Instagram não libera stories de outros perfis. Se a campanha pedir stories, envie os prints para a equipe da marca.</p>';
+  }
+
+  /* ---------- Financeiro ---------- */
+  function receb(){ var r = D.eu.receb || {}; return {r: r, ok: !!(r.documento && r.pix_chave)}; }
+  var mascDoc = function(v){ v = String(v || "").replace(/\D/g, "").slice(0, 14); return v.length <= 11 ? v.replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d)/, "$1.$2").replace(/(\d{3})(\d{1,2})$/, "$1-$2") : v.replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2"); };
+  var PIX = [["cpf","CPF"],["cnpj","CNPJ"],["email","E-mail"],["telefone","Celular"],["aleatoria","Chave aleatória"]];
+  var EDIT_RECEB = false, NF_ABERTA = null;
+  function telaFin(){
+    var R = receb(), r = R.r, pj = r.tipo === "PJ", doc = pj ? "nota fiscal" : "recibo", oDoc = pj ? "a nota fiscal" : "o recibo";
+    var aReceber = D.pagamentos.filter(function(g){ return g.status === "a_pagar" || g.status === "nf_enviada"; }).reduce(function(s, g){ return s + (+g.valor || 0); }, 0);
+    var h = '<h1>Financeiro</h1><p class="sub">Seus pagamentos de comissão. Todo mês a marca fecha o valor do mês anterior; você envia ' + oDoc + ' e recebe por PIX.</p>';
+    if(!R.ok) h += '<div class="aviso">Preencha os seus dados de recebimento para a marca conseguir pagar você.</div>';
+    h += '<div class="bloco"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><h2 style="margin:0">Dados de recebimento</h2>' + (R.ok && !EDIT_RECEB ? '<button class="btn sec" id="editReceb">Alterar</button>' : '') + '</div>';
+    if(R.ok && !EDIT_RECEB) h += '<div class="cards" style="margin:14px 0 0"><div class="card"><small>' + (pj ? "Empresa" : "Pessoa física") + '</small><b style="font-size:16px">' + esc(r.nome || "—") + '</b><span>' + (pj ? "CNPJ " : "CPF ") + esc(mascDoc(r.documento)) + '</span></div><div class="card"><small>PIX · ' + esc((PIX.filter(function(p){ return p[0] === r.pix_tipo; })[0] || ["", "chave"])[1]) + '</small><b style="font-size:16px;word-break:break-all">' + esc(r.pix_chave) + '</b><span>o pagamento cai nesta chave</span></div></div>';
+    else h += '<form id="fr" novalidate style="margin-top:14px"><div style="margin-bottom:14px"><div class="seg" role="group" aria-label="Tipo"><button type="button" data-t="PF" aria-pressed="' + !pj + '">Pessoa física</button><button type="button" data-t="PJ" aria-pressed="' + pj + '">Empresa (CNPJ)</button></div></div>' +
+      '<div class="grade"><label><span id="lNome">' + (pj ? "Razão social" : "Nome completo") + '</span><input id="rNome" maxlength="140" value="' + esc(r.nome || D.eu.nome || "") + '"></label>' +
+      '<label><span id="lDoc">' + (pj ? "CNPJ" : "CPF") + '</span><input id="rDoc" inputmode="numeric" maxlength="18" value="' + esc(mascDoc(r.documento)) + '"></label>' +
+      '<label>Tipo de chave PIX<select id="rPixT">' + PIX.map(function(p){ return '<option value="' + p[0] + '"' + (p[0] === (r.pix_tipo || (pj ? "cnpj" : "cpf")) ? " selected" : "") + '>' + p[1] + '</option>'; }).join("") + '</select></label>' +
+      '<label>Chave PIX<input id="rPix" maxlength="120" value="' + esc(r.pix_chave || "") + '"></label></div>' +
+      '<p class="nota">Use uma chave no seu nome' + (pj ? ' ou no CNPJ da empresa' : '') + '. Seus dados são usados só para o pagamento, conforme a LGPD.</p>' +
+      '<div class="acoes"><button class="btn" id="salvarReceb">Salvar dados</button>' + (R.ok ? '<button type="button" class="btn sec" id="cancReceb">Cancelar</button>' : '') + '<span class="msg" id="mr"></span></div></form>';
+    h += '</div>';
+    h += '<div class="bloco"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap"><h2 style="margin:0">Pagamentos</h2><span class="nota" style="margin:0">A receber: <b style="color:var(--fg)">' + brl(aReceber) + '</b></span></div>';
+    if(!D.pagamentos.length) h += '<p class="vazio">Ainda não há meses fechados. Quando a marca fechar o primeiro mês, ele aparece aqui para você enviar ' + oDoc + '.</p>';
+    else h += D.pagamentos.map(function(g){ var st = g.status === "nf_enviada" ? [pj ? "Nota enviada" : "Recibo enviado", "info"] : ST_PG[g.status] || [g.status, ""], ym = String(g.competencia).slice(0, 7);
+      var info = g.status === "pago" ? 'Pago em ' + fmtData(g.pago_em) : g.status === "nf_enviada" ? (pj ? "Nota" : "Recibo") + (g.nf_numero ? " nº " + esc(g.nf_numero) : "") + ' enviado em ' + fmtData(g.nf_enviada_em) + '. Aguardando pagamento.' : 'Envie ' + oDoc + ' no valor de ' + brl(g.valor) + '.';
+      return '<div style="border-top:1px solid var(--line);padding:14px 0"><div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px"><b style="font-size:15.5px">' + (function(t){ return t.charAt(0).toUpperCase() + t.slice(1); })(mesLongo(ym)) + '</b><span class="chip ' + st[1] + '">' + st[0] + '</span><b style="margin-left:auto;font-size:17px;font-variant-numeric:tabular-nums">' + brl(g.valor) + '</b></div>' +
+        '<div class="nota" style="margin:4px 0 0">' + int(g.pedidos) + ' pedidos · ' + brl(g.receita) + ' em vendas · ' + pct(g.comissao_pct) + ' de comissão' + (g.obs ? ' · ' + esc(g.obs) : '') + '</div>' +
+        '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:8px;font-size:14px"><span>' + info + '</span>' + ((g.status === "a_pagar" || g.status === "nf_enviada") && NF_ABERTA !== g.id ? '<button class="btn ' + (g.status === "a_pagar" ? "" : "sec") + '" data-nf="' + esc(g.id) + '" style="margin-left:auto">' + (g.status === "a_pagar" ? "Enviar " + doc : "Trocar arquivo") + '</button>' : '') + '</div>' +
+        (NF_ABERTA === g.id ? '<form class="nf" id="fnf" novalidate><label>' + (pj ? "Número da nota" : "Número (opcional)") + '<input id="nfNum" maxlength="40" value="' + esc(g.nf_numero || "") + '"></label><label>Arquivo<small>PDF, XML ou foto, até 10 MB</small><input id="nfArq" type="file" accept="application/pdf,.pdf,.xml,text/xml,application/xml,image/jpeg,image/png"></label><div style="display:flex;gap:8px"><button class="btn" id="nfEnviar">Enviar</button><button type="button" class="btn sec" id="nfCanc">Cancelar</button></div><span class="msg" id="mnf" style="grid-column:1/-1"></span></form>' : '') + '</div>'; }).join("");
+    h += '<p class="nota">' + (pj ? 'Emita a nota fiscal de serviço no valor exato do mês e envie aqui.' : 'Como pessoa física, envie um recibo assinado com o valor do mês. A marca pode reter impostos conforme a lei.') + ' Dúvidas sobre valores ou emissão: fale com a equipe da marca.</p></div>';
+    return h;
+  }
+
+  /* ---------- ações ---------- */
+  function copiar(txt, bt){
+    var ok = function(){ var t = bt.textContent; bt.textContent = "Copiado!"; setTimeout(function(){ bt.textContent = t; }, 1600); };
+    try{ navigator.clipboard.writeText(txt).then(ok, function(){ prompt("Copie:", txt); }); }catch(e){ ok(); }
+  }
+  function ligar(){
+    var bc = $("copiar"); if(bc) bc.onclick = function(){ copiar(D.eu.cupom, bc); };
+    pag.querySelectorAll("[data-copiar]").forEach(function(b){ b.onclick = function(){ copiar(b.dataset.copiar, b); }; });
+    if(ABA !== "financeiro") return;
+    var ed = $("editReceb"); if(ed) ed.onclick = function(){ EDIT_RECEB = true; render(); };
+    var cr = $("cancReceb"); if(cr) cr.onclick = function(){ EDIT_RECEB = false; render(); };
+    var fr = $("fr");
+    if(fr){
+      var tipo = (D.eu.receb && D.eu.receb.tipo) || "PF", doc = $("rDoc");
+      fr.querySelectorAll("[data-t]").forEach(function(b){ b.onclick = function(){ tipo = b.dataset.t; fr.querySelectorAll("[data-t]").forEach(function(x){ x.setAttribute("aria-pressed", x === b); }); $("lNome").textContent = tipo === "PJ" ? "Razão social" : "Nome completo"; $("lDoc").textContent = tipo === "PJ" ? "CNPJ" : "CPF"; $("rPixT").value = tipo === "PJ" ? "cnpj" : "cpf"; }; });
+      doc.oninput = function(){ doc.value = mascDoc(doc.value); };
+      fr.onsubmit = function(ev){
+        ev.preventDefault(); var mr = $("mr"); mr.className = "msg"; mr.textContent = "";
+        var dados = {tipo: tipo, nome: $("rNome").value.trim(), documento: doc.value.replace(/\D/g, ""), pix_tipo: $("rPixT").value, pix_chave: $("rPix").value.trim()};
+        if(dados.nome.length < 3){ mr.textContent = tipo === "PJ" ? "Informe a razão social." : "Informe o seu nome completo."; return; }
+        if(tipo === "PF" ? !cpfOk(dados.documento) : !cnpjOk(dados.documento)){ mr.textContent = "Confira o " + (tipo === "PJ" ? "CNPJ." : "CPF."); return; }
+        if(dados.pix_chave.length < 3){ mr.textContent = "Informe a chave PIX."; return; }
+        var b = $("salvarReceb"); b.disabled = true;
+        (DEMO ? Promise.resolve() : rpc("influ_portal_receb", {p_publisher: pid, p_dados: dados})).then(function(){ D.eu.receb = dados; EDIT_RECEB = false; montarAbas(); render(); avisoTopo({ok: true, t: "Dados de recebimento salvos."}); },
+          function(e){ b.disabled = false; mr.textContent = e.message === "sessao" ? "Sua sessão expirou. Entre de novo." : e.message; });
+      };
+    }
+    pag.querySelectorAll("[data-nf]").forEach(function(b){ b.onclick = function(){ NF_ABERTA = b.dataset.nf; render(); var i = $("nfNum"); if(i) i.focus(); }; });
+    var fn = $("fnf");
+    if(fn){
+      $("nfCanc").onclick = function(){ NF_ABERTA = null; render(); };
+      fn.onsubmit = function(ev){
+        ev.preventDefault(); var m = $("mnf"); m.className = "msg"; m.textContent = "";
+        var arq = $("nfArq").files[0], num = $("nfNum").value.trim(), g = D.pagamentos.filter(function(x){ return x.id === NF_ABERTA; })[0];
+        if((D.eu.receb || {}).tipo === "PJ" && !num){ m.textContent = "Informe o número da nota."; return; }
+        if(!arq){ m.textContent = "Escolha o arquivo."; return; }
+        if(arq.size > 10 * 1048576){ m.textContent = "O arquivo passa de 10 MB."; return; }
+        var ext = (arq.name.match(/\.(pdf|xml|jpe?g|png)$/i) || [])[1];
+        if(!ext){ m.textContent = "Envie um PDF, XML, JPG ou PNG."; return; }
+        var b = $("nfEnviar"); b.disabled = true; b.textContent = "Enviando…";
+        var caminho = pid + "/" + D.eu.id + "/" + String(g.competencia).slice(0, 7) + "-" + Date.now() + "." + ext.toLowerCase().replace("jpeg", "jpg");
+        var tipoMime = arq.type || {pdf: "application/pdf", xml: "application/xml", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png"}[ext.toLowerCase()];
+        var envio = DEMO ? Promise.resolve() : token().then(function(tk){
+          return fetch(SB + "/storage/v1/object/influ-nf/" + caminho.split("/").map(encodeURIComponent).join("/"), {method: "POST", headers: {apikey: KEY, Authorization: "Bearer " + tk, "Content-Type": tipoMime, "x-upsert": "false"}, body: arq})
+            .then(function(r){ if(!r.ok) return r.text().then(function(t){ throw new Error("Não foi possível enviar o arquivo" + (/size|large/i.test(t) ? ": ele passa do limite." : ". Tente de novo.")); }); });
+        }).then(function(){ return rpc("influ_portal_nf", {p_publisher: pid, p_pagamento: g.id, p_arquivo: caminho, p_numero: num}); });
+        envio.then(function(){ g.status = "nf_enviada"; g.nf_numero = num; g.nf_enviada_em = new Date().toISOString(); NF_ABERTA = null; montarAbas(); render(); avisoTopo({ok: true, t: "Arquivo enviado. A marca já pode ver e pagar."}); },
+          function(e){ b.disabled = false; b.textContent = "Enviar"; m.textContent = e.message === "sessao" ? "Sua sessão expirou. Entre de novo." : e.message; });
+      };
+    }
+  }
+  function cpfOk(c){ if(!/^\d{11}$/.test(c) || /^(\d)\1+$/.test(c)) return false; for(var t = 9; t < 11; t++){ var s = 0; for(var k = 0; k < t; k++) s += +c[k] * (t + 1 - k); if(((s * 10) % 11) % 10 !== +c[t]) return false; } return true; }
+  function cnpjOk(c){ if(!/^\d{14}$/.test(c) || /^(\d)\1+$/.test(c)) return false; var dv = function(n){ var p = n === 12 ? [5,4,3,2,9,8,7,6,5,4,3,2] : [6,5,4,3,2,9,8,7,6,5,4,3,2], s = 0; for(var k = 0; k < n; k++) s += +c[k] * p[k]; var r = s % 11; return r < 2 ? 0 : 11 - r; }; return dv(12) === +c[12] && dv(13) === +c[13]; }
+
+  /* ---------- demonstração ---------- */
+  function demoDados(){
+    var sem = 7, rnd = function(){ sem = (sem * 16807) % 2147483647; return (sem - 1) / 2147483646; };
+    var dia = function(k){ var d = new Date(); d.setDate(d.getDate() - k); return d.toISOString().slice(0, 10); }, hoje = isoHoje(), atual = hoje.slice(0, 7);
+    var vendas = []; for(var k = 1; k <= 190; k++){ if(rnd() < .55) vendas.push({dia: dia(k), pedidos: 1 + Math.floor(rnd() * 3), receita: Math.round((180 + rnd() * 520) * 100)}); }
+    var temas = ["Look do dia", "Treino de hoje", "Receita rápida", "Bastidores", "Rotina da manhã", "Dica de estilo", "Unboxing"], posts = [];
+    var add = function(d, leg, tipo){ posts.push({id: "p" + posts.length, dia: dia(d), hora: 9 + Math.floor(rnd() * 12), tipo: tipo, legenda: leg, curt: Math.round(6400 * (.5 + rnd())), coment: Math.round(260 * (.4 + rnd())), views: null, link: "https://www.instagram.com/", thumb: null}); };
+    for(var n = 0; n < 22; n++) add(2 + Math.floor(rnd() * 70), temas[Math.floor(rnd() * temas.length)] + " ✨ #lifestyle #sp", rnd() < .5 ? "REELS" : rnd() < .5 ? "CAROUSEL_ALBUM" : "IMAGE");
+    add(3, "Minha seleção da coleção de verão da @portalexemplo 🌞 Use o cupom MARINA10 e ganhe 10% de desconto. #verao2027 #modaexemplo #publi", "REELS");
+    add(30, "Black Friday chegou! Com o cupom MARINA10 tem 10% off em tudo. #blackexemplo #publi", "REELS");
+    var M = {}; vendas.forEach(function(v){ var k = v.dia.slice(0, 7); var x = M[k] || (M[k] = {p: 0, r: 0}); x.p += v.pedidos; x.r += v.receita; });
+    var pags = [1, 2, 3, 4, 5].map(function(k){ var ym = somaMes(atual, -k), x = M[ym] || {p: 0, r: 0}; return {id: "pg" + k, competencia: ym + "-01", pedidos: x.p, receita: x.r, comissao_pct: 8, valor: Math.round(x.r * .08), status: k === 1 ? "a_pagar" : "pago", pago_em: k === 1 ? null : somaMes(atual, -k + 1) + "-10", nf_numero: k === 1 ? null : String(140 + (4 - k)), nf_enviada_em: k === 1 ? null : somaMes(atual, -k + 1) + "-05", obs: null}; });
+    var dd = function(k){ var d = new Date(); d.setDate(d.getDate() + k); return d.toISOString().slice(0, 10); };
+    return {marca: {nome: "Portal Exemplo", marca: {cor: "#1F6B45"}}, programa: "Pelotão Portal Exemplo",
+      eu: {id: "inf-0", nome: "Marina Costa", instagram: "marina.costa.demo", email: "marina@exemplo.com.br", cupom: "MARINA10", desconto: "10%", comissao_pct: 8, status: "ativo", receb: {}, desde: dia(200)},
+      perfil: {dados: {username: "marina.costa.demo", nome: "Marina Costa", seguidores: 182000, publicacoes: 642}, erro: null, coletado_em: new Date().toISOString()},
+      posts: posts, vendas: vendas, pagamentos: pags,
+      campanhas: [{id: "c1", nome: "Verão 2027", inicio: dia(20), fim: dd(10), hashtags: ["verao2027","modaexemplo"], mencao: "portalexemplo", exige_cupom: false, posts_minimos: 2, briefing: "Dois posts no feed ou Reels com a coleção de verão, usando #verao2027 e marcando @portalexemplo. Citar o cupom na legenda."},
+        {id: "c2", nome: "Black Friday", inicio: dia(52), fim: dia(24), hashtags: ["blackexemplo"], mencao: null, exige_cupom: true, posts_minimos: 1, briefing: "Um post com #blackexemplo e o seu cupom na legenda."},
+        {id: "c3", nome: "Coleção Outono", inicio: dd(15), fim: dd(45), hashtags: ["outonoexemplo"], mencao: "portalexemplo", exige_cupom: false, posts_minimos: 1, briefing: null}]};
+  }
+
+  /* ---------- início ---------- */
+  if(DEMO){ $("demo").hidden = false; aplicarMarca("Portal Exemplo", {}); carregar(); return; }
+  if(!SB){ telaAviso("Portal indisponível", "Tente de novo em alguns minutos."); return; }
+  var hs = new URLSearchParams((location.hash || "").replace(/^#/, "")), tipoRet = hs.get("type");
+  if(hs.get("error_description")){ try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){} }
+  var marcaP = pid ? rpc("influ_programa_publico", {p_id: pid}, true).then(function(d){ if(d) aplicarMarca(d.nome, d.marca, d.programa && d.programa.pagina && d.programa.pagina.cor); }, function(){}) : Promise.resolve();
+  marcaP.then(function(){
+    if(hs.get("error_description")){ telaEntrada(/expired|invalid/i.test(hs.get("error_description")) ? "esqueci" : "entrar", {t: "O link expirou ou já foi usado. " + (/expired|invalid/i.test(hs.get("error_description")) ? "Peça um novo." : "Entre com a sua senha.")}); return; }
+    if(hs.get("access_token")){
+      guardar({access_token: hs.get("access_token"), refresh_token: hs.get("refresh_token"), expires_in: hs.get("expires_in")});
+      try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){}
+      chamar("/auth/v1/user", null, "GET", S.access_token).then(function(u){ if(u && u.email){ S.email = u.email; guardar(S); } }).catch(function(){}).then(function(){
+        if(tipoRet === "recovery") telaEntrada("nova"); else iniciar(tipoRet === "signup" ? {ok: true, t: "E-mail confirmado. Bem-vindo ao portal!"} : null);
+      });
+      return;
+    }
+    if(S) iniciar(); else telaEntrada("entrar");
+  });
+})();
+</script>
+</body>
+</html>

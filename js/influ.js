@@ -8,7 +8,7 @@
 window.SmarTreeInflu = function(ctx){
 "use strict";
 const {esc} = ctx;
-const SECOES = [["visao","Visão geral"],["influ","Influenciadores"],["inscricoes","Inscrições"],["campanhas","Campanhas"],["vendas","Vendas por cupom"]];
+const SECOES = [["visao","Visão geral"],["influ","Influenciadores"],["inscricoes","Inscrições"],["campanhas","Campanhas"],["vendas","Vendas por cupom"],["financeiro","Financeiro"]];
 const MES3 = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
 const hojeIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 const somaDias = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
@@ -24,7 +24,7 @@ const limpaTag = t => String(t || "").trim().toLowerCase().replace(/^#+/, "").re
 
 /* ---------- estado por cliente ---------- */
 const st = {};
-const E = () => { const pid = ctx.pubId(); if(!st[pid]) st[pid] = {inf:[], camp:[], posts:[], perfis:{}, vendas:[], prog:null, inscr:[], semInscr:false, filtroIns:"nova", editProg:false, sugest:{}, carregado:false, carregando:false, erro:null,
+const E = () => { const pid = ctx.pubId(); if(!st[pid]) st[pid] = {inf:[], camp:[], posts:[], perfis:{}, vendas:[], prog:null, inscr:[], semInscr:false, pag:[], semFin:false, finMes:null, finConfirma:null, finEdit:null, filtroIns:"nova", editProg:false, sugest:{}, carregado:false, carregando:false, erro:null,
   editInf:null, editCamp:null, campSel:null, confirma:null, busca:"", periodo:"30", msg:null, imp:null}; return st[pid]; };
 let box = null, pelaTela = false;
 const secao = () => { const s = document.documentElement.dataset.insec || "visao"; return SECOES.some(([k]) => k === s) ? s : "visao"; };
@@ -47,6 +47,9 @@ async function carregar(forcar){
       const [g, h] = await Promise.all([q("influ_programa"), q("influ_inscricoes").order("criado_em", {ascending:false}).limit(2000)]);
       e.semInscr = !!(g.error || h.error); e.prog = (!g.error && g.data && g.data[0]) || null; e.inscr = (!h.error && h.data) || [];
     }catch(err2){ e.semInscr = true; e.prog = null; e.inscr = []; }
+    // portal do influenciador e financeiro (migração 019)
+    try{ const g = await q("influ_pagamentos").order("competencia", {ascending:false}).limit(5000); e.semFin = !!g.error; e.pag = (!g.error && g.data) || []; }
+    catch(err3){ e.semFin = true; e.pag = []; }
   }catch(err){ e.erro = (err && err.message) || "erro"; }
   e.carregando = false; e.carregado = true;
   if(box && ctx.pubId() === pid) render(box);
@@ -106,7 +109,7 @@ function render(b){
   box = b; const e = E();
   if(!e.carregado) carregar();
   const s = secao();
-  const corpo = !e.carregado ? vazio("Carregando…") : s === "influ" ? telaInf() : s === "campanhas" ? (e.campSel ? telaCampanha() : telaCampanhas()) : s === "vendas" ? telaVendas() : s === "inscricoes" ? telaInscricoes() : telaVisao();
+  const corpo = !e.carregado ? vazio("Carregando…") : s === "influ" ? telaInf() : s === "campanhas" ? (e.campSel ? telaCampanha() : telaCampanhas()) : s === "vendas" ? telaVendas() : s === "inscricoes" ? telaInscricoes() : s === "financeiro" ? telaFin() : telaVisao();
   box.innerHTML = `<div class="sv in-mod">${navHtml()}${aviso()}${corpo}</div>`;
   ligar();
 }
@@ -156,14 +159,14 @@ function telaInf(){
   const e = E(), q = e.busca.trim().toLowerCase();
   const lista = e.inf.filter(i => !q || [i.nome, i.instagram, i.cupom, i.email].join(" ").toLowerCase().includes(q));
   const ult = {}; e.posts.forEach(p => { if(!ult[p.instagram] || p.dia > ult[p.instagram]) ult[p.instagram] = p.dia; });
-  return head("Influenciadores", `${e.inf.length} ${e.inf.length === 1 ? "cadastrado" : "cadastrados"} · ${esc(nomeCliente())}`, `<button type="button" class="btn primary" id="in-novo">Novo influenciador</button>`)
+  return head("Influenciadores", `${e.inf.length} ${e.inf.length === 1 ? "cadastrado" : "cadastrados"} · ${esc(nomeCliente())}`, `${!e.semFin && e.inf.some(i => i.portal) ? `<button type="button" class="btn" id="in-copiaportal">Copiar link do portal</button>` : ""}<button type="button" class="btn primary" id="in-novo">Novo influenciador</button>`)
     + (e.editInf ? formInf() : "")
     + (!e.inf.length ? (e.editInf ? "" : vazio("Nenhum influenciador ainda. Cadastre o primeiro em Novo influenciador."))
       : `<div class="sv-filtros"><input id="in-busca" class="in" type="search" placeholder="Buscar por nome, @, cupom ou e-mail" value="${esc(e.busca)}" aria-label="Buscar"></div>
       ${!lista.length ? vazio("Nada encontrado com essa busca.") : `<div class="tablebox"><table class="sv-tab in-tab"><thead><tr><th>Influenciador</th><th>Cupom</th><th class="num">Comissão</th><th class="num">Seguidores</th><th>Último post</th><th>Coleta</th><th>Status</th><th></th></tr></thead><tbody>
       ${lista.map(i => { const pf = e.perfis[i.instagram], d = (pf && pf.dados) || {};
         const col = !pf ? `<span class="sv-mail">Aguardando 1ª coleta</span>` : pf.erro ? `<span class="sv-mail in-bad" title="${esc(pf.erro)}">Não coletado</span>` : `<span class="sv-mail ok">${fmtCurta(String(pf.coletado_em).slice(0, 10))}</span>`;
-        return `<tr><td data-l="Influenciador" class="sv-cli"><b>${esc(i.nome)}</b><small>${igLink(i.instagram)}${i.email ? " · " + esc(i.email) : ""}</small></td>
+        return `<tr><td data-l="Influenciador" class="sv-cli"><b>${esc(i.nome)}</b><small>${igLink(i.instagram)}${i.email ? " · " + esc(i.email) : ""}</small>${i.portal ? `<small class="in-portal${i.user_id ? " ok" : ""}">${i.user_id ? "Usa o portal" : "Portal liberado · ainda não entrou"}</small>` : ""}</td>
         <td data-l="Cupom"><code class="in-cupom">${esc(i.cupom)}</code>${i.desconto ? `<small>${esc(i.desconto)} de desconto</small>` : ""}</td><td data-l="Comissão" class="num">${i.comissao_pct ? (+i.comissao_pct).toLocaleString("pt-BR") + "%" : "—"}</td>
         <td data-l="Seguidores" class="num">${d.seguidores ? compacto(d.seguidores) : "—"}</td><td data-l="Último post">${ult[i.instagram] ? fmtData(ult[i.instagram]) : "—"}</td><td data-l="Coleta">${col}</td>
         <td data-l="Status"><span class="chip ${i.status === "ativo" ? "ok" : ""}">${i.status === "ativo" ? "Ativo" : "Pausado"}</span></td>
@@ -179,6 +182,7 @@ function formInf(){
       ${f("email", "E-mail", i.email, 'type="email" maxlength="120"', "c3 mfull")}${f("telefone", "WhatsApp", i.telefone, 'inputmode="tel" maxlength="20" placeholder="(11) 99999-9999"', "c3 mfull")}
       ${f("cupom", 'Cupom <span class="ob">*</span>', i.cupom, 'maxlength="40" placeholder="MARIA10" required autocapitalize="characters"')}${f("desconto", "Desconto para o cliente", i.desconto, 'maxlength="30" placeholder="10%"')}${f("comissao", "Comissão sobre vendas (%)", i.comissao_pct ? String(i.comissao_pct).replace(".", ",") : "", 'inputmode="decimal" maxlength="6" placeholder="0"')}
       <div class="sv-f c2"><label for="in-status">Status</label><select id="in-status" class="in"><option value="ativo"${i.status !== "pausado" ? " selected" : ""}>Ativo</option><option value="pausado"${i.status === "pausado" ? " selected" : ""}>Pausado (não coleta)</option></select></div>
+      ${e.semFin ? "" : `<div class="sv-f c6 mfull"><label class="in-chkportal"><input type="checkbox" id="in-portal"${i.portal ? " checked" : ""}><span><b>Acesso ao portal do influenciador</b><small>Com o e-mail acima, ${esc(String(i.nome || "o influenciador").split(" ")[0])} cria a senha em <code>${esc(linkPortal())}</code> e acompanha vendas, comissão, Instagram, campanhas e pagamentos. Vê só os próprios dados.${i.portal && i.user_id ? " · Já entrou no portal." : ""}</small></span></label></div>`}
       <div class="sv-f c4 mfull"><label for="in-obs">Observações</label><input id="in-obs" class="in" maxlength="300" value="${esc(i.obs || "")}" placeholder="Nicho, contrato, forma de pagamento…"></div>
     </div></section>
     <div class="sv-cfg-acoes"><button type="submit" class="btn primary">${e.editInf === "novo" ? "Cadastrar" : "Salvar alterações"}</button><button type="button" class="btn" data-incancela="1">Cancelar</button>
@@ -188,6 +192,7 @@ function formInf(){
 
 /* Inscrições: programa (página pública) e aprovação em um clique */
 const linkPagina = () => { const base = String((window.SMARTREE_CONFIG || {}).dominioBase || "").trim(); const pid = ctx.pubId(); return base && pid && pid !== "demo" ? `https://${pid}.${base}/inscricao` : `${location.origin}/inscricao?p=${encodeURIComponent(pid || "")}`; };
+const linkPortal = () => ctx.pubId() === "demo" ? `${location.origin}/parceiro?demo=1` : linkPagina().replace("/inscricao", "/parceiro");
 const semAcento = t => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "");
 function sugerirCupom(nome){
   const e = E(), suf = cupomOk((e.prog && e.prog.cupom_sufixo) || "10").replace(/[^A-Z0-9_-]/g, "");
@@ -519,19 +524,112 @@ async function importar(){
   e.imp = null; e.msg = [`${num(lotes.length)} pedidos com cupom importados.`, "ok"]; e.carregado = false; await carregar(true);
 }
 
+/* ---------- Financeiro: fechamento do mês, notas e pagamentos (migração 019) ---------- */
+const MESES_L = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+const mesAtual = () => hojeIso().slice(0, 7);
+const somaMes = (ym, k) => { const [a, m] = ym.split("-").map(Number), d = new Date(a, m - 1 + k, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+const mesNome = ym => { const [a, m] = ym.split("-"); return `${MESES_L[+m - 1]} de ${a}`; };
+const ST_PG = {a_pagar:["A pagar","warn"], nf_enviada:["Nota recebida","accent"], pago:["Pago","ok"], cancelado:["Cancelado",""]};
+const PIX_N = {cpf:"CPF", cnpj:"CNPJ", email:"E-mail", telefone:"Celular", aleatoria:"Chave aleatória"};
+const mascDoc = v => { v = String(v || "").replace(/\D/g, ""); return v.length === 11 ? v.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4") : v.length === 14 ? v.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5") : v; };
+function linhasFin(ym){
+  const e = E(), pc = porCupom(e.vendas.filter(v => String(v.dia).slice(0, 7) === ym));
+  return e.inf.map(i => {
+    const v = pc[cupomOk(i.cupom)] || {pedidos:0, valor:0}, g = e.pag.find(p => p.influenciador_id === i.id && String(p.competencia).slice(0, 7) === ym && p.status !== "cancelado");
+    return {i, v, g, calc: Math.round(v.valor * (+i.comissao_pct || 0) / 100)};
+  }).filter(x => x.g || x.calc > 0).sort((a, b) => (b.g ? +b.g.valor_centavos : b.calc) - (a.g ? +a.g.valor_centavos : a.calc));
+}
+function telaFin(){
+  const e = E();
+  if(e.semFin) return head("Financeiro", esc(nomeCliente())) + `<div class="sv-aviso bad">O financeiro e o portal do influenciador ainda não estão ativos no banco.${ctx.admin() ? " Rode a migração 019_influ_portal.sql no Supabase." : " Fale com a SmarTree."}</div>`;
+  const ym = e.finMes || (e.finMes = somaMes(mesAtual(), -1)), aberto = ym >= mesAtual(), L = linhasFin(ym);
+  const fechados = L.filter(x => x.g), total = L.reduce((s, x) => s + (x.g ? +x.g.valor_centavos : x.calc), 0);
+  const conta = st => fechados.filter(x => x.g.status === st);
+  const pagos = conta("pago"), notas = conta("nf_enviada"), aPagar = conta("a_pagar"), semDados = L.filter(x => !(x.i.receb && x.i.receb.pix_chave));
+  const pend = e.pag.filter(g => g.status === "nf_enviada" && String(g.competencia).slice(0, 7) !== ym);
+  const meses = Array.from({length: 13}, (_, k) => somaMes(mesAtual(), -k));
+  const fechar = !aberto && L.some(x => !x.g || x.g.status === "a_pagar");
+  return head("Financeiro", `Comissões de cada influenciador por mês · ${esc(nomeCliente())}`,
+      `<label class="sv-anosel">Mês <select id="in-finmes" class="in">${meses.map(m => `<option value="${m}"${m === ym ? " selected" : ""}>${mesNome(m)}${m === mesAtual() ? " (em andamento)" : ""}</option>`).join("")}</select></label>${L.length ? `<button type="button" class="btn" id="in-fincsv">Baixar CSV</button>` : ""}`)
+    + (pend.length ? `<div class="sv-aviso">${pend.length === 1 ? "Há 1 nota recebida" : `Há ${pend.length} notas recebidas`} de outros meses aguardando pagamento: ${[...new Set(pend.map(g => mesNome(String(g.competencia).slice(0, 7))))].join(", ")}.</div>` : "")
+    + `<div class="cards">${card(aberto ? "Comissão estimada" : fechados.length ? "Total do mês" : "A fechar", brl(total), aberto ? "o mês ainda não terminou" : `${L.length} ${L.length === 1 ? "influenciador" : "influenciadores"}`)}${card("A pagar", brl(aPagar.concat(notas).reduce((s, x) => s + +x.g.valor_centavos, 0)), `${aPagar.length} sem nota · ${notas.length} com nota`)}${card("Pagos", brl(pagos.reduce((s, x) => s + +x.g.valor_centavos, 0)), `${pagos.length} de ${fechados.length || L.length}`)}${card("Sem dados de PIX", semDados.length, semDados.length ? "o influenciador preenche no portal" : "todos preenchidos")}</div>`
+    + `<div class="panel section"><div class="in-finhead"><div><h3>${aberto ? "Prévia de " : ""}${esc(mesNome(ym))}</h3><p class="note">${aberto ? "Valores estimados com as vendas importadas até agora. Feche o mês depois que ele terminar e as vendas estiverem importadas."
+        : fechados.length ? "Mês fechado: os valores ficam congelados e aparecem no portal de cada influenciador para o envio da nota fiscal." : "Confira as vendas importadas e feche o mês. Cada influenciador vê o valor no portal e envia a nota."}</p></div>
+      ${fechar ? (e.finConfirma === ym ? `<div class="in-fin-conf"><span>Fechar ${esc(mesNome(ym))} com ${brl(L.filter(x => !x.g || x.g.status === "a_pagar").reduce((s, x) => s + x.calc, 0))} em comissões?</span><button type="button" class="btn primary" id="in-fechar" data-ok="1">Confirmar fechamento</button><button type="button" class="btn" id="in-fincanc">Cancelar</button></div>`
+        : `<button type="button" class="btn primary" id="in-fechar">${fechados.length ? "Recalcular os que estão a pagar" : "Fechar o mês"}</button>`) : ""}</div>
+      ${!L.length ? vazio(aberto ? "Ainda não há vendas com cupom neste mês." : "Nenhuma comissão neste mês. Confira se as vendas do mês foram importadas em Vendas por cupom.")
+      : `<div class="tablebox"><table class="sv-tab in-tab"><thead><tr><th>Influenciador</th><th class="num">Pedidos</th><th class="num">Vendas</th><th class="num">%</th><th class="num">Comissão</th><th>Recebimento</th><th>Situação</th><th></th></tr></thead><tbody>
+      ${L.map(x => { const g = x.g, r = x.i.receb || {}, val = g ? +g.valor_centavos : x.calc, mudou = g && g.status === "a_pagar" && g.valor_centavos !== x.calc;
+        const st = g ? ST_PG[g.status] : aberto ? ["Estimativa",""] : ["Não fechado",""];
+        return `<tr><td data-l="Influenciador" class="sv-cli"><b>${esc(x.i.nome)}</b><small><code class="in-cupom">${esc(x.i.cupom)}</code>${x.i.portal ? "" : " · sem portal"}</small></td>
+        <td data-l="Pedidos" class="num">${num(g ? g.pedidos : x.v.pedidos)}</td><td data-l="Vendas" class="num">${brl(g ? g.receita_centavos : x.v.valor)}</td><td data-l="%" class="num">${(+(g ? g.comissao_pct : x.i.comissao_pct) || 0).toLocaleString("pt-BR")}%</td>
+        <td data-l="Comissão" class="num"><b>${brl(val)}</b>${mudou ? `<small class="in-bad" title="Vendas importadas depois do fechamento">agora ${brl(x.calc)}</small>` : ""}</td>
+        <td data-l="Recebimento">${r.pix_chave ? `<span class="in-pix"><b>${esc(r.tipo === "PJ" ? "PJ" : "PF")} · ${esc(r.nome || "")}</b><small>${esc(mascDoc(r.documento))} · PIX ${esc(PIX_N[r.pix_tipo] || "")}: ${esc(r.pix_chave)}</small></span>` : `<span class="sv-mail">${x.i.portal ? "Aguardando o influenciador" : "Libere o portal"}</span>`}</td>
+        <td data-l="Situação"><span class="chip ${st[1]}">${st[0]}${g && g.status === "pago" && g.pago_em ? " " + fmtCurta(g.pago_em) : ""}</span>${g && g.nf_numero ? `<small class="sv-mail">NF ${esc(g.nf_numero)}</small>` : ""}</td>
+        <td class="sv-bt in-finbt">${!g ? "" : [g.nf_arquivo ? `<button type="button" class="btn sm" data-innf="${esc(g.id)}">Ver nota</button>` : "",
+            r.pix_chave && g.status !== "pago" ? `<button type="button" class="btn sm" data-inpix="${esc(r.pix_chave)}">Copiar PIX</button>` : "",
+            g.status !== "pago" ? `<button type="button" class="btn sm primary" data-inpago="${esc(g.id)}">Marcar como pago</button>` : `<button type="button" class="btn sm" data-indesf="${esc(g.id)}">Desfazer</button>`].join("")}</td></tr>`; }).join("")}
+      </tbody></table></div>`}
+      <p class="note">A comissão é calculada sobre os pedidos importados em Vendas por cupom, com o percentual de cada influenciador. Pessoa física envia recibo; empresa envia nota fiscal de serviço.</p></div>`;
+}
+async function fecharMes(ym){
+  const e = E(), pid = ctx.pubId(), agora = new Date().toISOString();
+  const linhas = linhasFin(ym).filter(x => !x.g || x.g.status === "a_pagar").map(x => ({id: x.g ? x.g.id : (crypto.randomUUID ? crypto.randomUUID() : undefined), publisher_id: pid, influenciador_id: x.i.id, competencia: ym + "-01",
+    pedidos: x.v.pedidos, receita_centavos: x.v.valor, comissao_pct: +x.i.comissao_pct || 0, valor_centavos: x.calc, status: "a_pagar", atualizado_em: agora}));
+  const zerar = linhas.filter(x => !x.valor_centavos).map(x => x.id);
+  const r = await ctx.sb.from("influ_pagamentos").upsert(linhas.filter(x => x.valor_centavos), {onConflict: "publisher_id,influenciador_id,competencia"});
+  if(r.error){ e.msg = ["Não foi possível fechar o mês. " + (r.error.message || ""), "bad"]; render(box); return; }
+  for(const id of zerar) await ctx.sb.from("influ_pagamentos").update({status: "cancelado", atualizado_em: agora}).eq("id", id);
+  e.finConfirma = null; e.msg = [`${mesNome(ym)} fechado. Os valores já aparecem no portal de cada influenciador.`, "ok"];
+  await carregar(true);
+}
+async function mudarPg(id, dados){
+  const e = E(), r = await ctx.sb.from("influ_pagamentos").update({...dados, atualizado_em: new Date().toISOString()}).eq("id", id);
+  if(r.error){ e.msg = ["Não foi possível salvar agora. " + (r.error.message || ""), "bad"]; render(box); return; }
+  const g = e.pag.find(p => p.id === id); if(g) Object.assign(g, dados); e.msg = null; render(box);
+}
+function csvFin(){
+  const e = E(), ym = e.finMes, L = linhasFin(ym), c = v => `"${String(v ?? "").replace(/"/g, '""')}"`, n = v => ((+v || 0) / 100).toFixed(2).replace(".", ",");
+  const linhas = [["Mês","Influenciador","Instagram","Cupom","Pedidos","Vendas (R$)","Comissão %","Comissão (R$)","Situação","Tipo","Nome/Razão social","CPF/CNPJ","Tipo de chave PIX","Chave PIX","NF","Pago em"]]
+    .concat(L.map(x => { const g = x.g, r = x.i.receb || {}; return [ym, x.i.nome, "@" + x.i.instagram, x.i.cupom, g ? g.pedidos : x.v.pedidos, n(g ? g.receita_centavos : x.v.valor), String(g ? g.comissao_pct : x.i.comissao_pct).replace(".", ","), n(g ? g.valor_centavos : x.calc),
+      g ? ST_PG[g.status][0] : "Não fechado", r.tipo || "", r.nome || "", mascDoc(r.documento), PIX_N[r.pix_tipo] || "", r.pix_chave || "", (g && g.nf_numero) || "", g && g.pago_em ? fmtData(g.pago_em) : ""]; }));
+  const blob = new Blob(["﻿" + linhas.map(l => l.map(c).join(";")).join("\r\n")], {type: "text/csv;charset=utf-8"});
+  const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(blob), download: `comissoes-${ctx.pubId()}-${ym}.csv`}); document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function ligarFin($){
+  const e = E();
+  const ms = $("#in-finmes"); if(ms) ms.onchange = () => { Object.assign(e, {finMes: ms.value, finConfirma: null, msg: null}); render(box); };
+  const fc = $("#in-fechar"); if(fc) fc.onclick = () => { if(fc.dataset.ok){ fc.disabled = true; fecharMes(e.finMes); } else { e.finConfirma = e.finMes; render(box); } };
+  const fx = $("#in-fincanc"); if(fx) fx.onclick = () => { e.finConfirma = null; render(box); };
+  const cs = $("#in-fincsv"); if(cs) cs.onclick = csvFin;
+  box.querySelectorAll("[data-inpago]").forEach(b => b.onclick = () => { b.disabled = true; mudarPg(b.dataset.inpago, {status: "pago", pago_em: hojeIso()}); });
+  box.querySelectorAll("[data-indesf]").forEach(b => b.onclick = () => { const g = e.pag.find(p => p.id === b.dataset.indesf); b.disabled = true; mudarPg(b.dataset.indesf, {status: g && g.nf_arquivo ? "nf_enviada" : "a_pagar", pago_em: null}); });
+  box.querySelectorAll("[data-inpix]").forEach(b => b.onclick = async () => { try{ await navigator.clipboard.writeText(b.dataset.inpix); b.textContent = "Copiado"; }catch(err){ b.textContent = "Não copiou"; } setTimeout(() => { if(b.isConnected) b.textContent = "Copiar PIX"; }, 2000); });
+  box.querySelectorAll("[data-innf]").forEach(b => b.onclick = async () => {
+    const g = e.pag.find(p => p.id === b.dataset.innf); if(!g || !g.nf_arquivo) return;
+    const w = window.open("", "_blank"); b.disabled = true;
+    const r = await ctx.sb.storage.from("influ-nf").createSignedUrl(g.nf_arquivo, 600); b.disabled = false;
+    if(r.error || !r.data){ if(w) w.close(); e.msg = ["Não foi possível abrir a nota. " + ((r.error && r.error.message) || ""), "bad"]; render(box); return; }
+    if(w) w.location = r.data.signedUrl; else location.href = r.data.signedUrl;
+  });
+}
+
 /* ---------- gravação ---------- */
 async function salvarInf(form){
   const e = E(), v = id => (form.querySelector("#in-" + id).value || "").trim(), m = form.querySelector("#in-fmsg");
   const dados = {nome: v("nome"), instagram: arroba(v("instagram")), email: v("email") || null, telefone: v("telefone") || null, cupom: cupomOk(v("cupom")), desconto: v("desconto") || null,
     comissao_pct: Math.min(100, Math.max(0, parseFloat(v("comissao").replace(",", ".")) || 0)), status: form.querySelector("#in-status").value, obs: v("obs") || null, atualizado_em: new Date().toISOString()};
-  const erro = !dados.nome ? "Informe o nome." : !/^[a-z0-9._]{1,30}$/.test(dados.instagram) ? "Confira o @ do Instagram (letras, números, ponto e _)." : !/^[A-Z0-9_-]{2,40}$/.test(dados.cupom) ? "O cupom deve ter de 2 a 40 letras, números, - ou _ (sem espaço)." : dados.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dados.email) ? "Confira o e-mail." : "";
+  const cp = form.querySelector("#in-portal"); if(cp) dados.portal = cp.checked;
+  const erro = !dados.nome ? "Informe o nome." : !/^[a-z0-9._]{1,30}$/.test(dados.instagram) ? "Confira o @ do Instagram (letras, números, ponto e _)." : !/^[A-Z0-9_-]{2,40}$/.test(dados.cupom) ? "O cupom deve ter de 2 a 40 letras, números, - ou _ (sem espaço)." : dados.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dados.email) ? "Confira o e-mail." : dados.portal && !dados.email ? "Para liberar o portal, informe o e-mail do influenciador." : "";
   const dup = !erro && e.inf.find(i => i.id !== e.editInf && (i.instagram === dados.instagram || cupomOk(i.cupom) === dados.cupom));
   if(erro || dup){ m.innerHTML = `<div class="sv-aviso bad">${esc(erro || (dup.instagram === dados.instagram ? `@${dados.instagram} já está cadastrado.` : `O cupom ${dados.cupom} já é de ${dup.nome}.`))}</div>`; return; }
+  const antesPortal = !!(infDe(e.editInf) || {}).portal;
   const r = e.editInf === "novo" ? await ctx.sb.from("influ_influenciadores").insert({...dados, publisher_id: ctx.pubId()}).select().single()
     : await ctx.sb.from("influ_influenciadores").update(dados).eq("id", e.editInf).select().single();
   if(r.error){ m.innerHTML = `<div class="sv-aviso bad">Não foi possível salvar. ${esc(/duplicate|unique/i.test(r.error.message || "") ? "Esse @ ou cupom já está cadastrado." : r.error.message || "")}</div>`; return; }
   const novo = e.editInf === "novo";
-  e.editInf = null; e.msg = [novo ? `${dados.nome} cadastrado. Os posts aparecem depois da próxima coleta diária do Social Listening.` : "Alterações salvas.", "ok"];
+  const liberou = dados.portal && !antesPortal;
+  e.editInf = null; e.msg = [(novo ? `${dados.nome} cadastrado. Os posts aparecem depois da próxima coleta diária do Social Listening.` : "Alterações salvas.") + (liberou ? ` Portal liberado: envie para ${dados.email} o link ${linkPortal()} (primeiro acesso cria a senha).` : ""), "ok"];
   await carregar(true);
 }
 async function salvarCamp(form){
@@ -591,6 +689,8 @@ function ligar(){
   const fp = $("#in-fprog"); if(fp){ fp.onsubmit = ev => { ev.preventDefault(); salvarProg(fp); }; ligarEditor(); }
   const ep = $("#in-editprog"); if(ep) ep.onclick = () => { e.editProg = true; render(box); };
   box.querySelectorAll("[data-inprogcancela]").forEach(b => b.onclick = () => { e.editProg = false; render(box); });
+  const cpo = $("#in-copiaportal"); if(cpo) cpo.onclick = async () => { try{ await navigator.clipboard.writeText(linkPortal()); cpo.textContent = "Link copiado"; }catch(err){ cpo.textContent = "Não foi possível copiar"; } setTimeout(() => { if(cpo.isConnected) cpo.textContent = "Copiar link do portal"; }, 2500); };
+  ligarFin($);
   const cl = $("#in-copialink"); if(cl) cl.onclick = async () => { try{ await navigator.clipboard.writeText(linkPagina()); cl.textContent = "Link copiado"; }catch(err){ cl.textContent = "Não foi possível copiar"; } setTimeout(() => { if(cl.isConnected) cl.textContent = "Copiar link da página"; }, 2500); };
   const co = $("#in-cobrar"); if(co) co.onclick = async () => {
     const c = e.camp.find(x => x.id === e.campSel), dev = participantes(c).map(i => ({i, ...entrega(c, i)})).filter(x => x.sit === "pendente" || x.sit === "nao");
@@ -601,7 +701,7 @@ function ligar(){
 }
 
 // troca de subpágina pelo menu lateral (ui3 muda html[data-insec])
-new MutationObserver(() => { if(box && box.isConnected && !box.closest("[hidden]")){ if(!pelaTela) Object.assign(E(), {editInf: null, editCamp: null, campSel: null, confirma: null, msg: null, editProg: false}); pelaTela = false; render(box); } }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-insec"]});
+new MutationObserver(() => { if(box && box.isConnected && !box.closest("[hidden]")){ if(!pelaTela) Object.assign(E(), {editInf: null, editCamp: null, campSel: null, confirma: null, msg: null, editProg: false, finConfirma: null}); pelaTela = false; render(box); } }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-insec"]});
 
 return {render, limpar: () => { box = null; }, recarregar: () => carregar(true)};
 };

@@ -174,6 +174,16 @@
       vendas.push({publisher_id:pid, pedido:"#" + (10480 + n), dia:dia(1 + Math.floor(rnd() * 88)), cupom:cup, valor_centavos: Math.round((120 + rnd() * 380) * 100), importado_em:agora});
     }
     inf.forEach(i => { delete i._seg; });
+    // portal e financeiro: 4 com portal, dados de PIX de 3, meses anteriores fechados
+    const RECEB = {0:{tipo:"PF", nome:"Marina Costa", documento:"52998224725", pix_tipo:"email", pix_chave:"marina@exemplo.com.br"}, 2:{tipo:"PJ", nome:"Bia Ramos Conteúdo Digital Ltda", documento:"11222333000181", pix_tipo:"cnpj", pix_chave:"11.222.333/0001-81"}, 4:{tipo:"PJ", nome:"JT Produções Ltda", documento:"45723174000110", pix_tipo:"aleatoria", pix_chave:"7d1c2e9a-41f0-4b8e-9c55-2f8a6d0b3e17"}};
+    inf.forEach((i, k) => { i.portal = [0, 1, 2, 4].includes(k); i.user_id = [0, 2, 4].includes(k) ? "u-" + k : null; i.receb = RECEB[k] || {}; });
+    const ymDe = k => { const d = new Date(hoje.getFullYear(), hoje.getMonth() - k, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+    const pag = [];
+    [2, 3].forEach(k => { const ym = ymDe(k); inf.forEach(i => { const vs = vendas.filter(v => v.cupom === i.cupom && v.dia.slice(0, 7) === ym), rec = vs.reduce((s, v) => s + v.valor_centavos, 0), val = Math.round(rec * i.comissao_pct / 100); if(!val) return;
+      pag.push({id:`pg-${k}-${i.id}`, publisher_id:pid, influenciador_id:i.id, competencia:ym + "-01", pedidos:vs.length, receita_centavos:rec, comissao_pct:i.comissao_pct, valor_centavos:val,
+        status: k === 3 || i.receb.pix_chave && i.id !== "inf-4" ? "pago" : "a_pagar", nf_arquivo: i.receb.pix_chave ? `demo/${i.id}/${ym}.pdf` : null, nf_numero: i.receb.tipo === "PJ" ? String(200 + pag.length) : null,
+        nf_enviada_em: i.receb.pix_chave ? ym + "-28T10:00:00Z" : null, pago_em: k === 3 || i.receb.pix_chave && i.id !== "inf-4" ? ymDe(k - 1) + "-10" : null, obs:null, criado_em:agora, atualizado_em:agora}); }); });
+    pag.forEach(g => { if(g.status === "a_pagar" && g.nf_arquivo) g.status = "nf_enviada"; });
     const prog = [{publisher_id:pid, nome:"Pelotão Portal Exemplo", aberto:true, cupom_sufixo:"10", desconto:"10%", comissao_pct:8,
       pagina:{titulo:"Entre para o Pelotão", cta:"Quero fazer parte", cor:"", banner:"", formTitulo:"Faça sua inscrição", beneficiosTitulo:"O que você ganha no Pelotão",
         beneficios:[{t:"Cupom com o seu nome", x:"Seus seguidores compram com 10% de desconto."},{t:"8% de comissão", x:"Sobre cada pedido pago com o seu cupom, todo mês."},{t:"Kit de boas-vindas", x:"Os produtos da temporada na sua casa."},{t:"Lançamentos antes", x:"Acesso antecipado às coleções."}],
@@ -186,17 +196,17 @@
       ["Ana Beatriz Lopes","anabia.lopes.demo","anabia@exemplo.com.br",null,"Curitiba","PR",null,3],
       ["Marcos Ribeiro","marcos.ribeiro.demo","marcos@exemplo.com.br","(11) 97450-8811","São Paulo","SP","Ciclista e criador de conteúdo de esportes de resistência.",9]]
       .map(([nome, ig, email, tel, cid, uf, mot, d], k) => ({id:"ins-" + k, publisher_id:pid, nome, instagram:ig, email, telefone:tel, cidade:cid, uf, motivo:mot, aceite_em:diaMenos(d).toISOString(), status: k === 3 ? "recusada" : "nova", influenciador_id:null, criado_em:diaMenos(d).toISOString(), decidido_em:null}));
-    return {inf, camp, posts, perfis, vendas, prog, inscr};
+    return {inf, camp, posts, perfis, vendas, prog, inscr, pag};
   }
   const INFLU = new URLSearchParams(location.search).has("influ");
   if(INFLU && !PUB.modulos.includes("influenciadores")) PUB.modulos.push("influenciadores");
-  const IN = INFLU ? gerarInflu() : {inf:[], camp:[], posts:[], perfis:[], vendas:[], prog:[], inscr:[]};
+  const IN = INFLU ? gerarInflu() : {inf:[], camp:[], posts:[], perfis:[], vendas:[], prog:[], inscr:[], pag:[]};
   const DB = {
     perfis:[{id:USER.id, email:USER.email, nome:"Visitante", empresa:"Portal Exemplo", admin:false, criado_em:agora}],
     publishers:[{id:"demo", dados:PUB}],
     acessos:[{user_id:USER.id, publisher_id:"demo", perfil:"master", concedido_em:agora}],
     propostas:[], convites:[], integracoes:[], ux_planos:[], servicos:[], servicos_config:[],
-    influ_influenciadores:IN.inf, influ_campanhas:IN.camp, influ_posts:IN.posts, influ_perfis:IN.perfis, influ_vendas:IN.vendas, influ_programa:IN.prog, influ_inscricoes:IN.inscr,
+    influ_influenciadores:IN.inf, influ_campanhas:IN.camp, influ_posts:IN.posts, influ_perfis:IN.perfis, influ_vendas:IN.vendas, influ_programa:IN.prog, influ_inscricoes:IN.inscr, influ_pagamentos:IN.pag,
     analise_bases:[{publisher_id:"demo", dados:gerarBI(), atualizado_em:agora}],
     social_bases:[{publisher_id:"demo", dados:gerarSocial(), atualizado_em:agora}]
   };
@@ -241,7 +251,7 @@
       if(nome === "equipe_cancelar_convite"){ EQUIPE.convites = EQUIPE.convites.filter(x => x.email !== (args && args.p_email)); return ok({ok:true}); }
       return ok(null);
     },
-    storage:{from(){ return {getPublicUrl(){ return {data:{publicUrl:""}}; }, async upload(){ return {data:null, error:{message:"Envio de arquivos desativado na demonstração."}}; }}; }}
+    storage:{from(){ return {getPublicUrl(){ return {data:{publicUrl:""}}; }, async upload(){ return {data:null, error:{message:"Envio de arquivos desativado na demonstração."}}; }, async createSignedUrl(){ return {data:null, error:{message:"Na demonstração não há arquivos de nota."}}; }}; }}
   };
   window.supabase = {createClient(){ return cliente; }};
 
