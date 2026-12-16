@@ -119,3 +119,4 @@
 .in-shop-ac{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .in-shopform{display:flex;gap:8px;flex-wrap:wrap}
 .in-shopform input{flex:1 1 260px;min-width:0;max-width:420px}
+.in-imp-min{margin:0 0 16px}

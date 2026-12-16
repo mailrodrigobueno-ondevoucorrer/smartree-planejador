@@ -488,6 +488,8 @@ async function sincronizarShop(){
 }
 function importador(){
   const e = E(), imp = e.imp;
+  const lig = e.shop && e.shop.status === "conectada" && e.shop.tem_acesso;
+  if(!imp && lig && !e.impAberto) return `<p class="note in-imp-min">As vendas chegam pela Shopify. <button type="button" class="sv-lnk" id="in-impabrir">Importar planilha mesmo assim</button> (para pedidos antigos, de antes dos últimos 60 dias).</p>`;
   if(!imp) return `<div class="panel section in-imp"><div><h3>Importar planilha de pedidos</h3><p class="note">Exporte os pedidos da loja (Shopify, Nuvemshop, VTEX, Tray, WooCommerce ou outra) em CSV ou Excel. A SmarTree identifica as colunas de pedido, data, cupom e valor e guarda só os pedidos com cupom. Pedidos repetidos são atualizados, não duplicados.</p></div>
     <label class="in-arq"><input type="file" id="in-arq" accept=".csv,.txt,.xlsx,.xls"><span class="btn">Escolher arquivo</span><span class="note">CSV ou Excel, até 20 mil linhas</span></label></div>`;
   const opts = sel => `<option value="">—</option>` + imp.cab.map((c, k) => `<option value="${k}"${sel === k ? " selected" : ""}>${esc(c || "Coluna " + (k + 1))}</option>`).join("");
@@ -738,6 +740,7 @@ function ligar(){
   const ar = $("#in-arq"); if(ar) ar.onchange = () => { if(ar.files[0]) abrirArquivo(ar.files[0]); };
   box.querySelectorAll("[data-inmap]").forEach(s => s.onchange = () => { e.imp.map[s.dataset.inmap] = s.value === "" ? null : +s.value; render(box); });
   const im = $("#in-importar"); if(im) im.onclick = importar;
+  const ia = $("#in-impabrir"); if(ia) ia.onclick = () => { e.impAberto = true; render(box); };
   const ic = $("#in-impcancela"); if(ic) ic.onclick = () => { e.imp = null; render(box); };
   box.querySelectorAll("[data-infil]").forEach(b => b.onclick = () => { e.filtroIns = b.dataset.infil; render(box); });
   box.querySelectorAll("[data-inapr]").forEach(b => b.onclick = () => { b.disabled = true; decidir(b.dataset.inapr, true).finally(() => { if(b.isConnected) b.disabled = false; }); });
