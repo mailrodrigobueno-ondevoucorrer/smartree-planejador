@@ -233,6 +233,7 @@
     };
     return api;
   }
+  let SHOP_DEMO = INFLU ? {shop:"portal-exemplo.myshopify.com", status:"conectada", tem_acesso:true, ultima_sync:new Date().toISOString(), pedidos_sync:312, erro:null} : null;
   const cliente = {
     auth:{
       async getSession(){ return ok({session:{user:USER}}); },
@@ -244,6 +245,9 @@
     from: consulta,
     async rpc(nome, args){
       if(nome === "marca_publica") return ok({nome:PUB.nome, marca:PUB.marca, modulo:PUB.modulo, modulos:PUB.modulos});
+      if(nome === "influ_shopify_status") return ok(SHOP_DEMO);
+      if(nome === "influ_shopify_vincular"){ const loja = String(args && args.p_shop || "").toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, ""); SHOP_DEMO = {shop: /\.myshopify\.com$/.test(loja) ? loja : loja + ".myshopify.com", status:"pendente", tem_acesso:false}; return ok(SHOP_DEMO); }
+      if(nome === "influ_shopify_desvincular"){ SHOP_DEMO = null; return ok({ok:true}); }
       if(nome === "equipe_listar") return ok(EQUIPE);
       if(nome === "equipe_convidar"){ EQUIPE.convites.push({email:args && args.p_email, perfil:args && args.p_perfil, em:new Date().toISOString().slice(0,10)}); return ok({ok:true, jaTemConta:false}); }
       if(nome === "equipe_perfil"){ const u = EQUIPE.usuarios.find(x => x.id === (args && args.p_user)); if(u) u.perfil = args.p_perfil; return ok({ok:true}); }

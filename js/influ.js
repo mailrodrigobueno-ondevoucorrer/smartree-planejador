@@ -24,7 +24,7 @@ const limpaTag = t => String(t || "").trim().toLowerCase().replace(/^#+/, "").re
 
 /* ---------- estado por cliente ---------- */
 const st = {};
-const E = () => { const pid = ctx.pubId(); if(!st[pid]) st[pid] = {inf:[], camp:[], posts:[], perfis:{}, vendas:[], prog:null, inscr:[], semInscr:false, pag:[], semFin:false, finMes:null, finConfirma:null, finEdit:null, filtroIns:"nova", editProg:false, sugest:{}, carregado:false, carregando:false, erro:null,
+const E = () => { const pid = ctx.pubId(); if(!st[pid]) st[pid] = {inf:[], camp:[], posts:[], perfis:{}, vendas:[], prog:null, inscr:[], semInscr:false, pag:[], semFin:false, shop:null, semShop:true, shopMsg:null, shopTroca:false, shopConf:false, finMes:null, finConfirma:null, finEdit:null, filtroIns:"nova", editProg:false, sugest:{}, carregado:false, carregando:false, erro:null,
   editInf:null, editCamp:null, campSel:null, confirma:null, busca:"", periodo:"30", msg:null, imp:null}; return st[pid]; };
 let box = null, pelaTela = false;
 const secao = () => { const s = document.documentElement.dataset.insec || "visao"; return SECOES.some(([k]) => k === s) ? s : "visao"; };
@@ -50,6 +50,7 @@ async function carregar(forcar){
     // portal do influenciador e financeiro (migração 019)
     try{ const g = await q("influ_pagamentos").order("competencia", {ascending:false}).limit(5000); e.semFin = !!g.error; e.pag = (!g.error && g.data) || []; }
     catch(err3){ e.semFin = true; e.pag = []; }
+    await statusShop();
   }catch(err){ e.erro = (err && err.message) || "erro"; }
   e.carregando = false; e.carregado = true;
   if(box && ctx.pubId() === pid) render(box);
@@ -423,11 +424,67 @@ function telaVendas(){
   const rec = dosInf.reduce((s, l) => s + l.valor, 0), ped = dosInf.reduce((s, l) => s + l.pedidos, 0), com = dosInf.reduce((s, l) => s + Math.round(l.valor * (+l.i.comissao_pct || 0) / 100), 0);
   const ultimo = e.vendas.reduce((m, v) => String(v.importado_em || "") > m ? String(v.importado_em) : m, "");
   return head("Vendas por cupom", `${e.vendas.length ? `${num(e.vendas.length)} pedidos importados${ultimo ? ` · última importação em ${fmtData(ultimo.slice(0, 10))}` : ""}` : "Importe a planilha de pedidos da loja"} · ${esc(nomeCliente())}`, periodoSel())
+    + painelShop()
     + importador()
     + (!e.vendas.length ? "" : `<div class="cards">${card("Pedidos com cupom de influenciador", num(ped))}${card("Receita", brl(rec))}${card("Ticket médio", ped ? brl(Math.round(rec / ped)) : "—")}${card("Comissão a pagar", brl(com))}</div>
       ${!linhas.length ? vazio("Nenhum pedido no período escolhido.") : `<div class="tablebox"><table class="sv-tab in-tab"><thead><tr><th>Cupom</th><th>Influenciador</th><th class="num">Pedidos</th><th class="num">Receita</th><th class="num">Ticket médio</th><th class="num">Comissão</th></tr></thead><tbody>
       ${dosInf.concat(outros).map(l => `<tr><td data-l="Cupom"><code class="in-cupom">${esc(l.k)}</code></td><td data-l="Influenciador" class="sv-cli">${l.i ? `<b>${esc(l.i.nome)}</b><small>${igLink(l.i.instagram)}${l.i.comissao_pct ? ` · ${(+l.i.comissao_pct).toLocaleString("pt-BR")}% de comissão` : ""}</small>` : `<span class="sv-mail">Cupom fora do cadastro</span>`}</td>
         <td data-l="Pedidos" class="num">${num(l.pedidos)}</td><td data-l="Receita" class="num"><b>${brl(l.valor)}</b></td><td data-l="Ticket médio" class="num">${brl(Math.round(l.valor / l.pedidos))}</td><td data-l="Comissão" class="num">${l.i && l.i.comissao_pct ? brl(Math.round(l.valor * l.i.comissao_pct / 100)) : "—"}</td></tr>`).join("")}</tbody></table></div>`}`);
+}
+/* Shopify: conexão automática das vendas por cupom (serviço shopify.smartree.com.br, migração 020) */
+const SHOPIFY_URL = "https://shopify.smartree.com.br";
+async function statusShop(){
+  const e = E();
+  try{ const r = await ctx.sb.rpc("influ_shopify_status", {p_publisher: ctx.pubId()}); e.semShop = !!r.error && /function|schema cache|does not exist/i.test(r.error.message || ""); e.shop = r.error ? null : r.data; }
+  catch(err){ e.semShop = true; e.shop = null; }
+}
+function painelShop(){
+  const e = E(), S = e.shop, m = ehMaster();
+  if(e.semShop) return "";
+  const msg = e.shopMsg ? `<div class="sv-aviso ${e.shopMsg[1]}">${esc(e.shopMsg[0])}</div>` : "";
+  const form = `<div class="in-shopform"><input id="in-shop" class="in" placeholder="nome-da-loja.myshopify.com" autocapitalize="off" spellcheck="false" value="${esc(S && e.shopTroca ? S.shop : "")}" aria-label="Endereço da loja na Shopify"><button type="button" class="btn primary" id="in-shopvinc">Conectar</button>${S ? `<button type="button" class="btn" id="in-shopcanc">Cancelar</button>` : ""}</div>
+    <p class="note">É o endereço interno da loja, que aparece na Shopify em Configurações › Domínios (termina em .myshopify.com).</p>`;
+  if(!S || e.shopTroca) return `<div class="panel section in-shop"><div class="in-shop-h"><span class="in-shop-ic" aria-hidden="true">S</span><div><h3>Conectar com a Shopify</h3><p class="note">As vendas com cupom entram sozinhas, na hora, sem precisar importar planilha. A SmarTree lê só número do pedido, data, cupom e valor.</p></div></div>
+    ${m ? form : `<p class="note">Peça ao usuário Master da sua empresa para conectar a loja.</p>`}${msg}</div>`;
+  const ok = S.status === "conectada" && S.tem_acesso, quando = S.ultima_sync ? new Date(S.ultima_sync).toLocaleString("pt-BR", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"}) : null;
+  return `<div class="panel section in-shop"><div class="in-shop-h"><span class="in-shop-ic" aria-hidden="true">S</span><div><h3>Shopify <span class="chip ${ok ? "ok" : "warn"}">${ok ? "Conectada" : S.status === "desconectada" ? "App desinstalado" : "Aguardando instalação"}</span></h3>
+      <p class="note">${esc(S.shop)} · ${ok ? (quando ? `última conferência em ${quando}${S.pedidos_sync != null ? ` · ${num(S.pedidos_sync)} pedidos com cupom nos últimos 60 dias` : ""}. Pedidos novos entram na hora.` : "trazendo os pedidos dos últimos 60 dias…")
+        : S.status === "desconectada" ? "A loja desinstalou o app SmarTree na Shopify. Para voltar, instale o app de novo pelo link de instalação." : "Falta a loja instalar o app SmarTree na Shopify, pelo link de instalação enviado pela SmarTree."}</p></div>
+      <div class="in-shop-ac">${ok ? `<button type="button" class="btn" id="in-shopsync">Atualizar agora</button>` : `<button type="button" class="btn" id="in-shopver">Verificar de novo</button>`}
+        ${m ? (e.shopConf ? `<button type="button" class="btn danger" id="in-shopdesv" data-ok="1">Confirmar desconexão</button>` : `<button type="button" class="btn sv-excluir" id="in-shopdesv">${ok ? "Desconectar" : "Trocar loja"}</button>`) : ""}</div></div>
+    ${S.erro && ok ? `<div class="sv-aviso bad">Último erro: ${esc(S.erro)}</div>` : ""}${msg}</div>`;
+}
+function ligarShop($){
+  const e = E(), aviso = (t, k) => { e.shopMsg = t ? [t, k] : null; render(box); };
+  const v = $("#in-shopvinc"); if(v) v.onclick = async () => {
+    const shop = ($("#in-shop").value || "").trim(); if(!shop) return aviso("Informe o endereço da loja.", "bad");
+    v.disabled = true; const r = await ctx.sb.rpc("influ_shopify_vincular", {p_publisher: ctx.pubId(), p_shop: shop});
+    if(r.error) return aviso(String(r.error.message || "Não foi possível conectar.").replace(/\.+$/, "") + ".", "bad");
+    e.shopTroca = false; await statusShop();
+    if(e.shop && e.shop.tem_acesso){ aviso("Loja conectada. Trazendo os pedidos dos últimos 60 dias…", "ok"); sincronizarShop(); }
+    else aviso("Loja registrada. Agora falta a loja instalar o app SmarTree na Shopify, pelo link que a SmarTree envia.", "ok");
+  };
+  const c = $("#in-shopcanc"); if(c) c.onclick = () => { e.shopTroca = false; aviso(null); };
+  const sy = $("#in-shopsync"); if(sy) sy.onclick = () => { sy.disabled = true; sy.textContent = "Atualizando…"; sincronizarShop(); };
+  const ve = $("#in-shopver"); if(ve) ve.onclick = async () => { ve.disabled = true; await statusShop(); if(e.shop && e.shop.tem_acesso && e.shop.status === "conectada"){ aviso("Loja conectada.", "ok"); sincronizarShop(); } else aviso("A loja ainda não instalou o app.", "warn"); };
+  const d = $("#in-shopdesv"); if(d) d.onclick = async () => {
+    const S = e.shop || {};
+    if(!(S.status === "conectada" && S.tem_acesso)){ e.shopTroca = true; e.shopMsg = null; render(box); return; }
+    if(!d.dataset.ok){ e.shopConf = true; render(box); return; }
+    const r = await ctx.sb.rpc("influ_shopify_desvincular", {p_publisher: ctx.pubId()}); e.shopConf = false;
+    if(r.error) return aviso("Não foi possível desconectar agora.", "bad");
+    await statusShop(); aviso("Loja desconectada da SmarTree. Os pedidos já importados continuam. Para cortar o acesso de vez, desinstale o app SmarTree na Shopify.", "ok");
+  };
+}
+async function sincronizarShop(){
+  const e = E(); let token = null;
+  try{ const {data} = await ctx.sb.auth.getSession(); token = data && data.session && data.session.access_token; }catch(err){}
+  try{
+    const r = await fetch(SHOPIFY_URL + "/sincronizar", {method: "POST", headers: {"content-type": "application/json", Authorization: "Bearer " + (token || "")}, body: JSON.stringify({publisher: ctx.pubId(), dias: 60})});
+    const j = await r.json().catch(() => ({}));
+    e.shopMsg = r.ok ? [`Atualizado: ${num(j.comCupom || 0)} pedidos com cupom nos últimos 60 dias.`, "ok"] : [j.erro || "Não foi possível atualizar agora.", "bad"];
+  }catch(err){ e.shopMsg = ["Não foi possível falar com o serviço da Shopify. Tente de novo em instantes.", "bad"]; }
+  await statusShop(); e.carregado = false; await carregar(true);
 }
 function importador(){
   const e = E(), imp = e.imp;
@@ -690,7 +747,7 @@ function ligar(){
   const ep = $("#in-editprog"); if(ep) ep.onclick = () => { e.editProg = true; render(box); };
   box.querySelectorAll("[data-inprogcancela]").forEach(b => b.onclick = () => { e.editProg = false; render(box); });
   const cpo = $("#in-copiaportal"); if(cpo) cpo.onclick = async () => { try{ await navigator.clipboard.writeText(linkPortal()); cpo.textContent = "Link copiado"; }catch(err){ cpo.textContent = "Não foi possível copiar"; } setTimeout(() => { if(cpo.isConnected) cpo.textContent = "Copiar link do portal"; }, 2500); };
-  ligarFin($);
+  ligarFin($); ligarShop($);
   const cl = $("#in-copialink"); if(cl) cl.onclick = async () => { try{ await navigator.clipboard.writeText(linkPagina()); cl.textContent = "Link copiado"; }catch(err){ cl.textContent = "Não foi possível copiar"; } setTimeout(() => { if(cl.isConnected) cl.textContent = "Copiar link da página"; }, 2500); };
   const co = $("#in-cobrar"); if(co) co.onclick = async () => {
     const c = e.camp.find(x => x.id === e.campSel), dev = participantes(c).map(i => ({i, ...entrega(c, i)})).filter(x => x.sit === "pendente" || x.sit === "nao");
@@ -701,7 +758,7 @@ function ligar(){
 }
 
 // troca de subpágina pelo menu lateral (ui3 muda html[data-insec])
-new MutationObserver(() => { if(box && box.isConnected && !box.closest("[hidden]")){ if(!pelaTela) Object.assign(E(), {editInf: null, editCamp: null, campSel: null, confirma: null, msg: null, editProg: false, finConfirma: null}); pelaTela = false; render(box); } }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-insec"]});
+new MutationObserver(() => { if(box && box.isConnected && !box.closest("[hidden]")){ if(!pelaTela) Object.assign(E(), {editInf: null, editCamp: null, campSel: null, confirma: null, msg: null, editProg: false, finConfirma: null, shopMsg: null, shopTroca: false, shopConf: false}); pelaTela = false; render(box); } }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-insec"]});
 
 return {render, limpar: () => { box = null; }, recarregar: () => carregar(true)};
 };
