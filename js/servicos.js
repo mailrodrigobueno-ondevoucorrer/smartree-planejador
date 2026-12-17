@@ -1,7 +1,7 @@
 /* SmarTree · módulo Serviços: ordens de serviço e orçamentos (primeiro cliente: RD Manutenção Predial)
    Subpáginas no menu lateral (html[data-svsec]): Nova OS, Lista de OS, Novo orçamento, Lista de orçamentos, Análises.
    Perfis: master/admin fazem tudo; técnico vê e gera OS e orçamentos (sem status, exclusão e análises).
-   As mesmas regras valem no banco (migração 014_servicos.sql). Cópias por e-mail: FormSubmit, com o PDF anexado. */
+   As mesmas regras valem no banco (migração 014_servicos.sql). Cópias por e-mail: serviço próprio (email.smartree.com.br, Resend), com o PDF anexado. */
 window.SmarTreeServicos = function(ctx){
 "use strict";
 const {esc} = ctx;
@@ -223,7 +223,7 @@ async function salvar(ev){
   if(salvo && podeAuto(t, salvo)){
     b.textContent = "Enviando cópias…";
     try{ if(await disparar(t, salvo, id)) e.msg = [`${fmtNum(t, salvo.numero)} ${t === "os" ? "salva" : "salvo"} e cópia enviada por e-mail para ${e.cfg.email_empresa} e ${salvo.email}.`, "ok"]; }
-    catch(err){ e.msg = [`${fmtNum(t, salvo.numero)} ${t === "os" ? "salva" : "salvo"}, mas o e-mail não foi enviado. Use o botão de enviar cópias.`, "bad"]; }
+    catch(err){ e.msg = [`${fmtNum(t, salvo.numero)} ${t === "os" ? "salva" : "salvo"}, mas o e-mail não foi enviado (${String((err && err.message) || "falha no envio").replace(/\.+$/, "")}). Use o botão de enviar cópias para tentar de novo.`, "bad"]; }
   } else if(salvo && !salvo.emailEnviado){
     const falta = !(e.cfg && e.cfg.email_empresa) ? (ehMaster() ? " O e-mail não foi enviado: cadastre o e-mail da empresa em Ordens e orçamentos › Configurações." : " O e-mail não foi enviado: o e-mail da empresa ainda não foi cadastrado.") : (t === "os" && !(salvo.assinTecnico && salvo.assinContratante)) ? " As cópias saem por e-mail assim que as duas assinaturas forem salvas." : "";
     e.msg = [e.msg[0].replace(/ (Agora é só enviar|Já dá para enviar|Colete as duas)[^.]*\./, "") + falta, e.msg[1]];
@@ -272,8 +272,8 @@ function baixarPdf(){
   const o = docAtual(); gerarPdf(tipo, o).save(nomeArq(tipo, o));
 }
 
-/* ---------- e-mail: FormSubmit (para a empresa, com cópia para o contratante e o PDF anexado) ---------- */
-// envia o PDF para a empresa, com cópia para o contratante; marca o documento como enviado
+/* ---------- e-mail: serviço da SmarTree (email.smartree.com.br, Resend) para a empresa e o contratante, com o PDF anexado ---------- */
+const EMAIL_URL = "https://email.smartree.com.br";
 // PDF assinado no armazenamento (bucket servicos-pdf, migração 015) e link válido por 1 ano para o e-mail.
 // Se o bucket ainda não existir, segue sem link: o PDF continua indo como anexo.
 async function linkPdf(t, o, blob){
@@ -285,58 +285,49 @@ async function linkPdf(t, o, blob){
     return r.error ? "" : (r.data && r.data.signedUrl) || "";
   }catch(err){ return ""; }
 }
-// Envio por formulário comum (multipart) num iframe escondido: é o modo em que o FormSubmit aceita anexo.
-function postarFormSubmit(destino, campos, arquivo){
-  return new Promise(resolve => {
-    const alvo = "sv-fs-" + Date.now(), ifr = document.createElement("iframe"), f = document.createElement("form");
-    ifr.name = alvo; ifr.hidden = true; ifr.setAttribute("aria-hidden", "true"); document.body.appendChild(ifr);
-    f.method = "POST"; f.action = "https://formsubmit.co/" + encodeURIComponent(destino); f.enctype = "multipart/form-data"; f.acceptCharset = "UTF-8"; f.target = alvo; f.hidden = true;
-    campos.forEach(([k, v]) => { const i = document.createElement("textarea"); i.name = k; i.value = v; f.appendChild(i); });
-    let anexou = false;
-    if(arquivo && window.DataTransfer){ try{ const i = document.createElement("input"); i.type = "file"; i.name = "attachment"; const dt = new DataTransfer(); dt.items.add(arquivo); i.files = dt.files; f.appendChild(i); anexou = i.files.length === 1; }catch(err){} }
-    document.body.appendChild(f);
-    let fim = false; const acaba = () => { if(fim) return; fim = true; resolve(true); setTimeout(() => { f.remove(); ifr.remove(); }, 3000); };
-    if(!anexou){ // navegador sem DataTransfer: volta ao envio por fetch
-      const fd = new FormData(); campos.forEach(([k, v]) => fd.append(k, v)); if(arquivo) fd.append("attachment", arquivo);
-      f.remove(); ifr.remove(); fetch(f.action, {method: "POST", mode: "no-cors", body: fd}).then(() => resolve(true), () => resolve(false)); return;
-    }
-    f.submit(); ifr.addEventListener("load", acaba); setTimeout(acaba, 12000);
-  });
+const paraBase64 = blob => new Promise((ok, falha) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => falha(r.error); r.readAsDataURL(blob); });
+// corpo do e-mail: o formulário inteiro, na ordem da tela, em tabela simples (lida bem em qualquer programa de e-mail)
+function corpoEmail(t, o, link){
+  const orc = t === "orc", v = x => (x === undefined || x === null || String(x).trim() === "") ? "—" : String(x), sn = b => b ? "Sim" : "Não";
+  const ab = abertura(o), dataDoc = `${cidadeDoc()}, ${String(o.dia || ab.dia).padStart(2, "0")} de ${MESES[o.mes !== undefined && o.mes !== "" ? +o.mes : ab.mes]} de ${o.ano || ab.ano}`;
+  const assinou = (img, quem) => img ? `Assinado${quem ? " por " + quem : ""} (assinatura no PDF)` : "Sem assinatura";
+  const secoes = [
+    ["Cliente e problema", [["Nome", o.nome], ["Solicitante", o.solicitante], ["Endereço", o.endereco], ["Bairro", o.bairro], ["Cidade", o.cidade], ["Estado", o.estado], ["Telefone", o.telefone], ["E-mail do contratante", o.email], ["Descrição do problema", o.problema]]],
+    ["Agendamento", [["Atendente", o.atendente], ["Técnico responsável", o.tecnico], [orc ? "Data da visita" : "Data do serviço", fmtData(o.dataServico)], ["Horário", o.horario]]],
+    [orc ? "Proposta" : "Atendimento", [["Garantia", sn(o.garantia)], ["Contrato", sn(o.contrato)], ...(orc ? [] : [["Em execução", sn(o.execucao)]]),
+      [orc ? "Descrição do serviço proposto" : "Descrição do atendimento", o.atendimento], ["Observações", o.obs],
+      ...(orc ? [["Valor do orçamento", brl(o.valorCentavos || 0)], ["Validade da proposta", o.validade ? `${o.validade} dias` : ""]] : [])]],
+    [orc ? "Data" : "Data e assinaturas", [["Data do documento", dataDoc], ...(orc ? [] : [["Assinatura do técnico", assinou(o.assinTecnico, o.tecnico)], ["Assinatura do contratante", assinou(o.assinContratante, "")]])]]
+  ];
+  const titulo = fmtNum(t, o.numero), empresa = nomeCliente();
+  const linha = (k, x) => `<tr><td style="padding:8px 12px;border-bottom:1px solid #E3E6EB;color:#5B6472;width:38%;vertical-align:top;font-size:13px">${esc(k)}</td><td style="padding:8px 12px;border-bottom:1px solid #E3E6EB;font-size:14px;white-space:pre-line">${esc(v(x))}</td></tr>`;
+  const html = `<div style="background:#F6F7F9;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;color:#14181F">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #E3E6EB;border-radius:10px;border-collapse:separate">
+<tr><td style="padding:22px 24px 6px"><div style="font-size:13px;color:#5B6472">${esc(empresa)} · ${esc(TIPOS[t].nome)}</div><div style="font-size:21px;font-weight:bold;margin-top:4px">${esc(titulo)}</div><div style="font-size:14px;color:#5B6472;margin-top:4px">${esc(o.nome || "")}</div></td></tr>
+<tr><td style="padding:12px 24px 4px;font-size:14px">Segue a cópia ${orc ? "do orçamento" : "da ordem de serviço"}${orc ? "" : " assinada"}. O documento completo está no PDF anexo${link ? " e também no botão abaixo" : ""}.</td></tr>
+${link ? `<tr><td style="padding:12px 24px"><a href="${esc(link)}" style="display:inline-block;background:#1F5FBF;color:#fff;text-decoration:none;font-weight:bold;padding:11px 18px;border-radius:8px;font-size:14px">Baixar o PDF</a></td></tr>` : ""}
+${secoes.map(([n, ls]) => `<tr><td style="padding:16px 24px 4px;font-size:12px;font-weight:bold;letter-spacing:.06em;text-transform:uppercase;color:#1F5FBF">${esc(n)}</td></tr><tr><td style="padding:0 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${ls.map(([k, x]) => linha(k, x)).join("")}</table></td></tr>`).join("")}
+<tr><td style="padding:18px 24px 22px;font-size:12px;color:#5B6472;border-top:1px solid #E3E6EB">${esc(empresa)} · ${esc(rodape())}<br>Para responder, use o próprio e-mail: a resposta vai para ${esc(empresa)}.</td></tr>
+</table></div>`;
+  const texto = [`${empresa} · ${titulo}`, o.nome || "", link ? `PDF: ${link}` : "PDF anexo", "", ...secoes.flatMap(([n, ls]) => [n.toUpperCase(), ...ls.map(([k, x]) => `${k}: ${v(x)}`), ""]), `${empresa} · ${rodape()}`].join("\n");
+  return {assunto: `${titulo} · ${empresa} · ${o.nome || ""}`.replace(/ · $/, ""), html, texto};
 }
+// envia a cópia (empresa + contratante) e marca o documento como enviado; erro vira exceção com mensagem clara
 async function disparar(t, o, id){
   const e = E(), destino = e.cfg && e.cfg.email_empresa;
   if(!destino || !window.jspdf) return false;
-  const blob = gerarPdf(t, o).output("blob"), arquivo = new File([blob], nomeArq(t, o), {type: "application/pdf"});
-  const link = await linkPdf(t, o, blob);
-  // o formulário inteiro no corpo do e-mail, na ordem da tela; as assinaturas desenhadas vão no PDF
-  const orc = t === "orc", v = x => (x === undefined || x === null || String(x).trim() === "") ? "—" : String(x);
-  const sn = b => b ? "Sim" : "Não";
-  const ab = abertura(o), dataDoc = `${cidadeDoc()}, ${String(o.dia || ab.dia).padStart(2, "0")} de ${MESES[o.mes !== undefined && o.mes !== "" ? +o.mes : ab.mes]} de ${o.ano || ab.ano}`;
-  const assinou = (img, quem) => img ? `Assinado${quem ? " por " + quem : ""} (assinatura no PDF)` : "Sem assinatura";
-  const campos = [
-    ["_subject", `${fmtNum(t, o.numero)} · ${nomeCliente()} · ${o.nome}`], ["_template", "table"], ["_captcha", "false"], ["_cc", o.email],
-    ...(o.email ? [["_replyto", o.email]] : []),
-    ...(link ? [["PDF ASSINADO", `Baixar o documento completo: ${link}`]] : []),
-    ["Documento", `${TIPOS[t].nome} ${fmtNum(t, o.numero)}`],
-    ["Empresa", nomeCliente()],
-    ["1 · CLIENTE E PROBLEMA", " "],
-    ["Nome", o.nome], ["Solicitante", o.solicitante], ["Endereço", o.endereco], ["Bairro", o.bairro], ["Cidade", o.cidade], ["Estado", o.estado],
-    ["Telefone", o.telefone], ["E-mail do contratante", o.email], ["Descrição do problema", o.problema],
-    ["2 · AGENDAMENTO", " "],
-    ["Atendente", o.atendente], ["Técnico responsável", o.tecnico], [orc ? "Data da visita" : "Data do serviço", fmtData(o.dataServico)], ["Horário", o.horario],
-    [`3 · ${orc ? "PROPOSTA" : "ATENDIMENTO"}`, " "],
-    ["Garantia", sn(o.garantia)], ["Contrato", sn(o.contrato)], ...(orc ? [] : [["Em execução", sn(o.execucao)]]),
-    [orc ? "Descrição do serviço proposto" : "Descrição do atendimento", o.atendimento], ["Observações", o.obs],
-    ...(orc ? [["Valor do orçamento", brl(o.valorCentavos || 0)], ["Validade da proposta", o.validade ? `${o.validade} dias` : ""]] : []),
-    [`4 · ${orc ? "DATA" : "DATA E ASSINATURAS"}`, " "],
-    ["Data do documento", dataDoc],
-    ...(orc ? [] : [["Assinatura do técnico", assinou(o.assinTecnico, o.tecnico)], ["Assinatura do contratante", assinou(o.assinContratante, "")]]),
-    ["Cópia completa", link ? `PDF anexo (${nomeArq(t, o)}) e no link do início do e-mail` : `PDF anexo: ${nomeArq(t, o)}`],
-    ["Endereço da empresa", rodape()]
-  ].map(([k, x]) => [k, k.startsWith("_") ? String(x || "") : (x === " " ? "────────────" : v(x))]);
-  await postarFormSubmit(destino, campos, arquivo);
-  const r = await ctx.sb.from("servicos").update({email_enviado: true, email_em: new Date().toISOString()}).eq("id", id).select().single();
-  if(!r.error){ const i = e.dados[t].findIndex(x => x.id === id); if(i >= 0) e.dados[t][i] = deLinha(r.data); }
+  if(ctx.pubId() === "demo") throw new Error("Na demonstração o envio por e-mail fica desligado.");
+  const blob = gerarPdf(t, o).output("blob"), link = await linkPdf(t, o, blob), c = corpoEmail(t, o, link);
+  let token = null; try{ const {data} = await ctx.sb.auth.getSession(); token = data && data.session && data.session.access_token; }catch(err){}
+  let r, j = {};
+  try{
+    r = await fetch(EMAIL_URL + "/servicos", {method: "POST", headers: {"content-type": "application/json", Authorization: "Bearer " + (token || "")},
+      body: JSON.stringify({id, assunto: c.assunto, html: c.html, texto: c.texto, pdf: await paraBase64(blob), pdfNome: nomeArq(t, o), empresa: nomeCliente()})});
+    j = await r.json().catch(() => ({}));
+  }catch(err){ throw new Error("Sem conexão com o serviço de e-mail. Confira a internet e tente de novo."); }
+  if(!r.ok) throw new Error(j.erro || "O serviço de e-mail não respondeu. Tente de novo.");
+  const u = await ctx.sb.from("servicos").update({email_enviado: true, email_em: new Date().toISOString()}).eq("id", id).select().single();
+  if(!u.error){ const i = e.dados[t].findIndex(x => x.id === id); if(i >= 0) e.dados[t][i] = deLinha(u.data); }
   return true;
 }
 // envio automático ao salvar: só na primeira vez, com o e-mail da empresa cadastrado e (na OS) as duas assinaturas
@@ -347,7 +338,7 @@ async function enviarEmail(){
   if(!window.jspdf){ msg("Não foi possível gerar o PDF agora.", "bad"); return; }
   const b = $f("b-email"); b.disabled = true; b.textContent = "Enviando…";
   try{ await disparar(t, o, e.editando[t]); msg(`Cópia de ${fmtNum(t, o.numero)} enviada para ${destino} e ${o.email}.`, "ok"); }
-  catch(err){ msg("Não foi possível enviar agora. Tente de novo em alguns minutos.", "bad"); }
+  catch(err){ msg("Não foi possível enviar: " + String((err && err.message) || "tente de novo em alguns minutos").replace(/\.+$/, "") + ".", "bad"); }
   b.disabled = false; b.textContent = t === "orc" ? "Reenviar cópia" : "Reenviar cópias"; botoes();
 }
 
@@ -425,7 +416,7 @@ function renderAnalises(){
     <form id="sv-cfg" class="panel sv-folha sv-cfg" novalidate>
       <section class="sv-bloco">${secHead(1, "E-mail da empresa", "Recebe uma cópia de cada OS e orçamento salvo, com o PDF anexado.")}<div class="sv-grade">
         <div class="sv-f c4 mfull"><label for="sv-cfg-email">E-mail que recebe as cópias</label><input id="sv-cfg-email" class="in" type="email" maxlength="120" value="${esc(cfg.email_empresa || "")}" placeholder="contato@empresa.com.br"></div>
-        <div class="sv-f c6"><p class="note">No primeiro envio, o serviço de e-mail (FormSubmit) manda uma mensagem de ativação para esse endereço. As cópias só começam a chegar depois que alguém clicar no link dessa mensagem.</p></div></div></section>
+        <div class="sv-f c6"><p class="note">As cópias saem do endereço documentos@envio.smartree.com.br com o nome da empresa. Quando o cliente responde, a resposta chega neste e-mail.</p></div></div></section>
       <section class="sv-bloco">${secHead(2, "Documentos", "Aparecem no PDF da OS e do orçamento.")}<div class="sv-grade">
         <div class="sv-f c2 mfull"><label for="sv-cfg-cidade">Cidade da data</label><input id="sv-cfg-cidade" class="in" maxlength="60" value="${esc(cfg.cidade || "São Paulo")}"></div>
         <div class="sv-f c6"><label for="sv-cfg-rodape">Rodapé (endereço e telefone)</label><input id="sv-cfg-rodape" class="in" maxlength="200" value="${esc(cfg.rodape || rodape())}"></div></div></section>

@@ -1,0 +1,13 @@
+{
+  // SmarTree · envio de e-mails (Resend). Segredo no painel da Cloudflare: RESEND_KEY.
+  "name": "smartree-email",
+  "main": "src/index.js",
+  "compatibility_date": "2025-09-01",
+  "routes": [{ "pattern": "email.smartree.com.br", "custom_domain": true }],
+  "vars": {
+    "SB_URL": "https://gxjnomqlekryssubmeyf.supabase.co",
+    "SB_KEY": "sb_publishable_CvIbFbMojwmPrrxGiuLAbQ_pfSgU4NO",
+    "REMETENTE": "envio.smartree.com.br"
+  },
+  "observability": { "enabled": true }
+}
