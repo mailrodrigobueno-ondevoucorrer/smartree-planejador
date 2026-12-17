@@ -224,7 +224,7 @@ export default {
       return new Response("Não encontrado", { status: 404 });
     } catch (e) {
       console.error(e);
-      if (url.pathname === "/sincronizar" || /^\/nuvemshop\/(iniciar|sincronizar)$/.test(url.pathname)) return json({ erro: e.message }, 500, o);
+      if (url.pathname === "/sincronizar" || /^\/nuvemshop\/(iniciar|sincronizar|cupom)$/.test(url.pathname)) return json({ erro: e.message }, 500, o);
       return pagina("Não foi possível conectar", e.message, false);
     }
   },

@@ -102,6 +102,53 @@ export function criarNuvemshop({ sb, json, pagina, cors, iguais }) {
     return { pid, b };
   }
 
+  /* cupom: a SmarTree é a origem; a loja recebe o mesmo código, tipo e valor; pausado = cupom desativado na loja */
+  function lerDesconto(t) {
+    const x = String(t || "").trim(), n = parseFloat(x.replace(/[^\d,.]/g, "").replace(/\.(?=\d{3}\b)/g, "").replace(",", "."));
+    if (!x || !(n > 0)) return null;
+    if (/r\$|reais|real/i.test(x)) return { type: "absolute", value: n.toFixed(2) };
+    return n <= 100 ? { type: "percentage", value: n.toFixed(2) } : null;
+  }
+  async function acharCupom(env, loja, codigo) {
+    const igual = c => String(c.code || "").toUpperCase() === codigo;
+    const r = await api(env, loja, `coupons?q=${encodeURIComponent(codigo)}&per_page=200`);
+    let achado = (r.dados || []).find(igual);
+    for (let pag = 1; !achado && pag <= 10; pag++) {
+      const t = await api(env, loja, `coupons?per_page=200&page=${pag}`), lista = t.dados || [];
+      achado = lista.find(igual); if (t.naoEncontrado || lista.length < 200) break;
+    }
+    return achado || null;
+  }
+  async function cupom(env, req) {
+    const o = req.headers.get("Origin"), tk = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, ""), q = await quem(env, req, false);
+    if (q.erro) return json({ erro: q.erro }, 403, o);
+    const id = String(q.b.influenciador || ""); if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ erro: "Influenciador inválido." }, 400, o);
+    // lê o influenciador com o login de quem pediu (as regras do banco decidem)
+    const r = await fetch(`${env.SB_URL}/rest/v1/influ_influenciadores?id=eq.${id}&publisher_id=eq.${encodeURIComponent(q.pid)}&select=id,nome,cupom,desconto,status,cupom_loja`, { headers: { apikey: env.SB_KEY, Authorization: "Bearer " + tk } });
+    const inf = r.ok ? (await r.json())[0] : null; if (!inf) return json({ erro: "Influenciador não encontrado." }, 404, o);
+    const loja = await lojaPorPub(env, q.pid);
+    if (!loja || !loja.token || loja.status !== "conectada") return json({ erro: "A Nuvemshop não está conectada." }, 409, o);
+    const gravar = d => sb(env, `influ_influenciadores?id=eq.${id}`, "PATCH", { cupom_loja: { plataforma: "nuvemshop", em: new Date().toISOString(), ...d } });
+    const codigo = cupomOk(inf.cupom), desc = lerDesconto(inf.desconto), ativo = inf.status === "ativo", ant = inf.cupom_loja || {};
+    if (!desc) { await gravar({ codigo, erro: "Desconto sem valor válido. Use, por exemplo, 10% ou R$ 20." }); return json({ erro: "Para criar o cupom na loja, informe o desconto como 10% ou R$ 20." }, 400, o); }
+    try {
+      // código trocado: o cupom antigo criado pela SmarTree é desativado
+      if (ant.plataforma === "nuvemshop" && ant.id && ant.codigo && ant.codigo !== codigo && ant.origem === "criado") await api(env, loja, `coupons/${ant.id}`, "PUT", { valid: false }).catch(() => {});
+      // se a loja recusar o campo "valid" (ativo), tenta de novo sem ele
+      const enviar = async (caminho, metodo, corpo) => { try { return await api(env, loja, caminho, metodo, corpo); } catch (e) { if (!/valid/i.test(e.message)) throw e; const { valid, ...resto } = corpo; return api(env, loja, caminho, metodo, resto); } };
+      const ja = await acharCupom(env, loja, codigo);
+      let c, origem;
+      if (ja) { c = (await enviar(`coupons/${ja.id}`, "PUT", { type: desc.type, value: desc.value, valid: ativo })).dados || ja; origem = ant.id === ja.id ? (ant.origem || "existente") : "existente"; }
+      else { c = (await enviar("coupons", "POST", { code: codigo, type: desc.type, value: desc.value, valid: ativo })).dados; origem = "criado"; }
+      if (!c || !c.id) throw new Error("a Nuvemshop não devolveu o cupom criado");
+      await gravar({ id: c.id, codigo, origem, ativo, erro: null });
+      return json({ ok: true, origem, ativo }, 200, o);
+    } catch (e) {
+      await gravar({ codigo, erro: String(e.message).slice(0, 200) }).catch(() => {});
+      return json({ erro: "Não foi possível criar o cupom na Nuvemshop: " + e.message }, 502, o);
+    }
+  }
+
   async function iniciar(env, req) {
     const o = req.headers.get("Origin"), q = await quem(env, req, true);
     if (q.erro) return json({ erro: q.erro }, 403, o);
@@ -170,6 +217,7 @@ export function criarNuvemshop({ sb, json, pagina, cors, iguais }) {
       if (p === "/nuvemshop/webhooks" && req.method === "POST") return webhook(env, req, ctx);
       if (p === "/nuvemshop/iniciar" && req.method === "POST") return iniciar(env, req);
       if (p === "/nuvemshop/sincronizar" && req.method === "POST") return sincronizarAgora(env, req);
+      if (p === "/nuvemshop/cupom" && req.method === "POST") return cupom(env, req);
       return new Response("Não encontrado", { status: 404 });
     },
     async diario(env) {

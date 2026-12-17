@@ -168,7 +168,7 @@ function telaInf(){
       ${lista.map(i => { const pf = e.perfis[i.instagram], d = (pf && pf.dados) || {};
         const col = !pf ? `<span class="sv-mail">Aguardando 1ª coleta</span>` : pf.erro ? `<span class="sv-mail in-bad" title="${esc(pf.erro)}">Não coletado</span>` : `<span class="sv-mail ok">${fmtCurta(String(pf.coletado_em).slice(0, 10))}</span>`;
         return `<tr><td data-l="Influenciador" class="sv-cli"><b>${esc(i.nome)}</b><small>${igLink(i.instagram)}${i.email ? " · " + esc(i.email) : ""}</small>${i.portal ? `<small class="in-portal${i.user_id ? " ok" : ""}">${i.user_id ? "Usa o portal" : "Portal liberado · ainda não entrou"}</small>` : ""}</td>
-        <td data-l="Cupom"><code class="in-cupom">${esc(i.cupom)}</code>${i.desconto ? `<small>${esc(i.desconto)} de desconto</small>` : ""}</td><td data-l="Comissão" class="num">${i.comissao_pct ? (+i.comissao_pct).toLocaleString("pt-BR") + "%" : "—"}</td>
+        <td data-l="Cupom"><code class="in-cupom">${esc(i.cupom)}</code>${i.desconto ? `<small>${esc(i.desconto)} de desconto</small>` : ""}${seloCupom(i)}</td><td data-l="Comissão" class="num">${i.comissao_pct ? (+i.comissao_pct).toLocaleString("pt-BR") + "%" : "—"}</td>
         <td data-l="Seguidores" class="num">${d.seguidores ? compacto(d.seguidores) : "—"}</td><td data-l="Último post">${ult[i.instagram] ? fmtData(ult[i.instagram]) : "—"}</td><td data-l="Coleta">${col}</td>
         <td data-l="Status"><span class="chip ${i.status === "ativo" ? "ok" : ""}">${i.status === "ativo" ? "Ativo" : "Pausado"}</span></td>
         <td class="sv-bt"><button type="button" class="btn sm" data-ined="${esc(i.id)}">Editar</button></td></tr>`; }).join("")}</tbody></table></div>`}`);
@@ -181,7 +181,7 @@ function formInf(){
     <div class="sv-grade">
       ${f("nome", 'Nome <span class="ob">*</span>', i.nome, 'maxlength="120" required', "c3 mfull")}${f("instagram", '@ do Instagram <span class="ob">*</span>', i.instagram ? "@" + i.instagram : "", 'maxlength="60" placeholder="@perfil" required autocapitalize="off"', "c3 mfull")}
       ${f("email", "E-mail", i.email, 'type="email" maxlength="120"', "c3 mfull")}${f("telefone", "WhatsApp", i.telefone, 'inputmode="tel" maxlength="20" placeholder="(11) 99999-9999"', "c3 mfull")}
-      ${f("cupom", 'Cupom <span class="ob">*</span>', i.cupom, 'maxlength="40" placeholder="MARIA10" required autocapitalize="characters"')}${f("desconto", "Desconto para o cliente", i.desconto, 'maxlength="30" placeholder="10%"')}${f("comissao", "Comissão sobre vendas (%)", i.comissao_pct ? String(i.comissao_pct).replace(".", ",") : "", 'inputmode="decimal" maxlength="6" placeholder="0"')}
+      ${f("cupom", 'Cupom <span class="ob">*</span>', i.cupom, 'maxlength="40" placeholder="MARIA10" required autocapitalize="characters"')}${f("desconto", nuvemLig() ? "Desconto (10% ou R$ 20) · vai para a Nuvemshop" : "Desconto para o cliente", i.desconto, 'maxlength="30" placeholder="10%"')}${f("comissao", "Comissão sobre vendas (%)", i.comissao_pct ? String(i.comissao_pct).replace(".", ",") : "", 'inputmode="decimal" maxlength="6" placeholder="0"')}
       <div class="sv-f c2"><label for="in-status">Status</label><select id="in-status" class="in"><option value="ativo"${i.status !== "pausado" ? " selected" : ""}>Ativo</option><option value="pausado"${i.status === "pausado" ? " selected" : ""}>Pausado (não coleta)</option></select></div>
       ${e.semFin ? "" : `<div class="sv-f c6 mfull"><label class="in-chkportal"><input type="checkbox" id="in-portal"${i.portal ? " checked" : ""}><span><b>Acesso ao portal do influenciador</b><small>Com o e-mail acima, ${esc(String(i.nome || "o influenciador").split(" ")[0])} cria a senha em <code>${esc(linkPortal())}</code> e acompanha vendas, comissão, Instagram, campanhas e pagamentos. Vê só os próprios dados.${i.portal && i.user_id ? " · Já entrou no portal." : ""}</small></span></label></div>`}
       <div class="sv-f c4 mfull"><label for="in-obs">Observações</label><input id="in-obs" class="in" maxlength="300" value="${esc(i.obs || "")}" placeholder="Nicho, contrato, forma de pagamento…"></div>
@@ -356,7 +356,8 @@ async function decidir(id, aprovar){
     obs: [x.cidade && x.uf ? `${x.cidade}/${x.uf}` : x.cidade || x.uf, "Inscrito pela página em " + fmtData(String(x.criado_em).slice(0, 10))].filter(Boolean).join(" · "), atualizado_em: agora}).select().single();
   if(r.error) return falha(/duplicate|unique/i.test(r.error.message || "") ? "Esse @ ou cupom já está cadastrado." : "Não foi possível aprovar agora.");
   await ctx.sb.from("influ_inscricoes").update({status: "aprovada", decidido_em: agora, influenciador_id: r.data && r.data.id}).eq("id", id).select().single();
-  e.msg = [`${x.nome} aprovado com o cupom ${cupom}. Crie esse cupom na loja (enquanto a sincronia automática não estiver ligada).`, "ok"];
+  const extra = r.data && nuvemLig() ? await cupomNaLoja(r.data.id) : "";
+  e.msg = [`${x.nome} aprovado com o cupom ${cupom}.` + (extra || (nuvemLig() ? "" : " Crie esse cupom na loja (ou conecte a loja em Vendas por cupom para criar sozinho).")), /não foi|Não foi|Para criar/.test(extra) ? "bad" : "ok"];
   await carregar(true);
 }
 
@@ -441,6 +442,23 @@ async function statusShop(){
   catch(err){ e.semNuvem = true; e.nuvem = null; }
 }
 /* Nuvemshop: app de parceiro SmarTree (serviço integra.smartree.com.br, migração 021) */
+const nuvemLig = () => { const N = E().nuvem; return !!(N && N.status === "conectada" && N.tem_acesso); };
+// cupom criado na SmarTree e replicado na Nuvemshop (migração 023); devolve a frase para a mensagem da tela
+async function cupomNaLoja(id){
+  if(!nuvemLig()) return "";
+  try{
+    const r = await fetch(INTEGRA_URL + "/nuvemshop/cupom", {method: "POST", headers: {"content-type": "application/json", Authorization: "Bearer " + await tokenSessao()}, body: JSON.stringify({publisher: ctx.pubId(), influenciador: id})});
+    const j = await r.json().catch(() => ({}));
+    if(!r.ok) return " " + (j.erro || "O cupom não foi criado na Nuvemshop.").replace(/\.*$/, ".");
+    return j.origem === "criado" ? (j.ativo ? " Cupom criado na Nuvemshop." : " Cupom atualizado na Nuvemshop (desativado).") : ` Cupom já existia na Nuvemshop e foi ${j.ativo ? "atualizado" : "desativado"}.`;
+  }catch(err){ return " Não foi possível falar com a Nuvemshop agora; use o botão Criar na loja depois."; }
+}
+function seloCupom(i){
+  if(!nuvemLig()) return "";
+  const c = i.cupom_loja;
+  if(c && c.plataforma === "nuvemshop" && !c.erro && c.codigo === cupomOk(i.cupom)) return `<small class="in-loja-ok">${c.ativo === false ? "Desativado na Nuvemshop" : "Na Nuvemshop"}</small>`;
+  return `<small class="in-loja-x"${c && c.erro ? ` title="${esc(c.erro)}"` : ""}>${c && c.erro ? "Erro na Nuvemshop" : "Não está na loja"} · <button type="button" class="sv-lnk" data-incupom="${esc(i.id)}">Criar na loja</button></small>`;
+}
 const INTEGRA_URL = "https://integra.smartree.com.br";
 async function tokenSessao(){ try{ const {data} = await ctx.sb.auth.getSession(); return (data && data.session && data.session.access_token) || ""; }catch(err){ return ""; } }
 function painelNuvem(){
@@ -742,13 +760,17 @@ async function salvarInf(form){
   const erro = !dados.nome ? "Informe o nome." : !/^[a-z0-9._]{1,30}$/.test(dados.instagram) ? "Confira o @ do Instagram (letras, números, ponto e _)." : !/^[A-Z0-9_-]{2,40}$/.test(dados.cupom) ? "O cupom deve ter de 2 a 40 letras, números, - ou _ (sem espaço)." : dados.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(dados.email) ? "Confira o e-mail." : dados.portal && !dados.email ? "Para liberar o portal, informe o e-mail do influenciador." : "";
   const dup = !erro && e.inf.find(i => i.id !== e.editInf && (i.instagram === dados.instagram || cupomOk(i.cupom) === dados.cupom));
   if(erro || dup){ m.innerHTML = `<div class="sv-aviso bad">${esc(erro || (dup.instagram === dados.instagram ? `@${dados.instagram} já está cadastrado.` : `O cupom ${dados.cupom} já é de ${dup.nome}.`))}</div>`; return; }
-  const antesPortal = !!(infDe(e.editInf) || {}).portal;
+  const antesInf = infDe(e.editInf) ? {...infDe(e.editInf)} : null, antesPortal = !!(antesInf || {}).portal;
   const r = e.editInf === "novo" ? await ctx.sb.from("influ_influenciadores").insert({...dados, publisher_id: ctx.pubId()}).select().single()
     : await ctx.sb.from("influ_influenciadores").update(dados).eq("id", e.editInf).select().single();
   if(r.error){ m.innerHTML = `<div class="sv-aviso bad">Não foi possível salvar. ${esc(/duplicate|unique/i.test(r.error.message || "") ? "Esse @ ou cupom já está cadastrado." : r.error.message || "")}</div>`; return; }
   const novo = e.editInf === "novo";
   const liberou = dados.portal && !antesPortal;
-  e.editInf = null; e.msg = [(novo ? `${dados.nome} cadastrado. Os posts aparecem depois da próxima coleta diária do Social Listening.` : "Alterações salvas.") + (liberou ? ` Portal liberado: envie para ${dados.email} o link ${linkPortal()} (primeiro acesso cria a senha).` : ""), "ok"];
+  // cupom replicado na Nuvemshop quando a loja está conectada (novo cadastro, troca de cupom, desconto ou status)
+  const idInf = (r.data && r.data.id) || e.editInf, ant = antesInf || {};
+  const mudouCupom = novo || ant.cupom !== dados.cupom || ant.desconto !== dados.desconto || ant.status !== dados.status || !(ant.cupom_loja && ant.cupom_loja.id);
+  const extra = nuvemLig() && mudouCupom ? await cupomNaLoja(idInf) : "";
+  e.editInf = null; e.msg = [(novo ? `${dados.nome} cadastrado. Os posts aparecem depois da próxima coleta diária do Social Listening.` : "Alterações salvas.") + extra + (liberou ? ` Portal liberado: envie para ${dados.email} o link ${linkPortal()} (primeiro acesso cria a senha).` : ""), /não foi|Não foi|Para criar/.test(extra) ? "bad" : "ok"];
   await carregar(true);
 }
 async function salvarCamp(form){
@@ -780,6 +802,7 @@ function ligar(){
   box.querySelectorAll("[data-ir]").forEach(b => b.onclick = () => vai(b.dataset.ir, b.dataset.novo ? {editInf: "novo"} : null));
   box.querySelectorAll("[data-incamp]").forEach(b => b.onclick = () => vai("campanhas", {campSel: b.dataset.incamp}));
   box.querySelectorAll("[data-inedc]").forEach(b => b.onclick = () => vai("campanhas", {editCamp: b.dataset.inedc}));
+  box.querySelectorAll("[data-incupom]").forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = "Criando…"; const t = await cupomNaLoja(b.dataset.incupom); e.msg = [t.trim(), /não foi|Não foi|Para criar/.test(t) ? "bad" : "ok"]; await carregar(true); });
   box.querySelectorAll("[data-ined]").forEach(b => b.onclick = () => { Object.assign(e, {editInf: b.dataset.ined, confirma: null, msg: null}); render(box); window.scrollTo(0, 0); });
   box.querySelectorAll("[data-incancela]").forEach(b => b.onclick = () => { Object.assign(e, {editInf: null, editCamp: null, confirma: null, msg: null}); render(box); });
   box.querySelectorAll("[data-involta]").forEach(b => b.onclick = () => { Object.assign(e, {campSel: null, msg: null}); render(box); });
