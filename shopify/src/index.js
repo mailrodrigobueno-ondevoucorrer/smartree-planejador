@@ -189,6 +189,58 @@ async function webhook(env, req, ctx) {
   })().catch(e => salvarLoja(env, shop, { erro: ("Aviso de pedido: " + e.message).slice(0, 300) }).catch(() => {})));
   return new Response("ok");
 }
+/* ---------- cupom: criado na SmarTree e replicado na Shopify (migração 023) ---------- */
+function lerDesconto(t) {
+  const x = String(t || "").trim(), n = parseFloat(x.replace(/[^\d,.]/g, "").replace(/\.(?=\d{3}\b)/g, "").replace(",", "."));
+  if (!x || !(n > 0)) return null;
+  if (/r\$|reais|real/i.test(x)) return { tipo: "valor", n };
+  return n <= 100 ? { tipo: "percentual", n } : null;
+}
+const valorShopify = d => d.tipo === "valor" ? { discountAmount: { amount: d.n.toFixed(2), appliesOnEachItem: false } } : { percentage: Math.round(d.n * 100) / 10000 };
+async function cupomShopify(env, req) {
+  const o = req.headers.get("Origin"), tk = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  let b = {}; try { b = await req.json(); } catch (e) {}
+  const pid = String(b.publisher || ""), id = String(b.influenciador || "");
+  if (!/^[a-z0-9-]{1,64}$/.test(pid) || !/^[0-9a-f-]{36}$/i.test(id) || !tk) return json({ erro: "Pedido inválido." }, 400, o);
+  const pode = await fetch(env.SB_URL + "/rest/v1/rpc/influ_shopify_pode", { method: "POST", headers: { apikey: env.SB_KEY, Authorization: "Bearer " + tk, "content-type": "application/json" }, body: JSON.stringify({ p_publisher: pid }) });
+  if (!pode.ok || (await pode.json()) !== true) return json({ erro: "Sem permissão. Entre de novo na SmarTree." }, 403, o);
+  const ri = await fetch(`${env.SB_URL}/rest/v1/influ_influenciadores?id=eq.${id}&publisher_id=eq.${encodeURIComponent(pid)}&select=id,nome,cupom,desconto,status,cupom_loja`, { headers: { apikey: env.SB_KEY, Authorization: "Bearer " + tk } });
+  const inf = ri.ok ? (await ri.json())[0] : null; if (!inf) return json({ erro: "Influenciador não encontrado." }, 404, o);
+  const loja = await lojaPorPub(env, pid);
+  if (!loja || !loja.token || loja.status !== "conectada") return json({ erro: "A Shopify não está conectada." }, 409, o);
+  const gravar = d => sb(env, `influ_influenciadores?id=eq.${id}`, "PATCH", { cupom_loja: { plataforma: "shopify", em: new Date().toISOString(), ...d } });
+  const codigo = cupomOk(inf.cupom), desc = lerDesconto(inf.desconto), ativo = inf.status === "ativo", ant = inf.cupom_loja || {};
+  if (!desc) { await gravar({ codigo, erro: "Desconto sem valor válido. Use, por exemplo, 10% ou R$ 20." }); return json({ erro: "Para criar o cupom na loja, informe o desconto como 10% ou R$ 20." }, 400, o); }
+  const erros = (r, k) => { const ue = r && r[k] && r[k].userErrors; if (ue && ue.length) throw new Error(ue.map(x => x.message).join("; ")); return r[k]; };
+  const ativar = async (gid, sim) => { const k = sim ? "discountCodeActivate" : "discountCodeDeactivate"; erros(await gql(env, loja, `mutation($id: ID!) { ${k}(id: $id) { userErrors { message } } }`, { id: gid }), k); };
+  try {
+    // código trocado: o cupom antigo criado pela SmarTree é desativado
+    if (ant.plataforma === "shopify" && ant.id && ant.codigo && ant.codigo !== codigo && ant.origem === "criado") await ativar(ant.id, false).catch(() => {});
+    const achado = (await gql(env, loja, `query($c: String!) { codeDiscountNodeByCode(code: $c) { id codeDiscount { __typename ... on DiscountCodeBasic { status } } } }`, { c: codigo })).codeDiscountNodeByCode;
+    const corpo = { title: `${codigo} · ${String(inf.nome || "").slice(0, 60)} (SmarTree)`, customerGets: { value: valorShopify(desc), items: { all: true } } };
+    let gid, origem;
+    if (achado) {
+      gid = achado.id; origem = ant.id === gid ? (ant.origem || "existente") : "existente";
+      if (achado.codeDiscount && achado.codeDiscount.__typename !== "DiscountCodeBasic") throw new Error("esse código já existe na loja num tipo de desconto que a SmarTree não altera (frete grátis, leve-pague etc.)");
+      erros(await gql(env, loja, `mutation($id: ID!, $d: DiscountCodeBasicInput!) { discountCodeBasicUpdate(id: $id, basicCodeDiscount: $d) { userErrors { message } } }`, { id: gid, d: corpo }), "discountCodeBasicUpdate");
+    } else {
+      const base = { ...corpo, code: codigo, startsAt: new Date().toISOString(), appliesOncePerCustomer: false };
+      const criar = d => gql(env, loja, `mutation($d: DiscountCodeBasicInput!) { discountCodeBasicCreate(basicCodeDiscount: $d) { codeDiscountNode { id } userErrors { message } } }`, { d });
+      // versões novas da API usam "context"; as antigas, "customerSelection"
+      let r; try { r = erros(await criar({ ...base, context: { all: "ALL" } }), "discountCodeBasicCreate"); }
+      catch (e) { if (!/context|customerSelection|argument|field/i.test(e.message)) throw e; r = erros(await criar({ ...base, customerSelection: { all: true } }), "discountCodeBasicCreate"); }
+      gid = r.codeDiscountNode.id; origem = "criado";
+    }
+    const status = achado && achado.codeDiscount ? achado.codeDiscount.status : "ACTIVE";
+    if (!ativo || (achado && status !== "ACTIVE")) await ativar(gid, ativo);
+    await gravar({ id: gid, codigo, origem, ativo, erro: null });
+    return json({ ok: true, origem, ativo }, 200, o);
+  } catch (e) {
+    await gravar({ codigo, erro: String(e.message).slice(0, 200) }).catch(() => {});
+    return json({ erro: "Não foi possível criar o cupom na Shopify: " + e.message }, 502, o);
+  }
+}
+
 // chamado pelo módulo (usuário logado na SmarTree): sincronizar agora
 async function sincronizarAgora(env, req, ctx) {
   const o = req.headers.get("Origin"), tk = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
@@ -220,11 +272,12 @@ export default {
       if (url.pathname === "/callback" && req.method === "GET") return await retorno(env, url, ctx);
       if (url.pathname === "/webhooks" && req.method === "POST") return await webhook(env, req, ctx);
       if (url.pathname === "/sincronizar" && req.method === "POST") return await sincronizarAgora(env, req, ctx);
+      if (url.pathname === "/cupom" && req.method === "POST") return await cupomShopify(env, req);
       if (url.pathname === "/saude") return json({ ok: true, api: API });
       return new Response("Não encontrado", { status: 404 });
     } catch (e) {
       console.error(e);
-      if (url.pathname === "/sincronizar" || /^\/nuvemshop\/(iniciar|sincronizar|cupom)$/.test(url.pathname)) return json({ erro: e.message }, 500, o);
+      if (url.pathname === "/sincronizar" || url.pathname === "/cupom" || /^\/nuvemshop\/(iniciar|sincronizar|cupom)$/.test(url.pathname)) return json({ erro: e.message }, 500, o);
       return pagina("Não foi possível conectar", e.message, false);
     }
   },
