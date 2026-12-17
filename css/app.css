@@ -403,3 +403,8 @@ a.sl-mos:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .cc-tags>div{min-width:0;display:flex;flex-direction:column;gap:8px}
 .cc-tags-n{font-weight:600;font-size:13px}
 .cc-tags-t td:first-child{overflow-wrap:anywhere}
+.btn.danger-o{color:var(--bad);border-color:var(--bad)}
+.pub-excluir{border-color:color-mix(in srgb,var(--bad) 35%,var(--line))}
+.pub-excluir .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.pub-excluir #btn-exc-ok{background:var(--bad);color:#fff;border-color:var(--bad)}
+.pub-excluir #btn-exc-ok:disabled{opacity:.5;cursor:not-allowed}

@@ -1462,6 +1462,11 @@ function renderPublisher(){
       </ol></details>
       <div class="fields"><label>Pageviews mensais (estimativa, sem GAM)<input type="number" min="0" step="10000" id="pd-pv" data-k="pageviewsMes" value="${esc(d.pageviewsMes||"")}" ${dis} placeholder="opcional"><span class="hint">Só é usado enquanto não houver relatório do GAM.</span></label></div>
     </div>
+    ${ehAdmin() && !S.dbOff && S.pubId ? `<div class="panel section pub-excluir"><h3>Excluir cliente</h3>
+      <p class="note">Apaga ${esc(d.nome)} e tudo o que é dele: propostas, análises, Social Listening, influenciadores, vendas, ordens de serviço, configurações e os acessos dos usuários a este cliente. As contas de login dos usuários continuam existindo, mas sem acesso. Não tem como desfazer.</p>
+      ${S.excluirPub === S.pubId ? `<div class="fields"><label>Para confirmar, digite o código do cliente: <b>${esc(S.pubId)}</b><input type="text" id="pub-exc-cod" autocomplete="off" spellcheck="false" aria-label="Código do cliente para confirmar"></label></div>
+        <div class="actions"><button class="btn danger" id="btn-exc-ok" disabled>Excluir definitivamente</button><button class="btn" id="btn-exc-canc">Cancelar</button></div>`
+        : `<div class="actions"><button class="btn danger-o" id="btn-exc-pub">Excluir cliente</button></div>`}</div>` : ""}
     ${S.dirty && !ro ? `<div class="savebar"><span class="note">Alterações não salvas</span><button class="btn" id="btn-descartar">Descartar</button><button class="btn primary" id="btn-salvar-pub">Salvar publisher</button></div>` : ""}
   </div>`;
   {
@@ -1479,6 +1484,19 @@ function renderPublisher(){
   }
   const on = (id, fn) => { const el = $(id); if(el) el.onclick = fn; };
   on("#btn-novo-pub", () => { S.creating = true; renderPublisher(); });
+  on("#btn-exc-pub", () => { S.excluirPub = S.pubId; renderPublisher(); const i = $("#pub-exc-cod"); if(i){ i.scrollIntoView({block:"center"}); i.focus(); } });
+  on("#btn-exc-canc", () => { S.excluirPub = null; renderPublisher(); });
+  { const i = $("#pub-exc-cod"), b = $("#btn-exc-ok"); if(i && b) i.oninput = () => { b.disabled = i.value.trim().toLowerCase() !== S.pubId; }; }
+  on("#btn-exc-ok", async () => {
+    const id = S.pubId, nome = (curPub() || {}).nome || id, b = $("#btn-exc-ok");
+    if(!id || ($("#pub-exc-cod").value || "").trim().toLowerCase() !== id) return;
+    b.disabled = true; b.textContent = "Excluindo…";
+    const r = await sb.from("publishers").delete().eq("id", id).select("id");
+    if(r.error || !(r.data && r.data.length)){ b.disabled = false; b.textContent = "Excluir definitivamente"; S.pubMsg = "Não foi possível excluir agora." + (r.error ? " " + r.error.message : " Só a SmarTree (admin) exclui clientes."); renderPublisher(); return; }
+    S.excluirPub = null; S.dirty = false; S.draftFor = null; if(lsGet("pp:pub") === id) lsSet("pp:pub", "");
+    await recarregarPublishers();
+    S.pubMsg = `Cliente ${nome} excluído.`; render();
+  });
   on("#mk-rm", () => { d.marca = {...MARCA_PADRAO(), ...(d.marca||{}), logoUrl:"", logoAsset:"", logoArquivo:""}; marcarSujo(); renderPublisher(); render(); });
   const mf = $("#mk-file"); if(mf) mf.onchange = async e => {
     const file = e.target.files[0]; e.target.value = ""; if(!file) return;
