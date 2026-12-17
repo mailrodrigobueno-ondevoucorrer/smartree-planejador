@@ -205,29 +205,33 @@ async function sincronizarAgora(env, req, ctx) {
   } catch (e) { await salvarLoja(env, loja.shop, { erro: String(e.message).slice(0, 300) }).catch(() => {}); return json({ erro: e.message }, 502, o); }
 }
 
+import { criarNuvemshop } from "./nuvemshop.js";
+const NUVEM = criarNuvemshop({ sb, json, pagina, cors, iguais });
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), o = req.headers.get("Origin");
     try {
-      if (!url.pathname.startsWith("/nuvemshop/") && (!env.SHOPIFY_ID || !env.SHOPIFY_SECRET || !env.SB_SECRET)) return pagina("Integração em configuração", "Faltam os segredos do serviço (SHOPIFY_ID, SHOPIFY_SECRET e SB_SECRET).", false);
+      if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(o) });
+      if (url.pathname.startsWith("/nuvemshop/")) return await NUVEM.rota(req, env, ctx, url);
+      if ((!env.SHOPIFY_ID || !env.SHOPIFY_SECRET || !env.SB_SECRET)) return pagina("Integração em configuração", "Faltam os segredos do serviço (SHOPIFY_ID, SHOPIFY_SECRET e SB_SECRET).", false);
       if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(o) });
       if (url.pathname === "/" && req.method === "GET") return await instalar(env, url);
       if (url.pathname === "/callback" && req.method === "GET") return await retorno(env, url, ctx);
       if (url.pathname === "/webhooks" && req.method === "POST") return await webhook(env, req, ctx);
       if (url.pathname === "/sincronizar" && req.method === "POST") return await sincronizarAgora(env, req, ctx);
       if (url.pathname === "/saude") return json({ ok: true, api: API });
-      // Nuvemshop (em construção): avisos de LGPD respondem ok; não guardamos dados de compradores
-      if (url.pathname.startsWith("/nuvemshop/lgpd/")) return new Response("ok");
-      if (url.pathname === "/nuvemshop/retorno") return pagina("Integração em configuração", "A conexão da Nuvemshop com a SmarTree estará disponível em breve.", false);
       return new Response("Não encontrado", { status: 404 });
     } catch (e) {
       console.error(e);
-      if (url.pathname === "/sincronizar") return json({ erro: e.message }, 500, o);
+      if (url.pathname === "/sincronizar" || /^\/nuvemshop\/(iniciar|sincronizar)$/.test(url.pathname)) return json({ erro: e.message }, 500, o);
       return pagina("Não foi possível conectar", e.message, false);
     }
   },
   // conferência diária: últimos 3 dias de cada loja conectada (pega o que algum aviso tenha perdido)
   async scheduled(ev, env, ctx) {
+    if (env.NUVEM_SECRET) { try { await NUVEM.diario(env); } catch (e) { console.error(e); } }
+    if (!env.SHOPIFY_SECRET) return;
     const lojas = await sb(env, "influ_shopify?status=eq.conectada&publisher_id=not.is.null&select=*");
     for (const loja of lojas) { try { await sincronizar(env, loja, 3); } catch (e) { await salvarLoja(env, loja.shop, { erro: String(e.message).slice(0, 300) }).catch(() => {}); } }
   }

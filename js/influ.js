@@ -424,7 +424,7 @@ function telaVendas(){
   const rec = dosInf.reduce((s, l) => s + l.valor, 0), ped = dosInf.reduce((s, l) => s + l.pedidos, 0), com = dosInf.reduce((s, l) => s + Math.round(l.valor * (+l.i.comissao_pct || 0) / 100), 0);
   const ultimo = e.vendas.reduce((m, v) => String(v.importado_em || "") > m ? String(v.importado_em) : m, "");
   return head("Vendas por cupom", `${e.vendas.length ? `${num(e.vendas.length)} pedidos importados${ultimo ? ` · última importação em ${fmtData(ultimo.slice(0, 10))}` : ""}` : "Importe a planilha de pedidos da loja"} · ${esc(nomeCliente())}`, periodoSel())
-    + painelShop()
+    + painelLojas()
     + importador()
     + (!e.vendas.length ? "" : `<div class="cards">${card("Pedidos com cupom de influenciador", num(ped))}${card("Receita", brl(rec))}${card("Ticket médio", ped ? brl(Math.round(rec / ped)) : "—")}${card("Comissão a pagar", brl(com))}</div>
       ${!linhas.length ? vazio("Nenhum pedido no período escolhido.") : `<div class="tablebox"><table class="sv-tab in-tab"><thead><tr><th>Cupom</th><th>Influenciador</th><th class="num">Pedidos</th><th class="num">Receita</th><th class="num">Ticket médio</th><th class="num">Comissão</th></tr></thead><tbody>
@@ -437,6 +437,66 @@ async function statusShop(){
   const e = E();
   try{ const r = await ctx.sb.rpc("influ_shopify_status", {p_publisher: ctx.pubId()}); e.semShop = !!r.error && /function|schema cache|does not exist/i.test(r.error.message || ""); e.shop = r.error ? null : r.data; }
   catch(err){ e.semShop = true; e.shop = null; }
+  try{ const r = await ctx.sb.rpc("influ_nuvemshop_status", {p_publisher: ctx.pubId()}); e.semNuvem = !!r.error && /function|schema cache|does not exist/i.test(r.error.message || ""); e.nuvem = r.error ? null : r.data; }
+  catch(err){ e.semNuvem = true; e.nuvem = null; }
+}
+/* Nuvemshop: app de parceiro SmarTree (serviço integra.smartree.com.br, migração 021) */
+const INTEGRA_URL = "https://integra.smartree.com.br";
+async function tokenSessao(){ try{ const {data} = await ctx.sb.auth.getSession(); return (data && data.session && data.session.access_token) || ""; }catch(err){ return ""; } }
+function painelNuvem(){
+  const e = E(), N = e.nuvem, m = ehMaster(), msg = e.nuvemMsg ? `<div class="sv-aviso ${e.nuvemMsg[1]}">${esc(e.nuvemMsg[0])}</div>` : "";
+  const ok = N && N.status === "conectada" && N.tem_acesso, quando = N && N.ultima_sync ? new Date(N.ultima_sync).toLocaleString("pt-BR", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"}) : null;
+  return `<div class="panel section in-shop"><div class="in-shop-h"><span class="in-shop-ic nv" aria-hidden="true">N</span><div><h3>Nuvemshop <span class="chip ${ok ? "ok" : "warn"}">${ok ? "Conectada" : "App desinstalado"}</span></h3>
+      <p class="note">${esc(N.nome || N.dominio || "Loja " + N.store_id)} · ${ok ? (quando ? `última conferência em ${quando}${N.pedidos_sync != null ? ` · ${num(N.pedidos_sync)} pedidos com cupom nos últimos 60 dias` : ""}. Pedidos novos entram na hora.` : "trazendo os pedidos dos últimos 60 dias…")
+        : "A loja desinstalou o app SmarTree na Nuvemshop. Para voltar, conecte de novo."}</p></div>
+      <div class="in-shop-ac">${ok ? `<button type="button" class="btn" id="in-nvsync">Atualizar agora</button>` : (m ? `<button type="button" class="btn primary" id="in-nvconectar">Conectar de novo</button>` : "")}
+        ${m && ok ? (e.nuvemConf ? `<button type="button" class="btn danger" id="in-nvdesv" data-ok="1">Confirmar desconexão</button>` : `<button type="button" class="btn sv-excluir" id="in-nvdesv">Desconectar</button>`) : ""}</div></div>
+    ${N.erro && ok ? `<div class="sv-aviso bad">Último erro: ${esc(N.erro)}</div>` : ""}${msg}</div>`;
+}
+// sem loja conectada: escolhe a plataforma
+function painelLojas(){
+  const e = E();
+  if(e.shop && !e.shopTroca) return painelShop();
+  if(e.nuvem) return painelNuvem();
+  if(e.semShop && e.semNuvem) return "";
+  const m = ehMaster(), msgS = e.shopMsg ? `<div class="sv-aviso ${e.shopMsg[1]}">${esc(e.shopMsg[0])}</div>` : "", msgN = e.nuvemMsg ? `<div class="sv-aviso ${e.nuvemMsg[1]}">${esc(e.nuvemMsg[0])}</div>` : "";
+  return `<div class="panel section in-shop"><div><h3>Conecte a sua loja</h3><p class="note">As vendas com cupom entram sozinhas, na hora, sem precisar importar planilha. A SmarTree lê só número do pedido, data, cupom e valor, nenhum dado de comprador.</p></div>
+    ${!m ? `<p class="note">Peça ao usuário Master da sua empresa para conectar a loja.</p>` : `<div class="in-lojas">
+      ${e.semNuvem ? "" : `<div class="in-loja"><div class="in-shop-h"><span class="in-shop-ic nv" aria-hidden="true">N</span><div><b>Nuvemshop</b><p class="note">Você entra na Nuvemshop e autoriza a SmarTree. Leva um minuto.</p></div></div><div class="in-shop-ac"><button type="button" class="btn primary" id="in-nvconectar">Conectar Nuvemshop</button>${e.nuvemEspera ? `<button type="button" class="btn" id="in-nvver">Verificar</button>` : ""}</div>${msgN}</div>`}
+      ${e.semShop ? "" : `<div class="in-loja"><div class="in-shop-h"><span class="in-shop-ic" aria-hidden="true">S</span><div><b>Shopify</b><p class="note">Informe o endereço interno da loja (Configurações › Domínios, termina em .myshopify.com).</p></div></div>
+        <div class="in-shopform"><input id="in-shop" class="in" placeholder="nome-da-loja.myshopify.com" autocapitalize="off" spellcheck="false" value="${esc(e.shop && e.shopTroca ? e.shop.shop : "")}" aria-label="Endereço da loja na Shopify"><button type="button" class="btn" id="in-shopvinc">Conectar</button>${e.shop ? `<button type="button" class="btn" id="in-shopcanc">Cancelar</button>` : ""}</div>${msgS}</div>`}
+    </div>`}</div>`;
+}
+function ligarNuvem($){
+  const e = E(), aviso = (t, k) => { e.nuvemMsg = t ? [t, k] : null; render(box); };
+  const c = $("#in-nvconectar"); if(c) c.onclick = async () => {
+    c.disabled = true; const janela = window.open("", "_blank");
+    try{
+      const r = await fetch(INTEGRA_URL + "/nuvemshop/iniciar", {method: "POST", headers: {"content-type": "application/json", Authorization: "Bearer " + await tokenSessao()}, body: JSON.stringify({publisher: ctx.pubId()})});
+      const j = await r.json().catch(() => ({}));
+      if(!r.ok || !j.url){ if(janela) janela.close(); return aviso(j.erro || "Não foi possível iniciar a conexão agora.", "bad"); }
+      if(janela) janela.location = j.url; else location.href = j.url;
+      aviso("Autorize a SmarTree na janela da Nuvemshop. Depois volte aqui e clique em Verificar.", "ok");
+      e.nuvemEspera = true;
+    }catch(err){ if(janela) janela.close(); aviso("Sem conexão com o serviço de integração. Tente de novo.", "bad"); }
+  };
+  const v = $("#in-nvver"); if(v) v.onclick = async () => { v.disabled = true; await statusShop(); if(e.nuvem && e.nuvem.tem_acesso){ e.nuvemEspera = false; aviso("Loja conectada. Trazendo os pedidos dos últimos 60 dias…", "ok"); sincronizarNuvem(); } else aviso("A loja ainda não autorizou. Conclua a autorização na janela da Nuvemshop.", "warn"); };
+  const s = $("#in-nvsync"); if(s) s.onclick = () => { s.disabled = true; s.textContent = "Atualizando…"; sincronizarNuvem(); };
+  const d = $("#in-nvdesv"); if(d) d.onclick = async () => {
+    if(!d.dataset.ok){ e.nuvemConf = true; render(box); return; }
+    const r = await ctx.sb.rpc("influ_nuvemshop_desvincular", {p_publisher: ctx.pubId()}); e.nuvemConf = false;
+    if(r.error) return aviso("Não foi possível desconectar agora.", "bad");
+    await statusShop(); aviso("Loja desconectada da SmarTree. Os pedidos já importados continuam. Para cortar o acesso de vez, desinstale o app SmarTree na Nuvemshop.", "ok");
+  };
+}
+async function sincronizarNuvem(){
+  const e = E();
+  try{
+    const r = await fetch(INTEGRA_URL + "/nuvemshop/sincronizar", {method: "POST", headers: {"content-type": "application/json", Authorization: "Bearer " + await tokenSessao()}, body: JSON.stringify({publisher: ctx.pubId(), dias: 60})});
+    const j = await r.json().catch(() => ({}));
+    e.nuvemMsg = r.ok ? [`Atualizado: ${num(j.comCupom || 0)} pedidos com cupom nos últimos 60 dias.`, "ok"] : [j.erro || "Não foi possível atualizar agora.", "bad"];
+  }catch(err){ e.nuvemMsg = ["Não foi possível falar com o serviço de integração. Tente de novo em instantes.", "bad"]; }
+  await statusShop(); await carregar(true);
 }
 function painelShop(){
   const e = E(), S = e.shop, m = ehMaster();
@@ -488,8 +548,8 @@ async function sincronizarShop(){
 }
 function importador(){
   const e = E(), imp = e.imp;
-  const lig = e.shop && e.shop.status === "conectada" && e.shop.tem_acesso;
-  if(!imp && lig && !e.impAberto) return `<p class="note in-imp-min">As vendas chegam pela Shopify. <button type="button" class="sv-lnk" id="in-impabrir">Importar planilha mesmo assim</button> (para pedidos antigos, de antes dos últimos 60 dias).</p>`;
+  const lig = (e.shop && e.shop.status === "conectada" && e.shop.tem_acesso) || (e.nuvem && e.nuvem.status === "conectada" && e.nuvem.tem_acesso);
+  if(!imp && lig && !e.impAberto) return `<p class="note in-imp-min">As vendas chegam pela ${e.shop && e.shop.tem_acesso ? "Shopify" : "Nuvemshop"}. <button type="button" class="sv-lnk" id="in-impabrir">Importar planilha mesmo assim</button> (para pedidos antigos, de antes dos últimos 60 dias).</p>`;
   if(!imp) return `<div class="panel section in-imp"><div><h3>Importar planilha de pedidos</h3><p class="note">Exporte os pedidos da loja (Shopify, Nuvemshop, VTEX, Tray, WooCommerce ou outra) em CSV ou Excel. A SmarTree identifica as colunas de pedido, data, cupom e valor e guarda só os pedidos com cupom. Pedidos repetidos são atualizados, não duplicados.</p></div>
     <label class="in-arq"><input type="file" id="in-arq" accept=".csv,.txt,.xlsx,.xls"><span class="btn">Escolher arquivo</span><span class="note">CSV ou Excel, até 20 mil linhas</span></label></div>`;
   const opts = sel => `<option value="">—</option>` + imp.cab.map((c, k) => `<option value="${k}"${sel === k ? " selected" : ""}>${esc(c || "Coluna " + (k + 1))}</option>`).join("");
@@ -750,7 +810,7 @@ function ligar(){
   const ep = $("#in-editprog"); if(ep) ep.onclick = () => { e.editProg = true; render(box); };
   box.querySelectorAll("[data-inprogcancela]").forEach(b => b.onclick = () => { e.editProg = false; render(box); });
   const cpo = $("#in-copiaportal"); if(cpo) cpo.onclick = async () => { try{ await navigator.clipboard.writeText(linkPortal()); cpo.textContent = "Link copiado"; }catch(err){ cpo.textContent = "Não foi possível copiar"; } setTimeout(() => { if(cpo.isConnected) cpo.textContent = "Copiar link do portal"; }, 2500); };
-  ligarFin($); ligarShop($);
+  ligarFin($); ligarShop($); ligarNuvem($);
   const cl = $("#in-copialink"); if(cl) cl.onclick = async () => { try{ await navigator.clipboard.writeText(linkPagina()); cl.textContent = "Link copiado"; }catch(err){ cl.textContent = "Não foi possível copiar"; } setTimeout(() => { if(cl.isConnected) cl.textContent = "Copiar link da página"; }, 2500); };
   const co = $("#in-cobrar"); if(co) co.onclick = async () => {
     const c = e.camp.find(x => x.id === e.campSel), dev = participantes(c).map(i => ({i, ...entrega(c, i)})).filter(x => x.sit === "pendente" || x.sit === "nao");
@@ -761,7 +821,7 @@ function ligar(){
 }
 
 // troca de subpágina pelo menu lateral (ui3 muda html[data-insec])
-new MutationObserver(() => { if(box && box.isConnected && !box.closest("[hidden]")){ if(!pelaTela) Object.assign(E(), {editInf: null, editCamp: null, campSel: null, confirma: null, msg: null, editProg: false, finConfirma: null, shopMsg: null, shopTroca: false, shopConf: false}); pelaTela = false; render(box); } }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-insec"]});
+new MutationObserver(() => { if(box && box.isConnected && !box.closest("[hidden]")){ if(!pelaTela) Object.assign(E(), {editInf: null, editCamp: null, campSel: null, confirma: null, msg: null, editProg: false, finConfirma: null, shopMsg: null, shopTroca: false, shopConf: false, nuvemMsg: null, nuvemConf: false}); pelaTela = false; render(box); } }).observe(document.documentElement, {attributes: true, attributeFilter: ["data-insec"]});
 
 return {render, limpar: () => { box = null; }, recarregar: () => carregar(true)};
 };

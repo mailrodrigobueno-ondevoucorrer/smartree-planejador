@@ -120,3 +120,7 @@
 .in-shopform{display:flex;gap:8px;flex-wrap:wrap}
 .in-shopform input{flex:1 1 260px;min-width:0;max-width:420px}
 .in-imp-min{margin:0 0 16px}
+.in-shop-ic.nv{background:#2C3EB8}
+.in-lojas{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.in-loja{border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.in-loja b{font-size:15px}

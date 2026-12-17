@@ -1,6 +1,6 @@
 {
   // SmarTree · integração com a Shopify (vendas por cupom). Segredos no painel da Cloudflare:
-  // SHOPIFY_ID (Client ID), SHOPIFY_SECRET (Client secret) e SB_SECRET (chave secreta do Supabase).
+  // SHOPIFY_ID (Client ID), SHOPIFY_SECRET (Client secret), SB_SECRET (chave secreta do Supabase) e NUVEM_SECRET (Client Secret do app Nuvemshop).
   "name": "smartree-shopify",
   "main": "src/index.js",
   "compatibility_date": "2025-09-01",
@@ -9,7 +9,9 @@
   "vars": {
     "SB_URL": "https://gxjnomqlekryssubmeyf.supabase.co",
     "SB_KEY": "sb_publishable_CvIbFbMojwmPrrxGiuLAbQ_pfSgU4NO",
-    "BASE": "https://shopify.smartree.com.br"
+    "BASE": "https://shopify.smartree.com.br",
+    "BASE_INTEGRA": "https://integra.smartree.com.br",
+    "NUVEM_ID": "59746"
   },
   "observability": { "enabled": true }
 }
