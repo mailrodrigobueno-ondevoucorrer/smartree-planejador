@@ -20,7 +20,7 @@ const pagina = (titulo, texto, ok = true) => new Response(`<!doctype html><html 
 <style>body{margin:0;background:#F6F7F9;color:#14181F;font:16px/1.55 system-ui,-apple-system,Roboto,Arial,sans-serif;display:grid;place-items:center;min-height:100vh;padding:24px;box-sizing:border-box}
 main{max-width:460px;background:#fff;border:1px solid #E3E6EB;border-radius:16px;padding:32px 28px;text-align:center}.ic{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;margin:0 auto 16px;font-size:26px;font-weight:700;background:${ok ? "#E3F3EA;color:#1E7A46" : "#FBEAEC;color:#B4313B"}}
 h1{font-size:22px;margin:0 0 8px}p{margin:0;color:#5B6472}small{display:block;margin-top:20px;color:#8A93A0;font-size:12px}</style></head>
-<body><main><div class="ic">${ok ? "✓" : "!"}</div><h1>${esc(titulo)}</h1><p>${esc(texto)}</p><small>SmarTree · integração com a Shopify</small></main></body></html>`, { status: ok ? 200 : 400, headers: { "content-type": "text/html; charset=utf-8" } });
+<body><main><div class="ic">${ok ? "✓" : "!"}</div><h1>${esc(titulo)}</h1><p>${esc(texto)}</p><small>SmarTree · integrações</small></main></body></html>`, { status: ok ? 200 : 400, headers: { "content-type": "text/html; charset=utf-8" } });
 
 async function hmacHex(chave, msg) {
   const k = await crypto.subtle.importKey("raw", enc.encode(chave), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
