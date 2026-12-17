@@ -4,7 +4,7 @@
   "name": "smartree-shopify",
   "main": "src/index.js",
   "compatibility_date": "2025-09-01",
-  "routes": [{ "pattern": "shopify.smartree.com.br", "custom_domain": true }],
+  "routes": [{ "pattern": "shopify.smartree.com.br", "custom_domain": true }, { "pattern": "integra.smartree.com.br", "custom_domain": true }],
   "triggers": { "crons": ["17 9 * * *"] },
   "vars": {
     "SB_URL": "https://gxjnomqlekryssubmeyf.supabase.co",

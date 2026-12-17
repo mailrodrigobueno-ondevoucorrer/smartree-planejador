@@ -209,13 +209,16 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), o = req.headers.get("Origin");
     try {
-      if (!env.SHOPIFY_ID || !env.SHOPIFY_SECRET || !env.SB_SECRET) return pagina("Integração em configuração", "Faltam os segredos do serviço (SHOPIFY_ID, SHOPIFY_SECRET e SB_SECRET).", false);
+      if (!url.pathname.startsWith("/nuvemshop/") && (!env.SHOPIFY_ID || !env.SHOPIFY_SECRET || !env.SB_SECRET)) return pagina("Integração em configuração", "Faltam os segredos do serviço (SHOPIFY_ID, SHOPIFY_SECRET e SB_SECRET).", false);
       if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(o) });
       if (url.pathname === "/" && req.method === "GET") return await instalar(env, url);
       if (url.pathname === "/callback" && req.method === "GET") return await retorno(env, url, ctx);
       if (url.pathname === "/webhooks" && req.method === "POST") return await webhook(env, req, ctx);
       if (url.pathname === "/sincronizar" && req.method === "POST") return await sincronizarAgora(env, req, ctx);
       if (url.pathname === "/saude") return json({ ok: true, api: API });
+      // Nuvemshop (em construção): avisos de LGPD respondem ok; não guardamos dados de compradores
+      if (url.pathname.startsWith("/nuvemshop/lgpd/")) return new Response("ok");
+      if (url.pathname === "/nuvemshop/retorno") return pagina("Integração em configuração", "A conexão da Nuvemshop com a SmarTree estará disponível em breve.", false);
       return new Response("Não encontrado", { status: 404 });
     } catch (e) {
       console.error(e);
