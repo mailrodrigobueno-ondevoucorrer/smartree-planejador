@@ -9,7 +9,7 @@ const MESES = ["janeiro","fevereiro","março","abril","maio","junho","julho","ag
 const MES3 = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
 const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
 const CAMPOS = ["condominioId","nome","solicitante","endereco","bairro","cidade","estado","telefone","email","problema","atendente","tecnico","dataServico","horario","atendimento","obs","dia","mes","validade"];
-const FLAGS = ["garantia","contrato","execucao"];
+const FLAGS = ["garantia","contrato","avulso","execucao"];
 const TIPOS = {
   os: {pre:"OS", nome:"Ordem de serviço", numrot:"Nº da OS", ini:"aberto", status:{aberto:"Aberto", resolvido:"Resolvido"}},
   orc: {pre:"ORC", nome:"Orçamento", numrot:"Nº do orçamento", ini:"enviado", status:{enviado:"Enviado", aprovado:"Aprovado", executado:"Executado"}}
@@ -122,7 +122,7 @@ function renderForm(){
         ${campo("dataServico", orc ? "Data da visita" : "Data do serviço",3,true,'type="date"')}${campo("horario","Horário",3,false,'type="time"')}
       </div></section>
       <section class="sv-bloco">${secHead(3, orc ? "Proposta" : "Atendimento")}<div class="sv-grade">
-        <div class="sv-f c6"><span class="lb">Tipo</span><div class="sv-chk"><label><input type="checkbox" id="sv-garantia"> Garantia</label><label><input type="checkbox" id="sv-contrato"> Contrato</label>${orc ? "" : '<label><input type="checkbox" id="sv-execucao"> Em execução</label>'}</div></div>
+        ${orc ? "" : '<div class="sv-f c6"><span class="lb">Tipo</span><div class="sv-chk"><label><input type="checkbox" id="sv-garantia"> Garantia</label><label><input type="checkbox" id="sv-contrato"> Contrato</label><label><input type="checkbox" id="sv-avulso"> Avulso</label><label><input type="checkbox" id="sv-execucao"> Em execução</label></div></div>'}
         <div class="sv-f c6"><label for="sv-atendimento">${orc ? "Descrição do serviço proposto" : "Descrição do atendimento"}</label><textarea id="sv-atendimento" class="in" rows="7" maxlength="1000"></textarea><span class="sv-cont" data-cont="atendimento"></span></div>
         <div class="sv-f c6"><label for="sv-obs">Observações</label><textarea id="sv-obs" class="in" rows="4" maxlength="500"></textarea><span class="sv-cont" data-cont="obs"></span></div>
         ${orc ? "" : `<div class="sv-f c3" id="sv-valorbox"><label for="sv-valor">Valor do serviço (avulso)</label><input id="sv-valor" class="in" inputmode="numeric" placeholder="R$ 0,00"><span class="sv-condinfo">Entra na receita do mês. Em contrato, o valor já está no contrato.</span></div>`}
@@ -195,13 +195,13 @@ function ligaForm(){
       $f("condominioId").value = k.id; nomeEl.value = k.nome;
       [["solicitante","contato"],["email","email"],["endereco","endereco"],["bairro","bairro"],["cidade","cidade"],["telefone","telefone"]].forEach(([c, d]) => { if(k[d]) $f(c).value = k[d]; });
       if(k.estado) $f("estado").value = k.estado;
-      if($f("contrato")) $f("contrato").checked = !!k.contrato; if(e.mostraValor) e.mostraValor();
+      if($f("contrato")) $f("contrato").checked = !!k.contrato; if($f("avulso")) $f("avulso").checked = !k.contrato; if(e.mostraValor) e.mostraValor();
       botoes();
     } else if(!k && $f("condominioId").value){
       // saiu de um condomínio cadastrado: limpa só o que veio dele e não foi mexido
       const ant = e.conds.find(x => x.id === $f("condominioId").value); $f("condominioId").value = "";
       if(ant){ [["solicitante","contato"],["email","email"],["endereco","endereco"],["bairro","bairro"],["telefone","telefone"]].forEach(([c, d]) => { if(ant[d] && $f(c).value === ant[d]) $f(c).value = ""; });
-        if(ant.contrato && $f("contrato")) $f("contrato").checked = false; if(e.mostraValor) e.mostraValor(); botoes(); }
+        if(ant.contrato && $f("contrato")) $f("contrato").checked = false; if(!ant.contrato && $f("avulso")) $f("avulso").checked = false; if(e.mostraValor) e.mostraValor(); botoes(); }
     }
     infoCond();
   };
@@ -239,9 +239,12 @@ function ligaForm(){
   lista.addEventListener("mousedown", ev => ev.preventDefault());
   lista.addEventListener("click", ev => { const li = ev.target.closest("[role=option]"); if(li) escolher(+li.dataset.i); });
   nomeEl.addEventListener("blur", () => setTimeout(fechar, 120));
-  const vb = box.querySelector("#sv-valorbox"), cc = $f("contrato");
+  const vb = box.querySelector("#sv-valorbox"), cc = $f("contrato"), ca = $f("avulso");
   const mostraValor = () => { if(vb && cc) vb.hidden = cc.checked; };
-  if(cc) cc.addEventListener("change", mostraValor); mostraValor(); e.mostraValor = mostraValor;
+  // contrato e avulso: um ou outro
+  if(cc) cc.addEventListener("change", () => { if(cc.checked && ca) ca.checked = false; mostraValor(); });
+  if(ca) ca.addEventListener("change", () => { if(ca.checked && cc) cc.checked = false; mostraValor(); });
+  mostraValor(); e.mostraValor = mostraValor;
   $f("telefone").addEventListener("input", ev => { const d = ev.target.value.replace(/\D/g, "").slice(0, 11); ev.target.value = d.length > 6 ? `(${d.slice(0,2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}` : d.length > 2 ? `(${d.slice(0,2)}) ${d.slice(2)}` : d; });
   $f("dia").addEventListener("input", ev => { ev.target.value = ev.target.value.replace(/\D/g, "").slice(0, 2); });
   if($f("valor")) $f("valor").addEventListener("input", ev => { valorC = +ev.target.value.replace(/\D/g, "").slice(0, 11) || 0; ev.target.value = valorC ? brl(valorC) : ""; botoes(); });
@@ -354,7 +357,7 @@ function gerarPdf(t, o){
   titulo("2. Agendamento");
   linha([["Atendente", o.atendente, 0, 55], ["Técnico responsável", o.tecnico, 60, 60], [t === "orc" ? "Data da visita" : "Data do serviço", fmtData(o.dataServico), 125, 30], ["Horário", o.horario, 160, 20]]); y += 2;
   titulo(t === "orc" ? "3. Proposta" : "3. Atendimento");
-  linha([["Garantia", o.garantia ? "Sim" : "Não", 0, 30], ["Contrato", o.contrato ? "Sim" : "Não", 35, 30]].concat(t === "os" ? [["Em execução", o.execucao ? "Sim" : "Não", 70, 30]] : []));
+  if(t === "os") linha([["Garantia", o.garantia ? "Sim" : "Não", 0, 30], ["Contrato", o.contrato ? "Sim" : "Não", 35, 30], ["Avulso", o.avulso ? "Sim" : "Não", 70, 30], ["Em execução", o.execucao ? "Sim" : "Não", 105, 30]]);
   texto(t === "orc" ? "Descrição do serviço proposto" : "Descrição do atendimento", o.atendimento); texto("Observações", o.obs);
   if(t === "orc") linha([["Valor do orçamento", brl(+o.valorCentavos || 0), 0, 80], ["Validade da proposta", `${o.validade || 15} dias`, 90, 60]]);
   else if(!o.contrato && +o.valorCentavos) linha([["Valor do serviço", brl(+o.valorCentavos), 0, 80]]);
@@ -397,7 +400,7 @@ function corpoEmail(t, o, link){
   const secoes = [
     ["Cliente e problema", [[Tm().S, o.nome], ["Solicitante", o.solicitante], ["Endereço", o.endereco], ["Bairro", o.bairro], ["Cidade", o.cidade], ["Estado", o.estado], ["Telefone", o.telefone], ["E-mail do contratante", o.email], ["Descrição do problema", o.problema]]],
     ["Agendamento", [["Atendente", o.atendente], ["Técnico responsável", o.tecnico], [orc ? "Data da visita" : "Data do serviço", fmtData(o.dataServico)], ["Horário", o.horario]]],
-    [orc ? "Proposta" : "Atendimento", [["Garantia", sn(o.garantia)], ["Contrato", sn(o.contrato)], ...(orc ? [] : [["Em execução", sn(o.execucao)]]),
+    [orc ? "Proposta" : "Atendimento", [...(orc ? [] : [["Garantia", sn(o.garantia)], ["Contrato", sn(o.contrato)], ["Avulso", sn(o.avulso)], ["Em execução", sn(o.execucao)]]),
       [orc ? "Descrição do serviço proposto" : "Descrição do atendimento", o.atendimento], ["Observações", o.obs],
       ...(orc ? [["Valor do orçamento", brl(o.valorCentavos || 0)], ["Validade da proposta", o.validade ? `${o.validade} dias` : ""]] : !o.contrato && +o.valorCentavos ? [["Valor do serviço", brl(+o.valorCentavos)]] : [])]],
     [orc ? "Data" : "Data e assinaturas", [["Data do documento", dataDoc], ...(orc ? [] : [["Assinatura do técnico", assinou(o.assinTecnico, o.tecnico)], ["Assinatura do contratante", assinou(o.assinContratante, "")]])]]
