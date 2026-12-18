@@ -141,13 +141,13 @@ function renderForm(){
         <div><dt>${orc ? "Cópia por e-mail" : "Cópias por e-mail"}</dt><dd>${emailTxt}</dd></div>
       </dl>
       <button type="submit" class="btn primary sv-salvar" id="sv-b-salvar">${edit ? "Salvar alterações" : (orc ? "Salvar orçamento" : "Salvar ordem de serviço")}</button>
-      <div id="sv-msg">${e.msg ? `<div class="sv-aviso ${e.msg[1]}">${esc(e.msg[0])}${e.condNovo ? ` ${esc(e.condNovo)} foi cadastrad${Tm().o} em ${Tm().P}.` : ""}</div>` : ""}</div>
+      <div id="sv-msg">${e.msg ? `<div class="sv-aviso ${e.msg[1]}">${esc(e.msg[0])}${e.condNovo ? ` ${esc(e.condNovo)} foi cadastrad${Tm().o} em ${Tm().P}.` : ""}${e.condFalhou ? ` Não foi possível cadastrar ${esc(e.condFalhou)} em ${Tm().P} (sem permissão). Peça ao Master para cadastrar.` : ""}</div>` : ""}</div>
       <p class="note">${orc ? "Ao salvar, o PDF vai por e-mail para a empresa e para o contratante." : "Com as duas assinaturas, o PDF vai por e-mail para a empresa e para o contratante ao salvar."}</p>
       <div class="sv-rod"><span>Rodapé do documento</span>${esc(rodape())}</div>
     </aside>
     </form>
   </div>`;
-  e.msg = null; e.condNovo = null;
+  e.msg = null; e.condNovo = null; e.condFalhou = null;
   preenche(edit);
   ligaForm(); poeNav();
 }
@@ -295,7 +295,7 @@ async function cadastrarAvulso(){
   const d = {publisher_id: ctx.pubId(), nome, contato: v("solicitante"), telefone: v("telefone"), email: (v("email") || "").toLowerCase() || null, endereco: v("endereco"), bairro: v("bairro"), cidade: v("cidade"), estado: v("estado"), contrato: !!($f("contrato") && $f("contrato").checked), valor_centavos: 0};
   try{
     const r = await ctx.sb.from("servicos_condominios").insert(d).select().single();
-    if(r.error || !r.data) return;
+    if(r.error || !r.data){ e.condFalhou = nome; console.warn("cadastro automático do cliente falhou", r.error); return; }
     e.conds = e.conds.concat([r.data]).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     $f("condominioId").value = r.data.id; e.condNovo = r.data.nome;
   }catch(err){}
