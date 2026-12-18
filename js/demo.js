@@ -205,7 +205,7 @@
     perfis:[{id:USER.id, email:USER.email, nome:"Visitante", empresa:"Portal Exemplo", admin:false, criado_em:agora}],
     publishers:[{id:"demo", dados:PUB}],
     acessos:[{user_id:USER.id, publisher_id:"demo", perfil:"master", concedido_em:agora}],
-    propostas:[], convites:[], integracoes:[], ux_planos:[], servicos:[], servicos_config:[],
+    propostas:[], convites:[], integracoes:[], ux_planos:[], servicos:[], servicos_config:[], servicos_condominios:[],
     influ_influenciadores:IN.inf, influ_campanhas:IN.camp, influ_posts:IN.posts, influ_perfis:IN.perfis, influ_vendas:IN.vendas, influ_programa:IN.prog, influ_inscricoes:IN.inscr, influ_pagamentos:IN.pag,
     analise_bases:[{publisher_id:"demo", dados:gerarBI(), atualizado_em:agora}],
     social_bases:[{publisher_id:"demo", dados:gerarSocial(), atualizado_em:agora}]
@@ -226,7 +226,7 @@
       select(){ return api; }, eq(c, v){ filtros.push([c, v]); return api; }, order(c, o){ ordem = {c, asc: !o || o.ascending !== false}; return api; },
       async maybeSingle(){ return ok(linhas()[0] || null); }, async single(){ if(op === "update") executar(); return ok(linhas()[0] || null); }, limit(){ return api; },
       update(v){ op = "update"; valor = v; return api; }, delete(){ op = "delete"; return api; },
-      insert(o){ const lista = Array.isArray(o) ? o : [o]; for(const x of lista){ if(tab === "propostas" || tab === "servicos" || tab === "influ_influenciadores" || tab === "influ_campanhas"){ x.id = x.id || "demo-" + Math.random().toString(36).slice(2); x.criado_em = x.criado_em || new Date().toISOString(); } (DB[tab] = DB[tab] || []).push(x); }
+      insert(o){ const lista = Array.isArray(o) ? o : [o]; for(const x of lista){ if(tab === "propostas" || tab === "servicos" || tab === "influ_influenciadores" || tab === "influ_campanhas" || tab === "servicos_condominios"){ x.id = x.id || "demo-" + Math.random().toString(36).slice(2); x.criado_em = x.criado_em || new Date().toISOString(); } (DB[tab] = DB[tab] || []).push(x); }
         const res = ok(lista), enc = {select(){ return enc; }, async single(){ return ok(lista[0]); }, then(a, b){ return Promise.resolve(res).then(a, b); }}; return enc; },
       async upsert(o){ const chave = {publishers:"id", acessos:"user_id", analise_bases:"publisher_id", social_bases:"publisher_id", integracoes:"publisher_id", convites:"email", perfis:"id", servicos_config:"publisher_id", influ_vendas:"pedido", influ_programa:"publisher_id"}[tab] || "id"; const lista = Array.isArray(o) ? o : [o]; for(const x of lista){ DB[tab] = (DB[tab]||[]).filter(r => r[chave] !== x[chave]); DB[tab].push(x); } return ok(lista); },
       then(res, rej){ return Promise.resolve(executar()).then(res, rej); }

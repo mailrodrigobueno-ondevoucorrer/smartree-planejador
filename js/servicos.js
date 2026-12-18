@@ -8,7 +8,7 @@ const {esc} = ctx;
 const MESES = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
 const MES3 = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
 const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
-const CAMPOS = ["nome","solicitante","endereco","bairro","cidade","estado","telefone","email","problema","atendente","tecnico","dataServico","horario","atendimento","obs","dia","mes","validade"];
+const CAMPOS = ["condominioId","nome","solicitante","endereco","bairro","cidade","estado","telefone","email","problema","atendente","tecnico","dataServico","horario","atendimento","obs","dia","mes","validade"];
 const FLAGS = ["garantia","contrato","execucao"];
 const TIPOS = {
   os: {pre:"OS", nome:"Ordem de serviço", numrot:"Nº da OS", ini:"aberto", status:{aberto:"Aberto", resolvido:"Resolvido"}},
@@ -25,9 +25,9 @@ const ehMaster = () => ["admin","master"].includes(ctx.perfil());
 
 // estado por cliente
 const st = {};
-const E = () => { const pid = ctx.pubId(); if(!st[pid]) st[pid] = {dados:{os:[], orc:[]}, carregado:false, carregando:false, cfg:null, nomes:{}, editando:{os:null, orc:null}, filtro:"todas", busca:"", confirma:null, ano:null, msg:null}; return st[pid]; };
+const E = () => { const pid = ctx.pubId(); if(!st[pid]) st[pid] = {dados:{os:[], orc:[]}, carregado:false, carregando:false, cfg:null, conds:[], semConds:false, editCond:null, buscaCond:"", confCond:null, nomes:{}, editando:{os:null, orc:null}, filtro:"todas", busca:"", confirma:null, ano:null, msg:null}; return st[pid]; };
 let box = null, assin = {tecnico:null, contratante:null}, valorC = 0, tipo = "os";
-const secao = () => { const s = document.documentElement.dataset.svsec || "nova-os"; return ((s === "analises" || s === "config") && !ehMaster()) ? "nova-os" : s; };
+const secao = () => { const s = document.documentElement.dataset.svsec || "nova-os"; return (["analises","config","condominios"].includes(s) && !ehMaster()) ? "nova-os" : s; };
 
 /* ---------- dados ---------- */
 const deLinha = r => ({...(r.dados || {}), id: r.id, numero: r.numero, status: r.status, tipo: r.tipo, assinTecnico: r.assin_tecnico || "", assinContratante: r.assin_contratante || "", valorCentavos: +r.valor_centavos || 0, emailEnviado: !!r.email_enviado, criadoEm: r.criado_em, criadoPor: r.criado_por});
@@ -41,6 +41,8 @@ async function carregar(forcar){
   if(r.error){ e.erroCarga = true; }
   else { e.erroCarga = false; const linhas = (r.data || []).map(deLinha); e.dados.os = linhas.filter(x => x.tipo === "os"); e.dados.orc = linhas.filter(x => x.tipo === "orc"); }
   e.cfg = (c && !c.error && c.data && c.data[0]) || e.cfg || {};
+  // condomínios cadastrados (migração 024); sem a tabela, a OS segue com o campo livre
+  try{ const k = await ctx.sb.from("servicos_condominios").select("*").eq("publisher_id", pid).order("nome").limit(2000); e.semConds = !!k.error; e.conds = (!k.error && k.data) || []; }catch(err){ e.semConds = true; e.conds = []; }
   if(ehMaster() && ctx.sb && !e.nomesCarregados){ e.nomesCarregados = true; try{ const q = await ctx.sb.rpc("equipe_listar"); ((q.data && q.data.usuarios) || []).forEach(u => { e.nomes[u.id] = u.nome || u.email; }); }catch(err){} }
   if(box && ctx.pubId() === pid) render(box);
 }
@@ -52,17 +54,18 @@ function render(b){
   if(!e.carregado) carregar();
   aplicaMenu();
   const s = secao();
-  if(s === "analises" || s === "config") renderAnalises();
+  if(s === "condominios") renderConds();
+  else if(s === "analises" || s === "config") renderAnalises();
   else if(s.startsWith("lista")){ tipo = SECAO_TIPO[s]; renderLista(); }
   else { tipo = SECAO_TIPO[s] || "os"; renderForm(); }
 
 }
-const SECOES = [["nova-os","Nova OS"],["lista-os","Lista de OS"],["nova-orc","Novo orçamento"],["lista-orc","Orçamentos"],["analises","Análises"],["config","Configurações"]];
-const navHtml = () => `<nav class="sv-nav" aria-label="Seções">${SECOES.filter(([k]) => !["analises","config"].includes(k) || ehMaster()).map(([k, n]) => `<button type="button" data-svnav="${k}" aria-current="${secao() === k ? "page" : "false"}">${n}</button>`).join("")}</nav>`;
+const SECOES = [["nova-os","Nova OS"],["lista-os","Lista de OS"],["nova-orc","Novo orçamento"],["lista-orc","Orçamentos"],["condominios","Condomínios"],["analises","Análises"],["config","Configurações"]];
+const navHtml = () => `<nav class="sv-nav" aria-label="Seções">${SECOES.filter(([k]) => !["analises","config","condominios"].includes(k) || ehMaster()).map(([k, n]) => `<button type="button" data-svnav="${k}" aria-current="${secao() === k ? "page" : "false"}">${n}</button>`).join("")}</nav>`;
 function poeNav(){ const sv = box && box.querySelector(".sv"); if(sv && !sv.querySelector(".sv-nav")){ sv.insertAdjacentHTML("afterbegin", navHtml()); ligaNav(); } }
 function ligaNav(){ box.querySelectorAll("[data-svnav]").forEach(b => b.onclick = () => { document.documentElement.dataset.svsec = b.dataset.svnav; window.scrollTo(0, 0); }); }
 function aplicaMenu(){
-  document.querySelectorAll('.ui3-subs[data-de="servicos"] [data-sec="analises"], .ui3-subs[data-de="servicos"] [data-sec="config"]').forEach(b => b.hidden = !ehMaster());
+  document.querySelectorAll('.ui3-subs[data-de="servicos"] [data-sec="analises"], .ui3-subs[data-de="servicos"] [data-sec="config"], .ui3-subs[data-de="servicos"] [data-sec="condominios"]').forEach(b => b.hidden = !ehMaster());
 }
 const rodape = () => (E().cfg && E().cfg.rodape) || "Rua Joaquim Roseira, 107 · Jd. Novo Taboão · CEP 05749-290 · Tel: (11) 98507-7434";
 const cidadeDoc = () => (E().cfg && E().cfg.cidade) || "São Paulo";
@@ -88,7 +91,7 @@ function renderForm(){
     <form class="sv-lay" id="sv-form" novalidate autocomplete="off">
     <div class="panel sv-folha">
       <section class="sv-bloco">${secHead(1, "Cliente e problema", orc ? "Quem pediu o orçamento e o que precisa ser feito." : "Quem pediu o serviço e o que aconteceu.")}<div class="sv-grade">
-        ${campo("nome","Nome",4,true,'maxlength="120"')}${campo("solicitante","Solicitante",2,true,'maxlength="80"')}
+        <div class="sv-f c4 mfull"><label for="sv-nome">Condomínio / cliente <span class="ob">*</span></label><input id="sv-nome" class="in" maxlength="120" list="sv-conds" placeholder="${e.conds.length ? "Digite para buscar um condomínio cadastrado ou escreva o nome" : "Nome do condomínio ou cliente"}"><datalist id="sv-conds">${e.conds.filter(k => k.ativo !== false).map(k => `<option value="${esc(k.nome)}"></option>`).join("")}</datalist><input type="hidden" id="sv-condominioId"><span class="sv-condinfo" id="sv-condinfo"></span></div>${campo("solicitante","Solicitante",2,true,'maxlength="80"')}
         ${campo("endereco","Endereço",4,true,'maxlength="160"')}${campo("bairro","Bairro",2,false,'maxlength="80"')}
         ${campo("cidade","Cidade",3,false,'maxlength="80"')}
         <div class="sv-f c1"><label for="sv-estado">Estado</label><select id="sv-estado" class="in">${UFS.map(u => `<option>${u}</option>`).join("")}</select></div>
@@ -158,6 +161,31 @@ function botoes(){
 function ligaForm(){
   const e = E();
   ["problema","atendimento","obs"].forEach(id => $f(id).addEventListener("input", contadores));
+  // condomínio cadastrado: ao escolher, preenche os dados; nome novo = cliente avulso, campos livres
+  const nomeEl = $f("nome"), acharCond = v => e.conds.find(k => k.ativo !== false && k.nome.trim().toLowerCase() === String(v || "").trim().toLowerCase());
+  const infoCond = () => {
+    const k = $f("condominioId").value && e.conds.find(x => x.id === $f("condominioId").value), info = $f("condinfo");
+    if(!info) return;
+    info.className = "sv-condinfo" + (k ? " ok" : nomeEl.value.trim() ? " av" : "");
+    info.textContent = k ? `Condomínio cadastrado · ${k.contrato ? "Contrato" + (ehMaster() && +k.valor_centavos ? ` de ${brl(+k.valor_centavos)} por mês` : "") : "Avulso"}` : nomeEl.value.trim() && e.conds.length ? "Não cadastrado: preencha os dados do cliente avulso" : "";
+  };
+  const aplicaCond = () => {
+    const k = acharCond(nomeEl.value);
+    if(k && $f("condominioId").value !== k.id){
+      $f("condominioId").value = k.id; nomeEl.value = k.nome;
+      [["solicitante","contato"],["email","email"],["endereco","endereco"],["bairro","bairro"],["cidade","cidade"],["telefone","telefone"]].forEach(([c, d]) => { if(k[d]) $f(c).value = k[d]; });
+      if(k.estado) $f("estado").value = k.estado;
+      if($f("contrato")) $f("contrato").checked = !!k.contrato;
+      botoes();
+    } else if(!k && $f("condominioId").value){
+      // saiu de um condomínio cadastrado: limpa só o que veio dele e não foi mexido
+      const ant = e.conds.find(x => x.id === $f("condominioId").value); $f("condominioId").value = "";
+      if(ant){ [["solicitante","contato"],["email","email"],["endereco","endereco"],["bairro","bairro"],["telefone","telefone"]].forEach(([c, d]) => { if(ant[d] && $f(c).value === ant[d]) $f(c).value = ""; });
+        if(ant.contrato && $f("contrato")) $f("contrato").checked = false; botoes(); }
+    }
+    infoCond();
+  };
+  nomeEl.addEventListener("input", aplicaCond); nomeEl.addEventListener("change", aplicaCond); infoCond();
   $f("telefone").addEventListener("input", ev => { const d = ev.target.value.replace(/\D/g, "").slice(0, 11); ev.target.value = d.length > 6 ? `(${d.slice(0,2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}` : d.length > 2 ? `(${d.slice(0,2)}) ${d.slice(2)}` : d; });
   $f("dia").addEventListener("input", ev => { ev.target.value = ev.target.value.replace(/\D/g, "").slice(0, 2); });
   if($f("valor")) $f("valor").addEventListener("input", ev => { valorC = +ev.target.value.replace(/\D/g, "").slice(0, 11) || 0; ev.target.value = valorC ? brl(valorC) : ""; botoes(); });
@@ -407,6 +435,79 @@ function porMes(t, ano){
   E().dados[t].forEach(o => { const a = abertura(o); if(a.ano !== ano) return; const s = o.status, r = m[a.mes];
     if(t === "os"){ r[0]++; if(s === "resolvido") r[1]++; else r[2]++; } else { r[0]++; if(s === "aprovado" || s === "executado") r[1]++; if(s === "executado") r[2]++; } });
   return m;
+}
+/* ---------- condomínios (só Master; migração 024) ---------- */
+function renderConds(){
+  const e = E(), K = e.conds, ed = e.editCond === "novo" ? {} : e.editCond ? K.find(k => k.id === e.editCond) : null;
+  const q = e.buscaCond.trim().toLowerCase(), vis = K.filter(k => !q || [k.nome, k.contato, k.bairro, k.cidade, k.email].join(" ").toLowerCase().includes(q));
+  const contratos = K.filter(k => k.ativo !== false && k.contrato), mensal = contratos.reduce((a, k) => a + (+k.valor_centavos || 0), 0);
+  const msg = e.msg ? `<div class="sv-aviso ${e.msg[1]}">${esc(e.msg[0])}</div>` : ""; e.msg = null;
+  if(e.semConds){ box.innerHTML = `<div class="sv"><div class="result-head sv-head"><div class="sv-tit"><h2>Condomínios</h2></div></div><div class="sv-aviso bad">O cadastro de condomínios ainda não está ativo no banco.${ctx.admin() ? " Rode a migração 024_servicos_condominios.sql no Supabase." : " Fale com a SmarTree."}</div></div>`; poeNav(); return; }
+  const form = ed ? `<form class="panel sv-folha sv-cfg" id="sv-kform" novalidate autocomplete="off">
+      <section class="sv-bloco">${secHead(1, ed.id ? "Editar condomínio" : "Novo condomínio", "Esses dados preenchem a OS e o orçamento quando o condomínio é escolhido.")}<div class="sv-grade">
+        <div class="sv-f c4 mfull"><label for="sv-k-nome">Nome do condomínio <span class="ob">*</span></label><input id="sv-k-nome" class="in" maxlength="120" value="${esc(ed.nome || "")}"></div>
+        <div class="sv-f c2 mfull"><label for="sv-k-contato">Contato (síndico ou zelador)</label><input id="sv-k-contato" class="in" maxlength="80" value="${esc(ed.contato || "")}"></div>
+        <div class="sv-f c2 mfull"><label for="sv-k-telefone">Telefone</label><input id="sv-k-telefone" class="in" inputmode="tel" maxlength="16" value="${esc(ed.telefone || "")}" placeholder="(11) 91234-5678"></div>
+        <div class="sv-f c4 mfull"><label for="sv-k-email">E-mail</label><input id="sv-k-email" class="in" type="email" maxlength="120" value="${esc(ed.email || "")}" placeholder="Recebe a cópia da OS"></div>
+        <div class="sv-f c4 mfull"><label for="sv-k-endereco">Endereço</label><input id="sv-k-endereco" class="in" maxlength="160" value="${esc(ed.endereco || "")}"></div>
+        <div class="sv-f c2 mfull"><label for="sv-k-bairro">Bairro</label><input id="sv-k-bairro" class="in" maxlength="80" value="${esc(ed.bairro || "")}"></div>
+        <div class="sv-f c3 mfull"><label for="sv-k-cidade">Cidade</label><input id="sv-k-cidade" class="in" maxlength="80" value="${esc(ed.cidade || cidadeDoc())}"></div>
+        <div class="sv-f c1"><label for="sv-k-estado">Estado</label><select id="sv-k-estado" class="in">${UFS.map(u => `<option${u === (ed.estado || "SP") ? " selected" : ""}>${u}</option>`).join("")}</select></div>
+        <div class="sv-f c2 mfull"><span class="lb">Tipo de cliente</span><div class="sv-seg" role="group"><button type="button" data-ktipo="contrato" aria-pressed="${!!ed.contrato}">Contrato</button><button type="button" data-ktipo="avulso" aria-pressed="${!ed.contrato}">Avulso</button></div></div>
+        <div class="sv-f c3 mfull" id="sv-k-valorbox"${ed.contrato ? "" : " hidden"}><label for="sv-k-valor">Valor do contrato (por mês)</label><input id="sv-k-valor" class="in" inputmode="numeric" value="${+ed.valor_centavos ? brl(+ed.valor_centavos) : ""}" placeholder="R$ 0,00"></div>
+        <div class="sv-f c6"><label for="sv-k-obs">Observações</label><input id="sv-k-obs" class="in" maxlength="300" value="${esc(ed.obs || "")}" placeholder="Ex.: portaria 24h, falar com o zelador"></div>
+        ${ed.id ? `<div class="sv-f c6"><label class="sv-chk1"><input type="checkbox" id="sv-k-ativo"${ed.ativo !== false ? " checked" : ""}> Ativo (aparece na busca da OS)</label></div>` : ""}
+      </div></section>
+      <div class="sv-cfg-acoes"><button class="btn primary" type="submit">${ed.id ? "Salvar alterações" : "Cadastrar condomínio"}</button><button class="btn" type="button" id="sv-k-canc">Cancelar</button>
+        ${ed.id ? (e.confCond === ed.id ? `<button class="btn danger" type="button" id="sv-k-exc" data-ok="1">Confirmar exclusão</button>` : `<button class="btn sv-excluir" type="button" id="sv-k-exc">Excluir</button>`) : ""}<div id="sv-k-msg"></div></div>
+    </form>` : "";
+  box.innerHTML = `<div class="sv">
+    <div class="result-head sv-head"><div class="sv-tit"><h2>Condomínios</h2><p class="note">Clientes cadastrados para preencher a OS e o orçamento automaticamente. Só o Master vê esta tela.</p></div>
+      <div class="actions">${ed ? "" : `<button type="button" class="btn primary" id="sv-k-novo">Novo condomínio</button>`}</div></div>
+    ${msg}
+    <div class="cards"><div class="card"><span class="k">Cadastrados</span><span class="v">${K.filter(k => k.ativo !== false).length}</span></div><div class="card"><span class="k">Com contrato</span><span class="v">${contratos.length}</span></div><div class="card"><span class="k">Contratos por mês</span><span class="v">${brl(mensal)}</span></div></div>
+    ${form}
+    <div class="panel section"><div class="sv-lista-h"><input id="sv-k-busca" class="in" type="search" placeholder="Buscar por nome, contato ou bairro" value="${esc(e.buscaCond)}" aria-label="Buscar condomínio"></div>
+    ${!K.length ? `<p class="note sv-vazio">Nenhum condomínio cadastrado ainda. Cadastre os clientes de contrato e os avulsos que se repetem.</p>`
+      : `<div class="tablebox"><table class="sv-tab"><thead><tr><th>Condomínio</th><th>Contato</th><th>Endereço</th><th>Tipo</th><th class="num">Contrato/mês</th><th></th></tr></thead><tbody>
+      ${vis.map(k => `<tr${k.ativo === false ? ' class="sv-inativo"' : ""}><td data-l="Condomínio" class="sv-cli"><b>${esc(k.nome)}</b>${k.ativo === false ? "<small>Inativo</small>" : ""}</td>
+        <td data-l="Contato">${esc(k.contato || "—")}${k.telefone || k.email ? `<small>${esc([k.telefone, k.email].filter(Boolean).join(" · "))}</small>` : ""}</td>
+        <td data-l="Endereço">${esc(k.endereco || "—")}${k.bairro || k.cidade ? `<small>${esc([k.bairro, k.cidade].filter(Boolean).join(" · "))}</small>` : ""}</td>
+        <td data-l="Tipo"><span class="chip ${k.contrato ? "ok" : ""}">${k.contrato ? "Contrato" : "Avulso"}</span></td>
+        <td data-l="Contrato/mês" class="num">${k.contrato && +k.valor_centavos ? brl(+k.valor_centavos) : "—"}</td>
+        <td class="sv-bt"><button type="button" class="btn sm" data-kedit="${esc(k.id)}">Editar</button></td></tr>`).join("") || `<tr><td colspan="6" class="note">Nenhum condomínio encontrado.</td></tr>`}
+      </tbody></table></div>`}</div>
+  </div>`;
+  poeNav();
+  const $ = sel => box.querySelector(sel);
+  const nv = $("#sv-k-novo"); if(nv) nv.onclick = () => { e.editCond = "novo"; e.confCond = null; renderConds(); setTimeout(() => { const i = $("#sv-k-nome"); if(i) i.focus(); }, 30); };
+  box.querySelectorAll("[data-kedit]").forEach(b => b.onclick = () => { e.editCond = b.dataset.kedit; e.confCond = null; renderConds(); window.scrollTo(0, 0); });
+  const bu = $("#sv-k-busca"); if(bu) bu.oninput = () => { e.buscaCond = bu.value; const pos = bu.selectionStart; renderConds(); const n = $("#sv-k-busca"); n.focus(); try{ n.setSelectionRange(pos, pos); }catch(err){} };
+  const f = $("#sv-kform"); if(!f) return;
+  let contrato = !!ed.contrato, valor = +ed.valor_centavos || 0;
+  f.querySelectorAll("[data-ktipo]").forEach(b => b.onclick = () => { contrato = b.dataset.ktipo === "contrato"; f.querySelectorAll("[data-ktipo]").forEach(x => x.setAttribute("aria-pressed", x === b)); $("#sv-k-valorbox").hidden = !contrato; });
+  $("#sv-k-valor").oninput = ev => { valor = +ev.target.value.replace(/\D/g, "").slice(0, 11) || 0; ev.target.value = valor ? brl(valor) : ""; };
+  $("#sv-k-telefone").oninput = ev => { const d = ev.target.value.replace(/\D/g, "").slice(0, 11); ev.target.value = d.length > 6 ? `(${d.slice(0,2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}` : d.length > 2 ? `(${d.slice(0,2)}) ${d.slice(2)}` : d; };
+  $("#sv-k-canc").onclick = () => { e.editCond = null; e.confCond = null; renderConds(); };
+  const ex = $("#sv-k-exc"); if(ex) ex.onclick = async () => {
+    if(!ex.dataset.ok){ e.confCond = ed.id; renderConds(); return; }
+    const r = await ctx.sb.from("servicos_condominios").delete().eq("id", ed.id);
+    if(r.error){ $("#sv-k-msg").innerHTML = `<div class="sv-aviso bad">Não foi possível excluir agora.</div>`; return; }
+    e.conds = e.conds.filter(k => k.id !== ed.id); e.editCond = null; e.confCond = null; e.msg = [`${ed.nome} excluído. As OS antigas dele continuam com os dados que tinham.`, "ok"]; renderConds();
+  };
+  f.onsubmit = async ev => {
+    ev.preventDefault();
+    const v = id => ($("#sv-k-" + id).value || "").trim(), m = $("#sv-k-msg");
+    const d = {nome: v("nome"), contato: v("contato") || null, telefone: v("telefone") || null, email: v("email").toLowerCase() || null, endereco: v("endereco") || null, bairro: v("bairro") || null, cidade: v("cidade") || null, estado: v("estado"), contrato, valor_centavos: contrato ? valor : 0, obs: v("obs") || null, atualizado_em: new Date().toISOString()};
+    if($("#sv-k-ativo")) d.ativo = $("#sv-k-ativo").checked;
+    const erro = d.nome.length < 2 ? "Informe o nome do condomínio." : d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email) ? "Confira o e-mail." : K.some(k => k.id !== ed.id && k.nome.trim().toLowerCase() === d.nome.toLowerCase()) ? "Já existe um condomínio com esse nome." : "";
+    if(erro){ m.innerHTML = `<div class="sv-aviso bad">${esc(erro)}</div>`; return; }
+    const bt = f.querySelector('button[type="submit"]'); bt.disabled = true;
+    const r = ed.id ? await ctx.sb.from("servicos_condominios").update(d).eq("id", ed.id).select().single() : await ctx.sb.from("servicos_condominios").insert({...d, publisher_id: ctx.pubId()}).select().single();
+    if(r.error){ bt.disabled = false; m.innerHTML = `<div class="sv-aviso bad">${/duplicate|unique/i.test(r.error.message || "") ? "Já existe um condomínio com esse nome." : "Não foi possível salvar agora."}</div>`; return; }
+    e.conds = e.conds.filter(k => k.id !== r.data.id).concat([r.data]).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    e.editCond = null; e.msg = [ed.id ? "Condomínio atualizado." : `${d.nome} cadastrado. Já aparece na busca da OS e do orçamento.`, "ok"]; renderConds();
+  };
 }
 function renderAnalises(){
   const e = E(), anos = new Set([hoje().d.getFullYear()]);
