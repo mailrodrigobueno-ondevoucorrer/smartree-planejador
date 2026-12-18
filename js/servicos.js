@@ -122,13 +122,13 @@ function renderForm(){
         <div><dt>${orc ? "Cópia por e-mail" : "Cópias por e-mail"}</dt><dd>${emailTxt}</dd></div>
       </dl>
       <button type="submit" class="btn primary sv-salvar" id="sv-b-salvar">${edit ? "Salvar alterações" : (orc ? "Salvar orçamento" : "Salvar ordem de serviço")}</button>
-      <div id="sv-msg">${e.msg ? `<div class="sv-aviso ${e.msg[1]}">${esc(e.msg[0])}</div>` : ""}</div>
+      <div id="sv-msg">${e.msg ? `<div class="sv-aviso ${e.msg[1]}">${esc(e.msg[0])}${e.condNovo ? ` ${esc(e.condNovo)} foi cadastrado em Condomínios.` : ""}</div>` : ""}</div>
       <p class="note">${orc ? "Ao salvar, o PDF vai por e-mail para a empresa e para o contratante." : "Com as duas assinaturas, o PDF vai por e-mail para a empresa e para o contratante ao salvar."}</p>
       <div class="sv-rod"><span>Rodapé do documento</span>${esc(rodape())}</div>
     </aside>
     </form>
   </div>`;
-  e.msg = null;
+  e.msg = null; e.condNovo = null;
   preenche(edit);
   ligaForm(); poeNav();
 }
@@ -264,9 +264,24 @@ function valida(){
   return !primeiro;
 }
 const msg = (txt, cls) => { const m = box.querySelector("#sv-msg"); if(m) m.innerHTML = `<div class="sv-aviso ${cls}">${esc(txt)}</div>`; };
+// cliente avulso (não cadastrado) entra sozinho em Condomínios ao salvar a OS ou o orçamento
+async function cadastrarAvulso(){
+  const e = E(), nome = ($f("nome").value || "").trim();
+  if(e.semConds || $f("condominioId").value || nome.length < 2) return;
+  if(e.conds.some(k => k.nome.trim().toLowerCase() === nome.toLowerCase())) return;
+  const v = c => ($f(c) && $f(c).value || "").trim() || null;
+  const d = {publisher_id: ctx.pubId(), nome, contato: v("solicitante"), telefone: v("telefone"), email: (v("email") || "").toLowerCase() || null, endereco: v("endereco"), bairro: v("bairro"), cidade: v("cidade"), estado: v("estado"), contrato: !!($f("contrato") && $f("contrato").checked), valor_centavos: 0};
+  try{
+    const r = await ctx.sb.from("servicos_condominios").insert(d).select().single();
+    if(r.error || !r.data) return;
+    e.conds = e.conds.concat([r.data]).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    $f("condominioId").value = r.data.id; e.condNovo = r.data.nome;
+  }catch(err){}
+}
 async function salvar(ev){
   ev.preventDefault();
   if(!valida()){ msg("Preencha os campos marcados em vermelho.", "bad"); return; }
+  await cadastrarAvulso();
   const e = E(), t = tipo, pid = ctx.pubId(), o = lerForm(), linha = paraLinha(t, o), b = $f("b-salvar"); b.disabled = true;
   try{
     if(e.editando[t]){
