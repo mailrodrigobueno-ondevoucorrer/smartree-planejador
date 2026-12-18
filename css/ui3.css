@@ -50,3 +50,29 @@
   html.ui3[data-ansec="blocos"] #view-analise .sl-sec:not([data-ansec="blocos"]),
   html.ui3[data-ansec="pisos"] #view-analise .sl-sec:not([data-ansec="pisos"]){display:none}
 }
+/* menu lateral na cor da empresa (opção C) */
+@media (min-width:1000px){
+  .ui3 header.top{background:var(--side-bg,#1C3F6E);border-right:0;color:#fff;
+    --side-txt:rgba(255,255,255,.88);--side-fraco:rgba(255,255,255,.62);--side-hover:rgba(255,255,255,.12);--side-linha:rgba(255,255,255,.18)}
+  .ui3 .brand{background:#fff;border-radius:12px;padding:14px 12px;border-bottom:0;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  .ui3 .ui3-grp{text-transform:uppercase;letter-spacing:.08em;font-size:10.5px;color:var(--side-fraco);padding-top:16px}
+  .ui3 nav.tabs button{color:var(--side-txt);background:none}
+  .ui3 nav.tabs button svg{color:inherit}
+  .ui3 nav.tabs button:hover{background:var(--side-hover);color:#fff}
+  .ui3 nav.tabs button[aria-selected="true"]{background:#fff;color:var(--accent-strong);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+  .ui3 nav.tabs .count{color:inherit;opacity:.8}
+  .ui3 .ui3-subs{border-left-color:var(--side-linha)}
+  .ui3 .ui3-sub{color:var(--side-fraco)}
+  .ui3 .ui3-sub:hover{background:var(--side-hover);color:#fff}
+  .ui3 .ui3-sub[aria-current="page"]{background:rgba(255,255,255,.18);color:#fff;font-weight:600}
+  .ui3 .pubpick select{background:rgba(255,255,255,.12);color:#fff;border-color:var(--side-linha)}
+  .ui3 .pubpick select option{color:#14181F;background:#fff}
+  .ui3 .userchip{border-top-color:var(--side-linha);color:var(--side-fraco)}
+  .ui3 .userchip b{color:#fff}
+  .ui3 .userchip .btn,.ui3 .userchip select{background:rgba(255,255,255,.12);color:#fff;border:1px solid var(--side-linha)}
+  .ui3 .userchip .btn:hover{background:rgba(255,255,255,.22)}
+  .ui3 .userchip select option{color:#14181F;background:#fff}
+  .ui3 header.top :focus-visible{outline:2px solid #fff;outline-offset:2px}
+  .ui3 header.top::-webkit-scrollbar{width:8px}
+  .ui3 header.top::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:8px}
+}

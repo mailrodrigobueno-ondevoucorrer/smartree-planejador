@@ -59,6 +59,9 @@ function aplicarMarca(pub){
   const r = document.documentElement.style;
   r.setProperty("--accent", pl.accent); r.setProperty("--accent-strong", pl.strong); r.setProperty("--accent-soft", pl.soft);
   r.setProperty("--accent-ink", pl.ink); r.setProperty("--sunken", pl.sunken); r.setProperty("--line", pl.line); r.setProperty("--muted", pl.muted);
+  // menu lateral na cor da empresa (escurecida até o texto branco ficar bem legível)
+  let lado = misturar(pl.strong, "#0B1220", 0.12); for(let t=0.2; t<=0.7 && contraste(lado,"#FFFFFF")<7; t+=0.08) lado = misturar(pl.strong, "#0B1220", t);
+  r.setProperty("--side-bg", lado);
   const img = $("#brand-logo"), txt = $("#brand-text");
   if(url){ img.src = url; img.alt = (pub && pub.nome) || ""; img.hidden = false; txt.hidden = true; img.onerror = () => { img.hidden = true; txt.hidden = false; }; }
   else { img.hidden = true; txt.hidden = false; }
