@@ -93,6 +93,35 @@
   const SECOES_AN = [["overview","Overview"],["potencial","Potencial de receita"],["desempenho","Desempenho"],["sazonalidade","Sazonalidade"],["blocos","Desempenho por blocos"],["pisos","Regras de preço"]];
   const SECOES_SV = [["nova-os","Nova OS"],["lista-os","Lista de OS"],["nova-orc","Novo orçamento"],["lista-orc","Lista de orçamentos"],["condominios","Condomínios"],["analises","Análises"],["config","Configurações"]];
   const SECOES_IN = [["visao","Visão geral"],["influ","Influenciadores"],["inscricoes","Inscrições"],["campanhas","Campanhas"],["vendas","Vendas por cupom"],["financeiro","Financeiro"]];
+  // ícones dos subitens do menu
+  const IC_SUB = {
+    mais: '<path d="M12 5v14M5 12h14"/>',
+    lista: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    docmais: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 18v-6M9 15h6"/>',
+    docs: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+    predio: '<path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M2 21h20M8 7h4M8 11h4M8 15h4"/>',
+    grafico: '<path d="M3 3v18h18M8 17v-5M13 17V8M18 17v-3"/>',
+    cfg: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+    painel: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+    alvo: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    tendencia: '<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',
+    calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+    blocos: '<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/>',
+    preco: '<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><path d="M7.5 7.5h.01"/>',
+    rivais: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+    raio: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    imagem: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/>',
+    pessoa: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    caixa: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.1L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1z"/>',
+    megafone: '<path d="M3 11v2a1 1 0 0 0 1 1h3l6 4V6L7 10H4a1 1 0 0 0-1 1zM17 8a5 5 0 0 1 0 8"/>',
+    carrinho: '<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>',
+    dinheiro: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>'
+  };
+  const IC_DE = {"analise:overview":"painel","analise:potencial":"alvo","analise:desempenho":"tendencia","analise:sazonalidade":"calendario","analise:blocos":"blocos","analise:pisos":"preco",
+    "social:overview":"painel","social:concorrentes":"rivais","social:performance":"raio","social:publicacoes":"imagem",
+    "servicos:nova-os":"mais","servicos:lista-os":"lista","servicos:nova-orc":"docmais","servicos:lista-orc":"docs","servicos:condominios":"predio","servicos:analises":"grafico","servicos:config":"cfg",
+    "influenciadores:visao":"painel","influenciadores:influ":"pessoa","influenciadores:inscricoes":"caixa","influenciadores:campanhas":"megafone","influenciadores:vendas":"carrinho","influenciadores:financeiro":"dinheiro"};
+  const icSub = (v, k) => { const d = IC_SUB[IC_DE[v + ":" + k]]; return d ? `<svg class="ui3-sic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>` : ""; };
   const SUBS = [["analise", "ansec", SECOES_AN], ["social", "slsec", SECOES_SL], ["servicos", "svsec", SECOES_SV], ["influenciadores", "insec", SECOES_IN]];
   const GRUPOS = [["Comercial", ["planejar","salvos"]], ["BI", ["analise"]], ["Social listening", ["social","influenciadores"]], ["UX", ["ux"]], ["Serviços", ["servicos"]], ["Gestão", ["equipe","publisher","usuarios"]]];
   const GRUPO_DE = {}; GRUPOS.forEach(([g, vs]) => vs.forEach(v => GRUPO_DE[v] = g));
@@ -113,7 +142,7 @@
       const tab = tabs && tabs.querySelector(`[data-view="${view}"]`);
       if(!tab) continue;
       let sub = tabs.querySelector(`.ui3-subs[data-de="${view}"]`);
-      if(!sub){ sub = document.createElement("div"); sub.className = "ui3-subs"; sub.dataset.de = view; sub.innerHTML = secoes.map(([k, n]) => `<button type="button" class="ui3-sub" data-sec="${k}">${n}</button>`).join(""); tab.after(sub);
+      if(!sub){ sub = document.createElement("div"); sub.className = "ui3-subs"; sub.dataset.de = view; sub.innerHTML = secoes.map(([k, n]) => `<button type="button" class="ui3-sub" data-sec="${k}">${icSub(view, k)}<span>${n}</span></button>`).join(""); tab.after(sub);
         sub.addEventListener("click", ev => { const b = ev.target.closest("[data-sec]"); if(!b) return; raiz.dataset[chave] = b.dataset.sec; const E2 = window.SMARTREE_ESTADO || {}; if(E2.view !== view) tab.click(); else ui3(); window.scrollTo(0, 0); }); }
       sub.hidden = !ligado || tab.hidden;
       sub.querySelectorAll(".ui3-sub").forEach(b => { const on = E.view === view && b.dataset.sec === raiz.dataset[chave]; b.setAttribute("aria-current", on ? "page" : "false"); });

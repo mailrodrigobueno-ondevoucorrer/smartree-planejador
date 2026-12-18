@@ -75,3 +75,9 @@
   .ui3 header.top::-webkit-scrollbar{width:8px}
   .ui3 header.top::-webkit-scrollbar-thumb{background:var(--side-linha);border-radius:8px}
 }
+@media (min-width:1000px){
+  .ui3 .ui3-subs{border-left:0;margin-left:8px;padding-left:0}
+  .ui3 .ui3-sub{display:flex;align-items:center;gap:10px}
+  .ui3 .ui3-sic{flex:none;margin-left:4px;opacity:.75}
+  .ui3 .ui3-sub[aria-current="page"] .ui3-sic,.ui3 .ui3-sub:hover .ui3-sic{opacity:1}
+}
