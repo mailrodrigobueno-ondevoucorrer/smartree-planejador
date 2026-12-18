@@ -31,7 +31,7 @@ const secao = () => { const s = document.documentElement.dataset.svsec || "nova-
 
 /* ---------- dados ---------- */
 const deLinha = r => ({...(r.dados || {}), id: r.id, numero: r.numero, status: r.status, tipo: r.tipo, assinTecnico: r.assin_tecnico || "", assinContratante: r.assin_contratante || "", valorCentavos: +r.valor_centavos || 0, emailEnviado: !!r.email_enviado, criadoEm: r.criado_em, criadoPor: r.criado_por});
-const paraLinha = (t, o) => { const dados = {}; CAMPOS.forEach(c => { dados[c] = o[c] ?? ""; }); FLAGS.forEach(f => { dados[f] = !!o[f]; }); dados.ano = o.ano; return {dados, assin_tecnico: t === "os" ? (o.assinTecnico || null) : null, assin_contratante: t === "os" ? (o.assinContratante || null) : null, valor_centavos: t === "orc" ? (o.valorCentavos || 0) : 0}; };
+const paraLinha = (t, o) => { const dados = {}; CAMPOS.forEach(c => { dados[c] = o[c] ?? ""; }); FLAGS.forEach(f => { dados[f] = !!o[f]; }); dados.ano = o.ano; return {dados, assin_tecnico: t === "os" ? (o.assinTecnico || null) : null, assin_contratante: t === "os" ? (o.assinContratante || null) : null, valor_centavos: t === "orc" || !o.contrato ? (o.valorCentavos || 0) : 0}; };
 async function carregar(forcar){
   const e = E(), pid = ctx.pubId();
   if(!ctx.sb || e.carregando || (e.carregado && !forcar)) return;
@@ -107,6 +107,7 @@ function renderForm(){
         <div class="sv-f c6"><span class="lb">Tipo</span><div class="sv-chk"><label><input type="checkbox" id="sv-garantia"> Garantia</label><label><input type="checkbox" id="sv-contrato"> Contrato</label>${orc ? "" : '<label><input type="checkbox" id="sv-execucao"> Em execução</label>'}</div></div>
         <div class="sv-f c6"><label for="sv-atendimento">${orc ? "Descrição do serviço proposto" : "Descrição do atendimento"}</label><textarea id="sv-atendimento" class="in" rows="7" maxlength="1000"></textarea><span class="sv-cont" data-cont="atendimento"></span></div>
         <div class="sv-f c6"><label for="sv-obs">Observações</label><textarea id="sv-obs" class="in" rows="4" maxlength="500"></textarea><span class="sv-cont" data-cont="obs"></span></div>
+        ${orc ? "" : `<div class="sv-f c3" id="sv-valorbox"><label for="sv-valor">Valor do serviço (avulso)</label><input id="sv-valor" class="in" inputmode="numeric" placeholder="R$ 0,00"><span class="sv-condinfo">Entra na receita do mês. Em contrato, o valor já está no contrato.</span></div>`}
         ${orc ? `<div class="sv-f c3"><label for="sv-valor">Valor do orçamento <span class="ob">*</span></label><input id="sv-valor" class="in" inputmode="numeric" placeholder="R$ 0,00"></div>
         <div class="sv-f c3"><label for="sv-validade">Validade da proposta</label><select id="sv-validade" class="in"><option value="7">7 dias</option><option value="15">15 dias</option><option value="30">30 dias</option></select></div>` : ""}
       </div></section>
@@ -176,13 +177,13 @@ function ligaForm(){
       $f("condominioId").value = k.id; nomeEl.value = k.nome;
       [["solicitante","contato"],["email","email"],["endereco","endereco"],["bairro","bairro"],["cidade","cidade"],["telefone","telefone"]].forEach(([c, d]) => { if(k[d]) $f(c).value = k[d]; });
       if(k.estado) $f("estado").value = k.estado;
-      if($f("contrato")) $f("contrato").checked = !!k.contrato;
+      if($f("contrato")) $f("contrato").checked = !!k.contrato; if(e.mostraValor) e.mostraValor();
       botoes();
     } else if(!k && $f("condominioId").value){
       // saiu de um condomínio cadastrado: limpa só o que veio dele e não foi mexido
       const ant = e.conds.find(x => x.id === $f("condominioId").value); $f("condominioId").value = "";
       if(ant){ [["solicitante","contato"],["email","email"],["endereco","endereco"],["bairro","bairro"],["telefone","telefone"]].forEach(([c, d]) => { if(ant[d] && $f(c).value === ant[d]) $f(c).value = ""; });
-        if(ant.contrato && $f("contrato")) $f("contrato").checked = false; botoes(); }
+        if(ant.contrato && $f("contrato")) $f("contrato").checked = false; if(e.mostraValor) e.mostraValor(); botoes(); }
     }
     infoCond();
   };
@@ -220,6 +221,9 @@ function ligaForm(){
   lista.addEventListener("mousedown", ev => ev.preventDefault());
   lista.addEventListener("click", ev => { const li = ev.target.closest("[role=option]"); if(li) escolher(+li.dataset.i); });
   nomeEl.addEventListener("blur", () => setTimeout(fechar, 120));
+  const vb = box.querySelector("#sv-valorbox"), cc = $f("contrato");
+  const mostraValor = () => { if(vb && cc) vb.hidden = cc.checked; };
+  if(cc) cc.addEventListener("change", mostraValor); mostraValor(); e.mostraValor = mostraValor;
   $f("telefone").addEventListener("input", ev => { const d = ev.target.value.replace(/\D/g, "").slice(0, 11); ev.target.value = d.length > 6 ? `(${d.slice(0,2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}` : d.length > 2 ? `(${d.slice(0,2)}) ${d.slice(2)}` : d; });
   $f("dia").addEventListener("input", ev => { ev.target.value = ev.target.value.replace(/\D/g, "").slice(0, 2); });
   if($f("valor")) $f("valor").addEventListener("input", ev => { valorC = +ev.target.value.replace(/\D/g, "").slice(0, 11) || 0; ev.target.value = valorC ? brl(valorC) : ""; botoes(); });
@@ -332,6 +336,7 @@ function gerarPdf(t, o){
   linha([["Garantia", o.garantia ? "Sim" : "Não", 0, 30], ["Contrato", o.contrato ? "Sim" : "Não", 35, 30]].concat(t === "os" ? [["Em execução", o.execucao ? "Sim" : "Não", 70, 30]] : []));
   texto(t === "orc" ? "Descrição do serviço proposto" : "Descrição do atendimento", o.atendimento); texto("Observações", o.obs);
   if(t === "orc") linha([["Valor do orçamento", brl(+o.valorCentavos || 0), 0, 80], ["Validade da proposta", `${o.validade || 15} dias`, 90, 60]]);
+  else if(!o.contrato && +o.valorCentavos) linha([["Valor do serviço", brl(+o.valorCentavos), 0, 80]]);
   y = t === "orc" ? y + 6 : Math.max(y + 4, 205);
   pdf.setFont("helvetica","normal"); pdf.setFontSize(11); pdf.setTextColor(19,35,63);
   pdf.text(`${cidadeDoc()}, ${o.dia || "____"} de ${MESES[+o.mes] || "__________"} de ${o.ano}`, M, y); y += 8;
@@ -373,7 +378,7 @@ function corpoEmail(t, o, link){
     ["Agendamento", [["Atendente", o.atendente], ["Técnico responsável", o.tecnico], [orc ? "Data da visita" : "Data do serviço", fmtData(o.dataServico)], ["Horário", o.horario]]],
     [orc ? "Proposta" : "Atendimento", [["Garantia", sn(o.garantia)], ["Contrato", sn(o.contrato)], ...(orc ? [] : [["Em execução", sn(o.execucao)]]),
       [orc ? "Descrição do serviço proposto" : "Descrição do atendimento", o.atendimento], ["Observações", o.obs],
-      ...(orc ? [["Valor do orçamento", brl(o.valorCentavos || 0)], ["Validade da proposta", o.validade ? `${o.validade} dias` : ""]] : [])]],
+      ...(orc ? [["Valor do orçamento", brl(o.valorCentavos || 0)], ["Validade da proposta", o.validade ? `${o.validade} dias` : ""]] : !o.contrato && +o.valorCentavos ? [["Valor do serviço", brl(+o.valorCentavos)]] : [])]],
     [orc ? "Data" : "Data e assinaturas", [["Data do documento", dataDoc], ...(orc ? [] : [["Assinatura do técnico", assinou(o.assinTecnico, o.tecnico)], ["Assinatura do contratante", assinou(o.assinContratante, "")]])]]
   ];
   const titulo = fmtNum(t, o.numero), empresa = nomeCliente();
@@ -478,6 +483,19 @@ async function acaoLista(ev){
 }
 
 /* ---------- análises (só master/admin) ---------- */
+// receita do mês: contratos ativos + OS avulsas com valor + orçamentos executados
+const CORES_REC = [["Contratos","#1F5FBF"],["OS avulsas","#D98A1E"],["Orçamentos executados","#1F8A4C"]];
+const brlCurto = c => { const r = c / 100; return r >= 1e6 ? "R$ " + (r / 1e6).toLocaleString("pt-BR", {maximumFractionDigits: 1}) + " mi" : r >= 1e3 ? "R$ " + (r / 1e3).toLocaleString("pt-BR", {maximumFractionDigits: 1}) + " mil" : "R$ " + Math.round(r); };
+function receitaMes(ano, mes){
+  const e = E(), chave = ano * 12 + mes, h = hoje().d, atual = h.getFullYear() * 12 + h.getMonth();
+  const doMes = o => { const a = abertura(o); return a.ano === ano && a.mes === mes; };
+  const conts = chave > atual ? [] : e.conds.filter(k => k.ativo !== false && k.contrato && +k.valor_centavos > 0 && (() => { const d = new Date(k.criado_em || Date.now()); return d.getFullYear() * 12 + d.getMonth() <= chave; })());
+  const av = e.dados.os.filter(o => doMes(o) && !o.contrato && +o.valorCentavos > 0);
+  const ex = e.dados.orc.filter(o => doMes(o) && o.status === "executado"), ap = e.dados.orc.filter(o => doMes(o) && o.status === "aprovado");
+  const soma = (l, f) => l.reduce((t, x) => t + (+f(x) || 0), 0);
+  return {contratos: {n: conts.length, v: soma(conts, k => k.valor_centavos)}, avulsas: {n: av.length, v: soma(av, o => o.valorCentavos)}, executados: {n: ex.length, v: soma(ex, o => o.valorCentavos)}, aprovados: {n: ap.length, v: soma(ap, o => o.valorCentavos)},
+    os: e.dados.os.filter(doMes).length, orc: e.dados.orc.filter(doMes).length};
+}
 const CORES = {os: [["Geradas","#1F5FBF"],["Resolvidas","#1F8A4C"],["Em aberto","#D98A1E"]], orc: [["Enviados","#1F5FBF"],["Aprovados","#6A4BC4"],["Executados","#1F8A4C"]]};
 function porMes(t, ano){
   const m = Array.from({length: 12}, () => [0, 0, 0]);
@@ -574,9 +592,21 @@ function renderAnalises(){
     </form>`;
   const anHtml = `<div class="result-head sv-head"><div class="sv-tit"><h2>Análises</h2><p class="note">Ordens de serviço e orçamentos por mês de abertura · ${esc(nomeCliente())}</p></div>
       <div class="actions"><label class="sv-anosel">Ano <select id="sv-ano-sel" class="in">${[...anos].sort((a, b) => b - a).map(a => `<option${a === ano ? " selected" : ""}>${a}</option>`).join("")}</select></label></div></div>
+    ${(() => { const mesR = e.mesRec != null && (ano !== hoje().d.getFullYear() || e.mesRec <= hoje().d.getMonth()) ? e.mesRec : (ano === hoje().d.getFullYear() ? hoje().d.getMonth() : 11), R = receitaMes(ano, mesR), tot = R.contratos.v + R.avulsas.v + R.executados.v, vigente = ano === hoje().d.getFullYear() && mesR === hoje().d.getMonth();
+      return `<div class="panel section sv-painel sv-rec"><div class="sv-rec-h"><div><h3>Receita do mês</h3><p class="note">Contratos ativos, OS avulsas com valor e orçamentos executados.${e.semConds ? " Rode a migração 024 para incluir os contratos." : ""}</p></div>
+        <label class="sv-anosel">Mês <select id="sv-mes-rec" class="in">${MESES.map((m, i) => ano === hoje().d.getFullYear() && i > hoje().d.getMonth() ? "" : `<option value="${i}"${i === mesR ? " selected" : ""}>${m}</option>`).join("")}</select></label></div>
+        <div class="cards sv-rec-cards"><div class="card sv-rec-tot"><span class="k">${vigente ? "Previsto para" : "Receita de"} ${MESES[mesR]}</span><span class="v">${brl(tot)}</span><span class="note">${R.os} ${R.os === 1 ? "OS gerada" : "OS geradas"} · ${R.orc} ${R.orc === 1 ? "orçamento feito" : "orçamentos feitos"}</span></div>
+          <div class="card"><span class="k"><i class="sv-dot" style="background:${CORES_REC[0][1]}"></i>Contratos</span><span class="v">${brl(R.contratos.v)}</span><span class="note">${R.contratos.n} ${R.contratos.n === 1 ? "contrato ativo" : "contratos ativos"}</span></div>
+          <div class="card"><span class="k"><i class="sv-dot" style="background:${CORES_REC[1][1]}"></i>OS avulsas</span><span class="v">${brl(R.avulsas.v)}</span><span class="note">${R.avulsas.n} ${R.avulsas.n === 1 ? "OS com valor" : "OS com valor"}</span></div>
+          <div class="card"><span class="k"><i class="sv-dot" style="background:${CORES_REC[2][1]}"></i>Orçamentos executados</span><span class="v">${brl(R.executados.v)}</span><span class="note">${R.executados.n} ${R.executados.n === 1 ? "executado" : "executados"}${R.aprovados.n ? ` · ${brl(R.aprovados.v)} aprovados a executar` : ""}</span></div></div>
+        <div class="sv-leg">${CORES_REC.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div><div class="sv-fig sv-fig-rec" id="sv-rec-fig"></div>
+        <p class="note">Contratos entram pelo valor mensal atual, a partir do mês em que foram cadastrados. OS avulsas e orçamentos entram no mês em que foram abertos.</p></div>`; })()}
     ${["os","orc"].map(t => `<div class="panel section sv-painel"><div><h3>${t === "os" ? "Ordens de serviço" : "Orçamentos"}</h3><p class="note" id="sv-${t}-sub"></p></div><div class="cards" id="sv-${t}-kpis"></div><div class="sv-leg">${CORES[t].map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div><div class="sv-fig" id="sv-${t}-fig"></div><details><summary>Ver os números por mês</summary><div class="tablebox" id="sv-${t}-tab"></div></details></div>`).join("")}`;
   box.innerHTML = `<div class="sv">${secao() === "config" ? cfgHtml : anHtml}</div>`;
-  const anoSel = box.querySelector("#sv-ano-sel"); if(anoSel) anoSel.onchange = ev => { e.ano = +ev.target.value; renderAnalises(); };
+  const anoSel = box.querySelector("#sv-ano-sel"); if(anoSel) anoSel.onchange = ev => { e.ano = +ev.target.value; e.mesRec = null; renderAnalises(); };
+  const mesSel = box.querySelector("#sv-mes-rec"); if(mesSel) mesSel.onchange = ev => { e.mesRec = +ev.target.value; renderAnalises(); };
+  const figRec = box.querySelector("#sv-rec-fig");
+  if(figRec){ const mesR = +box.querySelector("#sv-mes-rec").value; grafico(figRec, Array.from({length: 12}, (_, m) => { const R = receitaMes(ano, m); return [R.contratos.v, R.avulsas.v, R.executados.v]; }), CORES_REC, {empilhar: true, fmt: brl, eixo: v => v ? brlCurto(v) : "0", rotulo: c => "R$ " + Math.round(c / 100).toLocaleString("pt-BR"), ml: 62, marcar: mesR}); }
   if(secao() !== "config") for(const t of ["os","orc"]){
     const mat = porMes(t, ano), tot = mat.reduce((s, r) => r.map((v, j) => s[j] + v), [0,0,0]);
     const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "—";
@@ -604,24 +634,36 @@ function renderAnalises(){
   };
   poeNav();
 }
-function grafico(el, mat, cores){
+function grafico(el, mat, cores, op = {}){
+  const fmt = op.fmt || (v => v), eixo = op.eixo || (v => v);
   const desenha = () => {
     const W = el.clientWidth, H = el.clientHeight; if(!W) return;
-    const ml = 34, mr = 8, mt = 10, mb = 26, iw = W - ml - mr, ih = H - mt - mb;
-    const max = Math.max(4, ...mat.flat()), passo = max <= 5 ? 1 : max <= 10 ? 2 : Math.ceil(max / 5 / 5) * 5, topo = Math.ceil(max / passo) * passo;
-    const gw = iw / 12, bw = Math.max(3, Math.min(16, (gw - 8) / 3 - 2));
+    const ml = op.ml || 34, mr = 8, mt = 10, mb = 26, iw = W - ml - mr, ih = H - mt - mb;
+    const vals = op.empilhar ? mat.map(r => r.reduce((a, b) => a + b, 0)) : mat.flat();
+    const max = Math.max(op.empilhar ? 1 : 4, ...vals) * (op.empilhar ? 1.15 : 1);
+    const passo = op.empilhar ? (() => { const bruto = max / 4, p10 = Math.pow(10, Math.floor(Math.log10(bruto))); return [1, 2, 2.5, 5, 10].map(m => m * p10).find(x => x >= bruto); })() : max <= 5 ? 1 : max <= 10 ? 2 : Math.ceil(max / 5 / 5) * 5;
+    const topo = Math.ceil(max / passo) * passo;
+    const gw = iw / 12, bw = op.empilhar ? Math.max(6, Math.min(34, gw - 10)) : Math.max(3, Math.min(16, (gw - 8) / 3 - 2));
     let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de barras por mês">`;
-    for(let v = 0; v <= topo; v += passo){ const y = mt + ih - v / topo * ih; s += `<line x1="${ml}" x2="${W - mr}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${ml - 6}" y="${y + 4}" text-anchor="end">${v}</text>`; }
+    for(let v = 0; v <= topo + 1e-9; v += passo){ const y = mt + ih - v / topo * ih; s += `<line x1="${ml}" x2="${W - mr}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${ml - 6}" y="${y + 4}" text-anchor="end">${eixo(v)}</text>`; }
     mat.forEach((r, i) => {
+      if(op.empilhar){
+        const x = ml + i * gw + (gw - bw) / 2; let base = mt + ih; const ultimo = r.reduce((u, v, j) => v ? j : u, -1);
+        r.forEach((v, j) => { if(!v) return; const h = v / topo * ih, y = base - h, topoSeg = j === ultimo;
+          s += topoSeg ? `<path d="M${x},${base} V${y + Math.min(4, h)} q0,-4 4,-4 h${bw - 8} q4,0 4,4 V${base} Z" fill="${cores[j][1]}"/>` : `<rect x="${x}" y="${y}" width="${bw}" height="${Math.max(0, h - 2)}" fill="${cores[j][1]}"/>`;
+          base = y; });
+        if(op.marcar === i) s += `<text x="${x + bw / 2}" y="${Math.max(mt + 10, base - 6)}" text-anchor="middle" class="sv-g-tot">${(op.rotulo || fmt)(r.reduce((a, b) => a + b, 0))}</text>`;
+      } else {
       const gx = ml + i * gw + (gw - (bw * 3 + 4)) / 2;
       r.forEach((v, j) => { const h = v / topo * ih, x = gx + j * (bw + 2), y = mt + ih - h; if(v) s += `<path d="M${x},${mt + ih} V${y + Math.min(3, h)} q0,-3 3,-3 h${bw - 6} q3,0 3,3 V${mt + ih} Z" fill="${cores[j][1]}"/>`; });
+      }
       s += `<rect x="${ml + i * gw}" y="${mt}" width="${gw}" height="${ih}" fill="transparent" data-m="${i}"/>`;
       if(W >= 420 || i % 2 === 0) s += `<text x="${ml + i * gw + gw / 2}" y="${H - 8}" text-anchor="middle">${MES3[i]}</text>`;
     });
     el.innerHTML = s + `</svg><div class="sv-tip" hidden></div>`;
     const tip = el.querySelector(".sv-tip");
     el.querySelectorAll("[data-m]").forEach(rc => {
-      const mostra = () => { const i = +rc.dataset.m; tip.innerHTML = `<b>${MESES[i]}</b><br>` + cores.map(([n], j) => `${n}: ${mat[i][j]}`).join("<br>"); tip.hidden = false; tip.style.left = Math.min(Math.max(0, ml + i * gw + gw / 2 - 60), W - 140) + "px"; tip.style.top = "4px"; rc.setAttribute("fill", "rgba(31,95,191,.06)"); };
+      const mostra = () => { const i = +rc.dataset.m; tip.innerHTML = `<b>${MESES[i]}</b><br>` + cores.map(([n], j) => `${n}: ${fmt(mat[i][j])}`).join("<br>") + (op.empilhar ? `<br><b>Total: ${fmt(mat[i].reduce((a, b) => a + b, 0))}</b>` : ""); tip.hidden = false; tip.style.left = Math.min(Math.max(0, ml + i * gw + gw / 2 - 60), W - 140) + "px"; tip.style.top = "4px"; rc.setAttribute("fill", "rgba(31,95,191,.06)"); };
       rc.addEventListener("pointerenter", mostra); rc.addEventListener("click", mostra);
       rc.addEventListener("pointerleave", () => { tip.hidden = true; rc.setAttribute("fill", "transparent"); });
     });
