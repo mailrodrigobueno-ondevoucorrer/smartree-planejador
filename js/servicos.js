@@ -166,8 +166,9 @@ function ligaForm(){
   const infoCond = () => {
     const k = $f("condominioId").value && e.conds.find(x => x.id === $f("condominioId").value), info = $f("condinfo");
     if(!info) return;
-    info.className = "sv-condinfo" + (k ? " ok" : nomeEl.value.trim() ? " av" : "");
-    info.textContent = k ? `Condomínio cadastrado · ${k.contrato ? "Contrato" : "Avulso"}` : nomeEl.value.trim() && e.conds.length ? "Não cadastrado: preencha os dados do cliente avulso" : "";
+    // só avisa quando o cliente não está cadastrado (avulso); cadastrado não mostra nada
+    info.className = "sv-condinfo" + (!k && nomeEl.value.trim() ? " av" : "");
+    info.textContent = !k && nomeEl.value.trim() && e.conds.length ? "Cliente não cadastrado: preencha os dados manualmente" : "";
   };
   const aplicaCond = () => {
     const k = acharCond(nomeEl.value);
