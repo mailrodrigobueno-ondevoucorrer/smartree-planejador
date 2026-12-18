@@ -59,9 +59,11 @@ function aplicarMarca(pub){
   const r = document.documentElement.style;
   r.setProperty("--accent", pl.accent); r.setProperty("--accent-strong", pl.strong); r.setProperty("--accent-soft", pl.soft);
   r.setProperty("--accent-ink", pl.ink); r.setProperty("--sunken", pl.sunken); r.setProperty("--line", pl.line); r.setProperty("--muted", pl.muted);
-  // menu lateral na cor da empresa (escurecida até o texto branco ficar bem legível)
-  let lado = misturar(pl.strong, "#0B1220", 0.12); for(let t=0.2; t<=0.7 && contraste(lado,"#FFFFFF")<7; t+=0.08) lado = misturar(pl.strong, "#0B1220", t);
-  r.setProperty("--side-bg", lado);
+  // menu lateral exatamente na cor escolhida pelo cliente; o texto vira escuro quando a cor é clara
+  const claro = contraste(pl.accent, "#FFFFFF") < 3;
+  r.setProperty("--side-bg", pl.accent);
+  [["--side-ink", claro ? "#14181F" : "#FFFFFF"], ["--side-txt", claro ? "rgba(20,24,31,.86)" : "rgba(255,255,255,.9)"], ["--side-fraco", claro ? "rgba(20,24,31,.62)" : "rgba(255,255,255,.7)"],
+   ["--side-hover", claro ? "rgba(0,0,0,.08)" : "rgba(255,255,255,.14)"], ["--side-linha", claro ? "rgba(0,0,0,.14)" : "rgba(255,255,255,.22)"], ["--side-ativo", claro ? "rgba(0,0,0,.1)" : "rgba(255,255,255,.2)"]].forEach(([k, v]) => r.setProperty(k, v));
   const img = $("#brand-logo"), txt = $("#brand-text");
   if(url){ img.src = url; img.alt = (pub && pub.nome) || ""; img.hidden = false; txt.hidden = true; img.onerror = () => { img.hidden = true; txt.hidden = false; }; }
   else { img.hidden = true; txt.hidden = false; }
