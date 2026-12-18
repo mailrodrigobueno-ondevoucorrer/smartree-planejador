@@ -91,7 +91,7 @@ function renderForm(){
     <form class="sv-lay" id="sv-form" novalidate autocomplete="off">
     <div class="panel sv-folha">
       <section class="sv-bloco">${secHead(1, "Cliente e problema", orc ? "Quem pediu o orçamento e o que precisa ser feito." : "Quem pediu o serviço e o que aconteceu.")}<div class="sv-grade">
-        <div class="sv-f c4 mfull"><label for="sv-nome">Condomínio / cliente <span class="ob">*</span></label><input id="sv-nome" class="in" maxlength="120" list="sv-conds" placeholder="${e.conds.length ? "Digite para buscar um condomínio cadastrado ou escreva o nome" : "Nome do condomínio ou cliente"}"><datalist id="sv-conds">${e.conds.filter(k => k.ativo !== false).map(k => `<option value="${esc(k.nome)}"></option>`).join("")}</datalist><input type="hidden" id="sv-condominioId"><span class="sv-condinfo" id="sv-condinfo"></span></div>${campo("solicitante","Solicitante",2,true,'maxlength="80"')}
+        <div class="sv-f c4 mfull"><label for="sv-nome">Condomínio / cliente <span class="ob">*</span></label><div class="sv-combo"><input id="sv-nome" class="in" maxlength="120" placeholder="${e.conds.length ? "Busque um condomínio cadastrado ou escreva o nome" : "Nome do condomínio ou cliente"}"${e.conds.length ? ' role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sv-combo-lista"' : ""}><ul class="sv-combo-lista" id="sv-combo-lista" role="listbox" hidden></ul></div><input type="hidden" id="sv-condominioId"><span class="sv-condinfo" id="sv-condinfo"></span></div>${campo("solicitante","Solicitante",2,true,'maxlength="80"')}
         ${campo("endereco","Endereço",4,true,'maxlength="160"')}${campo("bairro","Bairro",2,false,'maxlength="80"')}
         ${campo("cidade","Cidade",3,false,'maxlength="80"')}
         <div class="sv-f c1"><label for="sv-estado">Estado</label><select id="sv-estado" class="in">${UFS.map(u => `<option>${u}</option>`).join("")}</select></div>
@@ -185,7 +185,40 @@ function ligaForm(){
     }
     infoCond();
   };
-  nomeEl.addEventListener("input", aplicaCond); nomeEl.addEventListener("change", aplicaCond); infoCond();
+  nomeEl.addEventListener("change", aplicaCond); infoCond();
+  // lista de seleção própria (no lugar da sugestão do navegador)
+  const lista = box.querySelector("#sv-combo-lista"), ativos = () => e.conds.filter(k => k.ativo !== false);
+  const semAc = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  let opcoes = [], marcado = -1;
+  const fechar = () => { lista.hidden = true; nomeEl.setAttribute("aria-expanded", "false"); nomeEl.removeAttribute("aria-activedescendant"); marcado = -1; };
+  const marcar = i => { marcado = i; lista.querySelectorAll("[role=option]").forEach((li, j) => li.setAttribute("aria-selected", j === i)); const li = lista.children[i]; if(li){ nomeEl.setAttribute("aria-activedescendant", li.id); li.scrollIntoView({block:"nearest"}); } };
+  const abrir = () => {
+    if(!e.conds.length) return;
+    const q = semAc(nomeEl.value.trim());
+    opcoes = ativos().filter(k => !q || semAc([k.nome, k.bairro, k.contato].join(" ")).includes(q)).slice(0, 50);
+    const exato = q && ativos().some(k => semAc(k.nome) === q);
+    lista.innerHTML = (q && !opcoes.length ? `<li class="sv-op-vazio">Nenhum condomínio cadastrado com esse nome.</li>` : "") + opcoes.map((k, i) => `<li role="option" id="sv-op-${i}" data-i="${i}" aria-selected="false"><span class="sv-op-n">${esc(k.nome)}</span><span class="sv-op-d">${esc([k.contato, k.bairro || k.cidade].filter(Boolean).join(" · ") || "Sem contato cadastrado")}</span><span class="chip ${k.contrato ? "ok" : ""}">${k.contrato ? "Contrato" : "Avulso"}</span></li>`).join("")
+      + (q && !exato ? `<li class="sv-op-av${opcoes.length ? "" : " so"}" role="option" id="sv-op-av" data-i="-2" aria-selected="false">Usar “${esc(nomeEl.value.trim())}” como cliente avulso</li>` : "");
+    lista.hidden = !lista.children.length; nomeEl.setAttribute("aria-expanded", String(!lista.hidden)); marcado = -1;
+  };
+  const escolher = i => {
+    if(i >= 0 && opcoes[i]){ nomeEl.value = opcoes[i].nome; aplicaCond(); }
+    else { aplicaCond(); }
+    fechar();
+  };
+  nomeEl.addEventListener("input", () => { aplicaCond(); abrir(); });
+  nomeEl.addEventListener("focus", abrir);
+  nomeEl.addEventListener("click", abrir);
+  nomeEl.addEventListener("keydown", ev => {
+    const n = lista.children.length, itens = [...lista.querySelectorAll("[role=option]")];
+    if(ev.key === "ArrowDown"){ ev.preventDefault(); if(lista.hidden) abrir(); marcar(Math.min(itens.length - 1, marcado + 1)); }
+    else if(ev.key === "ArrowUp"){ ev.preventDefault(); marcar(Math.max(0, marcado - 1)); }
+    else if(ev.key === "Enter" && !lista.hidden && marcado >= 0 && n){ ev.preventDefault(); escolher(+itens[marcado].dataset.i); }
+    else if(ev.key === "Escape" || ev.key === "Tab") fechar();
+  });
+  lista.addEventListener("mousedown", ev => ev.preventDefault());
+  lista.addEventListener("click", ev => { const li = ev.target.closest("[role=option]"); if(li) escolher(+li.dataset.i); });
+  nomeEl.addEventListener("blur", () => setTimeout(fechar, 120));
   $f("telefone").addEventListener("input", ev => { const d = ev.target.value.replace(/\D/g, "").slice(0, 11); ev.target.value = d.length > 6 ? `(${d.slice(0,2)}) ${d.slice(2, d.length - 4)}-${d.slice(-4)}` : d.length > 2 ? `(${d.slice(0,2)}) ${d.slice(2)}` : d; });
   $f("dia").addEventListener("input", ev => { ev.target.value = ev.target.value.replace(/\D/g, "").slice(0, 2); });
   if($f("valor")) $f("valor").addEventListener("input", ev => { valorC = +ev.target.value.replace(/\D/g, "").slice(0, 11) || 0; ev.target.value = valorC ? brl(valorC) : ""; botoes(); });
