@@ -525,6 +525,15 @@ function porMes(t, ano){
   return m;
 }
 /* ---------- condomínios (só Master; migração 024) ---------- */
+// clientes que aparecem nas OS e orçamentos mas ainda não estão no cadastro (ex.: OS feitas antes do cadastro existir)
+function faltantes(){
+  const e = E(), tem = new Set(e.conds.map(k => k.nome.trim().toLowerCase())), vistos = new Map();
+  [...e.dados.os, ...e.dados.orc].sort((a, b) => String(b.criadoEm || "").localeCompare(String(a.criadoEm || ""))).forEach(o => {
+    const n = String(o.nome || "").trim(), c = n.toLowerCase();
+    if(n.length >= 2 && !tem.has(c) && !vistos.has(c)) vistos.set(c, o);
+  });
+  return [...vistos.values()];
+}
 function renderConds(){
   const e = E(), K = e.conds, ed = e.editCond === "novo" ? {} : e.editCond ? K.find(k => k.id === e.editCond) : null;
   const q = e.buscaCond.trim().toLowerCase(), vis = K.filter(k => !q || [k.nome, k.contato, k.bairro, k.cidade, k.email].join(" ").toLowerCase().includes(q));
@@ -554,6 +563,7 @@ function renderConds(){
       <div class="actions">${ed ? "" : `<button type="button" class="btn primary" id="sv-k-novo">${Tm().novo} ${Tm().s}</button>`}</div></div>
     ${msg}
     <div class="cards"><div class="card"><span class="k">Cadastrados</span><span class="v">${K.filter(k => k.ativo !== false).length}</span></div><div class="card"><span class="k">Com contrato</span><span class="v">${contratos.length}</span></div><div class="card"><span class="k">Contratos por mês</span><span class="v">${brl(mensal)}</span></div></div>
+    ${(() => { const F = faltantes(); return F.length && !ed ? `<div class="sv-aviso sv-falta"><span>${F.length === 1 ? `1 ${Tm().s} das OS e orçamentos ainda não está cadastrad${Tm().o}` : `${F.length} ${Tm().p} das OS e orçamentos ainda não estão cadastrad${Tm().o}s`}: ${F.slice(0, 4).map(o => esc(o.nome)).join(", ")}${F.length > 4 ? "…" : ""}.</span><button type="button" class="btn sm primary" id="sv-k-importar">Cadastrar a partir das OS</button></div>` : ""; })()}
     ${form}
     <div class="panel section"><div class="sv-lista-h"><input id="sv-k-busca" class="in" type="search" placeholder="Buscar por nome, contato ou bairro" value="${esc(e.buscaCond)}" aria-label="Buscar ${Tm().s}"></div>
     ${!K.length ? `<p class="note sv-vazio">${Tm().nenhum} ${Tm().s} cadastrad${Tm().o} ainda. Cadastre os clientes de contrato e os avulsos que se repetem.</p>`
@@ -568,6 +578,15 @@ function renderConds(){
   </div>`;
   poeNav();
   const $ = sel => box.querySelector(sel);
+  const im = $("#sv-k-importar"); if(im) im.onclick = async () => {
+    im.disabled = true; im.textContent = "Cadastrando…";
+    const linhas = faltantes().map(o => ({publisher_id: ctx.pubId(), nome: String(o.nome).trim().slice(0, 120), contato: o.solicitante || null, telefone: o.telefone || null, email: (o.email || "").toLowerCase() || null,
+      endereco: o.endereco || null, bairro: o.bairro || null, cidade: o.cidade || null, estado: o.estado || null, contrato: !!o.contrato, valor_centavos: 0}));
+    const r = await ctx.sb.from("servicos_condominios").insert(linhas).select();
+    if(r.error){ e.msg = ["Não foi possível cadastrar agora. " + (r.error.message || ""), "bad"]; renderConds(); return; }
+    e.conds = e.conds.concat(r.data || []).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    e.msg = [`${(r.data || []).length} ${(r.data || []).length === 1 ? Tm().s + " cadastrad" + Tm().o : Tm().p + " cadastrad" + Tm().o + "s"} com os dados da OS mais recente de cada um. Confira o tipo (contrato ou avulso) e o valor dos contratos.`, "ok"]; renderConds();
+  };
   const nv = $("#sv-k-novo"); if(nv) nv.onclick = () => { e.editCond = "novo"; e.confCond = null; renderConds(); setTimeout(() => { const i = $("#sv-k-nome"); if(i) i.focus(); }, 30); };
   box.querySelectorAll("[data-kedit]").forEach(b => b.onclick = () => { e.editCond = b.dataset.kedit; e.confCond = null; renderConds(); window.scrollTo(0, 0); });
   const bu = $("#sv-k-busca"); if(bu) bu.oninput = () => { e.buscaCond = bu.value; const pos = bu.selectionStart; renderConds(); const n = $("#sv-k-busca"); n.focus(); try{ n.setSelectionRange(pos, pos); }catch(err){} };
