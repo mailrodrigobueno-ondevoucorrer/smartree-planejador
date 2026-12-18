@@ -22,6 +22,10 @@ const fmtData = iso => { if(!iso) return "—"; const [a,m,d] = String(iso).slic
 const brl = c => (c / 100).toLocaleString("pt-BR", {style:"currency", currency:"BRL"});
 const abertura = o => { const d = new Date(o.criadoEm || Date.now()); return {ano: d.getFullYear(), mes: d.getMonth(), dia: d.getDate()}; };
 const ehMaster = () => ["admin","master"].includes(ctx.perfil());
+// white label: como a empresa chama os clientes (Configurações; migração 026)
+const TERMOS = {condominio:["Condomínio","Condomínios","m"], cliente:["Cliente","Clientes","m"], unidade:["Unidade","Unidades","f"], loja:["Loja","Lojas","f"], empresa:["Empresa","Empresas","f"], imovel:["Imóvel","Imóveis","m"], obra:["Obra","Obras","f"]};
+const termoChave = () => { const c = (E().cfg || {}).termo_cliente; return TERMOS[c] ? c : ctx.pubId() === "rd" ? "condominio" : "cliente"; };
+const Tm = () => { const [S, P, g] = TERMOS[termoChave()], f = g === "f"; return {S, P, s: S.toLowerCase(), p: P.toLowerCase(), f, o: f ? "a" : "o", um: f ? "uma" : "um", novo: f ? "Nova" : "Novo", nenhum: f ? "Nenhuma" : "Nenhum"}; };
 
 // estado por cliente
 const st = {};
@@ -46,12 +50,24 @@ async function carregar(forcar){
   if(ehMaster() && ctx.sb && !e.nomesCarregados){ e.nomesCarregados = true; try{ const q = await ctx.sb.rpc("equipe_listar"); ((q.data && q.data.usuarios) || []).forEach(u => { e.nomes[u.id] = u.nome || u.email; }); }catch(err){} }
   if(box && ctx.pubId() === pid) render(box);
 }
+// logo da empresa (Configurar publisher) pronto para o PDF: imagem convertida em PNG
+const marcaPub = () => (ctx.pub() || {}).marca || {};
+const corMarca = () => { const c = marcaPub().cor || marcaPub().primaria; return /^#[0-9a-f]{6}$/i.test(c || "") ? c : "#1F5FBF"; };
+const logoUrl = () => { const u = marcaPub().logoUrl; return /^https:\/\//.test(u || "") ? u : ""; };
+function carregaLogo(){
+  const e = E(), u = logoUrl();
+  if(!u || e.logoDe === u) return; e.logoDe = u; e.logoPdf = null;
+  const img = new Image(); img.crossOrigin = "anonymous";
+  img.onload = () => { try{ const k = Math.min(1, 600 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas"); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); e.logoPdf = {data: c.toDataURL("image/png"), w: c.width, h: c.height}; }catch(err){ e.logoPdf = null; } };
+  img.src = u;
+}
 const proximo = t => E().dados[t].reduce((m, o) => Math.max(m, +o.numero || 0), 0) + 1;
 
 /* ---------- tela ---------- */
 function render(b){
   box = b; const e = E();
   if(!e.carregado) carregar();
+  carregaLogo();
   aplicaMenu();
   const s = secao();
   if(s === "condominios") renderConds();
@@ -61,13 +77,15 @@ function render(b){
 
 }
 const SECOES = [["nova-os","Nova OS"],["lista-os","Lista de OS"],["nova-orc","Novo orçamento"],["lista-orc","Orçamentos"],["condominios","Condomínios"],["analises","Análises"],["config","Configurações"]];
-const navHtml = () => `<nav class="sv-nav" aria-label="Seções">${SECOES.filter(([k]) => !["analises","config","condominios"].includes(k) || ehMaster()).map(([k, n]) => `<button type="button" data-svnav="${k}" aria-current="${secao() === k ? "page" : "false"}">${n}</button>`).join("")}</nav>`;
+const navHtml = () => `<nav class="sv-nav" aria-label="Seções">${SECOES.filter(([k]) => !["analises","config","condominios"].includes(k) || ehMaster()).map(([k, n]) => `<button type="button" data-svnav="${k}" aria-current="${secao() === k ? "page" : "false"}">${k === "condominios" ? Tm().P : n}</button>`).join("")}</nav>`;
+function poeNavDeNovo(){ const n = box && box.querySelector(".sv-nav"); if(n) n.remove(); poeNav(); }
 function poeNav(){ const sv = box && box.querySelector(".sv"); if(sv && !sv.querySelector(".sv-nav")){ sv.insertAdjacentHTML("afterbegin", navHtml()); ligaNav(); } }
 function ligaNav(){ box.querySelectorAll("[data-svnav]").forEach(b => b.onclick = () => { document.documentElement.dataset.svsec = b.dataset.svnav; window.scrollTo(0, 0); }); }
 function aplicaMenu(){
   document.querySelectorAll('.ui3-subs[data-de="servicos"] [data-sec="analises"], .ui3-subs[data-de="servicos"] [data-sec="config"], .ui3-subs[data-de="servicos"] [data-sec="condominios"]').forEach(b => b.hidden = !ehMaster());
+  document.querySelectorAll('.ui3-subs[data-de="servicos"] [data-sec="condominios"]').forEach(b => { const n = b.querySelector("span") || b; if(n.textContent !== Tm().P) n.textContent = Tm().P; });
 }
-const rodape = () => (E().cfg && E().cfg.rodape) || "Rua Joaquim Roseira, 107 · Jd. Novo Taboão · CEP 05749-290 · Tel: (11) 98507-7434";
+const rodape = () => (E().cfg && E().cfg.rodape) || (ctx.pubId() === "rd" ? "Rua Joaquim Roseira, 107 · Jd. Novo Taboão · CEP 05749-290 · Tel: (11) 98507-7434" : "");
 const cidadeDoc = () => (E().cfg && E().cfg.cidade) || "São Paulo";
 const nomeCliente = () => (ctx.pub() || {}).nome || "Empresa";
 
@@ -91,7 +109,7 @@ function renderForm(){
     <form class="sv-lay" id="sv-form" novalidate autocomplete="off">
     <div class="panel sv-folha">
       <section class="sv-bloco">${secHead(1, "Cliente e problema", orc ? "Quem pediu o orçamento e o que precisa ser feito." : "Quem pediu o serviço e o que aconteceu.")}<div class="sv-grade">
-        <div class="sv-f c4 mfull"><label for="sv-nome">Condomínio / cliente <span class="ob">*</span></label><div class="sv-combo"><input id="sv-nome" class="in" maxlength="120" placeholder="${e.conds.length ? "Busque um condomínio cadastrado ou escreva o nome" : "Nome do condomínio ou cliente"}"${e.conds.length ? ' role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sv-combo-lista"' : ""}><ul class="sv-combo-lista" id="sv-combo-lista" role="listbox" hidden></ul></div><input type="hidden" id="sv-condominioId"><span class="sv-condinfo" id="sv-condinfo"></span></div>${campo("solicitante","Solicitante",2,true,'maxlength="80"')}
+        <div class="sv-f c4 mfull"><label for="sv-nome">${Tm().S === "Cliente" ? "Cliente" : Tm().S + " / cliente"} <span class="ob">*</span></label><div class="sv-combo"><input id="sv-nome" class="in" maxlength="120" placeholder="${e.conds.length ? `Busque ${Tm().um} ${Tm().s} cadastrad${Tm().o} ou escreva o nome` : `Nome d${Tm().o} ${Tm().s}`}"${e.conds.length ? ' role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sv-combo-lista"' : ""}><ul class="sv-combo-lista" id="sv-combo-lista" role="listbox" hidden></ul></div><input type="hidden" id="sv-condominioId"><span class="sv-condinfo" id="sv-condinfo"></span></div>${campo("solicitante","Solicitante",2,true,'maxlength="80"')}
         ${campo("endereco","Endereço",4,true,'maxlength="160"')}${campo("bairro","Bairro",2,false,'maxlength="80"')}
         ${campo("cidade","Cidade",3,false,'maxlength="80"')}
         <div class="sv-f c1"><label for="sv-estado">Estado</label><select id="sv-estado" class="in">${UFS.map(u => `<option>${u}</option>`).join("")}</select></div>
@@ -123,7 +141,7 @@ function renderForm(){
         <div><dt>${orc ? "Cópia por e-mail" : "Cópias por e-mail"}</dt><dd>${emailTxt}</dd></div>
       </dl>
       <button type="submit" class="btn primary sv-salvar" id="sv-b-salvar">${edit ? "Salvar alterações" : (orc ? "Salvar orçamento" : "Salvar ordem de serviço")}</button>
-      <div id="sv-msg">${e.msg ? `<div class="sv-aviso ${e.msg[1]}">${esc(e.msg[0])}${e.condNovo ? ` ${esc(e.condNovo)} foi cadastrado em Condomínios.` : ""}</div>` : ""}</div>
+      <div id="sv-msg">${e.msg ? `<div class="sv-aviso ${e.msg[1]}">${esc(e.msg[0])}${e.condNovo ? ` ${esc(e.condNovo)} foi cadastrad${Tm().o} em ${Tm().P}.` : ""}</div>` : ""}</div>
       <p class="note">${orc ? "Ao salvar, o PDF vai por e-mail para a empresa e para o contratante." : "Com as duas assinaturas, o PDF vai por e-mail para a empresa e para o contratante ao salvar."}</p>
       <div class="sv-rod"><span>Rodapé do documento</span>${esc(rodape())}</div>
     </aside>
@@ -199,7 +217,7 @@ function ligaForm(){
     const q = semAc(nomeEl.value.trim());
     opcoes = ativos().filter(k => !q || semAc([k.nome, k.bairro, k.contato].join(" ")).includes(q)).slice(0, 50);
     const exato = q && ativos().some(k => semAc(k.nome) === q);
-    lista.innerHTML = (q && !opcoes.length ? `<li class="sv-op-vazio">Nenhum condomínio cadastrado com esse nome.</li>` : "") + opcoes.map((k, i) => `<li role="option" id="sv-op-${i}" data-i="${i}" aria-selected="false"><span class="sv-op-n">${esc(k.nome)}</span><span class="sv-op-d">${esc([k.contato, k.bairro || k.cidade].filter(Boolean).join(" · ") || "Sem contato cadastrado")}</span><span class="chip ${k.contrato ? "ok" : ""}">${k.contrato ? "Contrato" : "Avulso"}</span></li>`).join("")
+    lista.innerHTML = (q && !opcoes.length ? `<li class="sv-op-vazio">${Tm().nenhum} ${Tm().s} cadastrad${Tm().o} com esse nome.</li>` : "") + opcoes.map((k, i) => `<li role="option" id="sv-op-${i}" data-i="${i}" aria-selected="false"><span class="sv-op-n">${esc(k.nome)}</span><span class="sv-op-d">${esc([k.contato, k.bairro || k.cidade].filter(Boolean).join(" · ") || "Sem contato cadastrado")}</span><span class="chip ${k.contrato ? "ok" : ""}">${k.contrato ? "Contrato" : "Avulso"}</span></li>`).join("")
       + (q && !exato ? `<li class="sv-op-av${opcoes.length ? "" : " so"}" role="option" id="sv-op-av" data-i="-2" aria-selected="false">Usar “${esc(nomeEl.value.trim())}” como cliente avulso</li>` : "");
     lista.hidden = !lista.children.length; nomeEl.setAttribute("aria-expanded", String(!lista.hidden)); marcado = -1;
   };
@@ -315,10 +333,13 @@ async function salvar(ev){
 /* ---------- PDF ---------- */
 function gerarPdf(t, o){
   const { jsPDF } = window.jspdf, pdf = new jsPDF({unit:"mm", format:"a4"}), W = 210, M = 15; let y = 18;
-  const cor = (ctx.pub() || {}).marca && (ctx.pub().marca.cor || ctx.pub().marca.primaria) || "#1F5FBF";
+  const cor = corMarca(), lg = E().logoPdf;
   const rgb = (h => { const m = /^#?([0-9a-f]{6})$/i.exec(String(h).trim()); const n = m ? parseInt(m[1], 16) : 0x1F5FBF; return [n >> 16, (n >> 8) & 255, n & 255]; })(cor);
-  pdf.setTextColor(19,35,63); pdf.setFont("helvetica","bold"); pdf.setFontSize(15); pdf.text(nomeCliente().toUpperCase(), M, y - 1);
-  pdf.setFont("helvetica","normal"); pdf.setFontSize(9.5); pdf.text(TIPOS[t].nome, M, y + 4);
+  // logo da empresa no topo (white label); sem logo, só o nome
+  let xt = M;
+  if(lg){ try{ const h = 13, w = Math.min(42, h * lg.w / lg.h), hh = w * lg.h / lg.w; pdf.addImage(lg.data, "PNG", M, y - 9 + (h - hh) / 2, w, hh); xt = M + w + 4; }catch(err){ xt = M; } }
+  pdf.setTextColor(19,35,63); pdf.setFont("helvetica","bold"); pdf.setFontSize(15); pdf.text(nomeCliente().toUpperCase(), xt, y - 1);
+  pdf.setFont("helvetica","normal"); pdf.setFontSize(9.5); pdf.text(TIPOS[t].nome, xt, y + 4);
   pdf.setFont("helvetica","bold"); pdf.setFontSize(15); pdf.setTextColor(...rgb); pdf.text(fmtNum(t, o.numero), W - M, y, {align:"right"});
   y += 9; pdf.setDrawColor(...rgb); pdf.setLineWidth(0.8); pdf.line(M, y, W - M, y); y += 7;
   const titulo = s => { pdf.setFont("helvetica","bold"); pdf.setFontSize(10.5); pdf.setTextColor(...rgb); pdf.text(s.toUpperCase(), M, y); y += 5.5; };
@@ -326,7 +347,7 @@ function gerarPdf(t, o){
   const linha = it => { let h = 0; it.forEach(([r, v, x, w]) => { h = Math.max(h, par(r, v, M + x, w)); }); y += h + 2.5; };
   const texto = (r, v) => { pdf.setFont("helvetica","bold"); pdf.setFontSize(8); pdf.setTextColor(92,103,125); pdf.text(r, M, y); pdf.setFont("helvetica","normal"); pdf.setFontSize(10); pdf.setTextColor(19,35,63); const l = pdf.splitTextToSize(String(v || "—"), W - 2*M); pdf.text(l, M, y + 4.5); y += 4.5 + l.length * 4.4 + 3; };
   titulo("1. Cliente e problema");
-  linha([["Nome", o.nome, 0, 110], ["Solicitante", o.solicitante, 115, 65]]);
+  linha([[Tm().S, o.nome, 0, 110], ["Solicitante", o.solicitante, 115, 65]]);
   linha([["Endereço", o.endereco, 0, 110], ["Bairro", o.bairro, 115, 65]]);
   linha([["Cidade", o.cidade, 0, 60], ["Estado", o.estado, 65, 20], ["Telefone", o.telefone, 90, 40], ["E-mail", o.email, 132, 48]]);
   texto("Descrição do problema", o.problema); y += 2;
@@ -374,7 +395,7 @@ function corpoEmail(t, o, link){
   const ab = abertura(o), dataDoc = `${cidadeDoc()}, ${String(o.dia || ab.dia).padStart(2, "0")} de ${MESES[o.mes !== undefined && o.mes !== "" ? +o.mes : ab.mes]} de ${o.ano || ab.ano}`;
   const assinou = (img, quem) => img ? `Assinado${quem ? " por " + quem : ""} (assinatura no PDF)` : "Sem assinatura";
   const secoes = [
-    ["Cliente e problema", [["Nome", o.nome], ["Solicitante", o.solicitante], ["Endereço", o.endereco], ["Bairro", o.bairro], ["Cidade", o.cidade], ["Estado", o.estado], ["Telefone", o.telefone], ["E-mail do contratante", o.email], ["Descrição do problema", o.problema]]],
+    ["Cliente e problema", [[Tm().S, o.nome], ["Solicitante", o.solicitante], ["Endereço", o.endereco], ["Bairro", o.bairro], ["Cidade", o.cidade], ["Estado", o.estado], ["Telefone", o.telefone], ["E-mail do contratante", o.email], ["Descrição do problema", o.problema]]],
     ["Agendamento", [["Atendente", o.atendente], ["Técnico responsável", o.tecnico], [orc ? "Data da visita" : "Data do serviço", fmtData(o.dataServico)], ["Horário", o.horario]]],
     [orc ? "Proposta" : "Atendimento", [["Garantia", sn(o.garantia)], ["Contrato", sn(o.contrato)], ...(orc ? [] : [["Em execução", sn(o.execucao)]]),
       [orc ? "Descrição do serviço proposto" : "Descrição do atendimento", o.atendimento], ["Observações", o.obs],
@@ -385,10 +406,10 @@ function corpoEmail(t, o, link){
   const linha = (k, x) => `<tr><td style="padding:8px 12px;border-bottom:1px solid #E3E6EB;color:#5B6472;width:38%;vertical-align:top;font-size:13px">${esc(k)}</td><td style="padding:8px 12px;border-bottom:1px solid #E3E6EB;font-size:14px;white-space:pre-line">${esc(v(x))}</td></tr>`;
   const html = `<div style="background:#F6F7F9;padding:24px 12px;font-family:Arial,Helvetica,sans-serif;color:#14181F">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#fff;border:1px solid #E3E6EB;border-radius:10px;border-collapse:separate">
-<tr><td style="padding:22px 24px 6px"><div style="font-size:13px;color:#5B6472">${esc(empresa)} · ${esc(TIPOS[t].nome)}</div><div style="font-size:21px;font-weight:bold;margin-top:4px">${esc(titulo)}</div><div style="font-size:14px;color:#5B6472;margin-top:4px">${esc(o.nome || "")}</div></td></tr>
+<tr><td style="padding:22px 24px 6px">${logoUrl() ? `<img src="${esc(logoUrl())}" alt="${esc(empresa)}" style="display:block;max-height:44px;max-width:180px;margin-bottom:12px;border:0">` : ""}<div style="font-size:13px;color:#5B6472">${esc(empresa)} · ${esc(TIPOS[t].nome)}</div><div style="font-size:21px;font-weight:bold;margin-top:4px">${esc(titulo)}</div><div style="font-size:14px;color:#5B6472;margin-top:4px">${esc(o.nome || "")}</div></td></tr>
 <tr><td style="padding:12px 24px 4px;font-size:14px">Segue a cópia ${orc ? "do orçamento" : "da ordem de serviço"}${orc ? "" : " assinada"}. O documento completo está no PDF anexo${link ? " e também no botão abaixo" : ""}.</td></tr>
-${link ? `<tr><td style="padding:12px 24px"><a href="${esc(link)}" style="display:inline-block;background:#1F5FBF;color:#fff;text-decoration:none;font-weight:bold;padding:11px 18px;border-radius:8px;font-size:14px">Baixar o PDF</a></td></tr>` : ""}
-${secoes.map(([n, ls]) => `<tr><td style="padding:16px 24px 4px;font-size:12px;font-weight:bold;letter-spacing:.06em;text-transform:uppercase;color:#1F5FBF">${esc(n)}</td></tr><tr><td style="padding:0 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${ls.map(([k, x]) => linha(k, x)).join("")}</table></td></tr>`).join("")}
+${link ? `<tr><td style="padding:12px 24px"><a href="${esc(link)}" style="display:inline-block;background:${corMarca()};color:#fff;text-decoration:none;font-weight:bold;padding:11px 18px;border-radius:8px;font-size:14px">Baixar o PDF</a></td></tr>` : ""}
+${secoes.map(([n, ls]) => `<tr><td style="padding:16px 24px 4px;font-size:12px;font-weight:bold;letter-spacing:.06em;text-transform:uppercase;color:${corMarca()}">${esc(n)}</td></tr><tr><td style="padding:0 12px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${ls.map(([k, x]) => linha(k, x)).join("")}</table></td></tr>`).join("")}
 <tr><td style="padding:18px 24px 22px;font-size:12px;color:#5B6472;border-top:1px solid #E3E6EB">${esc(empresa)} · ${esc(rodape())}<br>Para responder, use o próprio e-mail: a resposta vai para ${esc(empresa)}.</td></tr>
 </table></div>`;
   const texto = [`${empresa} · ${titulo}`, o.nome || "", link ? `PDF: ${link}` : "PDF anexo", "", ...secoes.flatMap(([n, ls]) => [n.toUpperCase(), ...ls.map(([k, x]) => `${k}: ${v(x)}`), ""]), `${empresa} · ${rodape()}`].join("\n");
@@ -509,11 +530,11 @@ function renderConds(){
   const q = e.buscaCond.trim().toLowerCase(), vis = K.filter(k => !q || [k.nome, k.contato, k.bairro, k.cidade, k.email].join(" ").toLowerCase().includes(q));
   const contratos = K.filter(k => k.ativo !== false && k.contrato), mensal = contratos.reduce((a, k) => a + (+k.valor_centavos || 0), 0);
   const msg = e.msg ? `<div class="sv-aviso ${e.msg[1]}">${esc(e.msg[0])}</div>` : ""; e.msg = null;
-  if(e.semConds){ box.innerHTML = `<div class="sv"><div class="result-head sv-head"><div class="sv-tit"><h2>Condomínios</h2></div></div><div class="sv-aviso bad">O cadastro de condomínios ainda não está ativo no banco.${ctx.admin() ? " Rode a migração 024_servicos_condominios.sql no Supabase." : " Fale com a SmarTree."}</div></div>`; poeNav(); return; }
+  if(e.semConds){ box.innerHTML = `<div class="sv"><div class="result-head sv-head"><div class="sv-tit"><h2>${Tm().P}</h2></div></div><div class="sv-aviso bad">O cadastro de ${Tm().p} ainda não está ativo no banco.${ctx.admin() ? " Rode a migração 024_servicos_condominios.sql no Supabase." : " Fale com a SmarTree."}</div></div>`; poeNav(); return; }
   const form = ed ? `<form class="panel sv-folha sv-cfg" id="sv-kform" novalidate autocomplete="off">
-      <section class="sv-bloco">${secHead(1, ed.id ? "Editar condomínio" : "Novo condomínio", "Esses dados preenchem a OS e o orçamento quando o condomínio é escolhido.")}<div class="sv-grade">
-        <div class="sv-f c4 mfull"><label for="sv-k-nome">Nome do condomínio <span class="ob">*</span></label><input id="sv-k-nome" class="in" maxlength="120" value="${esc(ed.nome || "")}"></div>
-        <div class="sv-f c2 mfull"><label for="sv-k-contato">Contato (síndico ou zelador)</label><input id="sv-k-contato" class="in" maxlength="80" value="${esc(ed.contato || "")}"></div>
+      <section class="sv-bloco">${secHead(1, ed.id ? `Editar ${Tm().s}` : `${Tm().novo} ${Tm().s}`, `Esses dados preenchem a OS e o orçamento quando ${Tm().o} ${Tm().s} é escolhid${Tm().o}.`)}<div class="sv-grade">
+        <div class="sv-f c4 mfull"><label for="sv-k-nome">Nome d${Tm().o} ${Tm().s} <span class="ob">*</span></label><input id="sv-k-nome" class="in" maxlength="120" value="${esc(ed.nome || "")}"></div>
+        <div class="sv-f c2 mfull"><label for="sv-k-contato">${termoChave() === "condominio" ? "Contato (síndico ou zelador)" : "Contato"}</label><input id="sv-k-contato" class="in" maxlength="80" value="${esc(ed.contato || "")}"></div>
         <div class="sv-f c2 mfull"><label for="sv-k-telefone">Telefone</label><input id="sv-k-telefone" class="in" inputmode="tel" maxlength="16" value="${esc(ed.telefone || "")}" placeholder="(11) 91234-5678"></div>
         <div class="sv-f c4 mfull"><label for="sv-k-email">E-mail</label><input id="sv-k-email" class="in" type="email" maxlength="120" value="${esc(ed.email || "")}" placeholder="Recebe a cópia da OS"></div>
         <div class="sv-f c4 mfull"><label for="sv-k-endereco">Endereço</label><input id="sv-k-endereco" class="in" maxlength="160" value="${esc(ed.endereco || "")}"></div>
@@ -525,24 +546,24 @@ function renderConds(){
         <div class="sv-f c6"><label for="sv-k-obs">Observações</label><input id="sv-k-obs" class="in" maxlength="300" value="${esc(ed.obs || "")}" placeholder="Ex.: portaria 24h, falar com o zelador"></div>
         ${ed.id ? `<div class="sv-f c6"><label class="sv-chk1"><input type="checkbox" id="sv-k-ativo"${ed.ativo !== false ? " checked" : ""}> Ativo (aparece na busca da OS)</label></div>` : ""}
       </div></section>
-      <div class="sv-cfg-acoes"><button class="btn primary" type="submit">${ed.id ? "Salvar alterações" : "Cadastrar condomínio"}</button><button class="btn" type="button" id="sv-k-canc">Cancelar</button>
+      <div class="sv-cfg-acoes"><button class="btn primary" type="submit">${ed.id ? "Salvar alterações" : `Cadastrar ${Tm().s}`}</button><button class="btn" type="button" id="sv-k-canc">Cancelar</button>
         ${ed.id ? (e.confCond === ed.id ? `<button class="btn danger" type="button" id="sv-k-exc" data-ok="1">Confirmar exclusão</button>` : `<button class="btn sv-excluir" type="button" id="sv-k-exc">Excluir</button>`) : ""}<div id="sv-k-msg"></div></div>
     </form>` : "";
   box.innerHTML = `<div class="sv">
-    <div class="result-head sv-head"><div class="sv-tit"><h2>Condomínios</h2><p class="note">Clientes cadastrados para preencher a OS e o orçamento automaticamente. Só o Master vê esta tela.</p></div>
-      <div class="actions">${ed ? "" : `<button type="button" class="btn primary" id="sv-k-novo">Novo condomínio</button>`}</div></div>
+    <div class="result-head sv-head"><div class="sv-tit"><h2>${Tm().P}</h2><p class="note">Clientes cadastrados para preencher a OS e o orçamento automaticamente. Só o Master vê esta tela.</p></div>
+      <div class="actions">${ed ? "" : `<button type="button" class="btn primary" id="sv-k-novo">${Tm().novo} ${Tm().s}</button>`}</div></div>
     ${msg}
     <div class="cards"><div class="card"><span class="k">Cadastrados</span><span class="v">${K.filter(k => k.ativo !== false).length}</span></div><div class="card"><span class="k">Com contrato</span><span class="v">${contratos.length}</span></div><div class="card"><span class="k">Contratos por mês</span><span class="v">${brl(mensal)}</span></div></div>
     ${form}
-    <div class="panel section"><div class="sv-lista-h"><input id="sv-k-busca" class="in" type="search" placeholder="Buscar por nome, contato ou bairro" value="${esc(e.buscaCond)}" aria-label="Buscar condomínio"></div>
-    ${!K.length ? `<p class="note sv-vazio">Nenhum condomínio cadastrado ainda. Cadastre os clientes de contrato e os avulsos que se repetem.</p>`
-      : `<div class="tablebox"><table class="sv-tab"><thead><tr><th>Condomínio</th><th>Contato</th><th>Endereço</th><th>Tipo</th><th class="num">Contrato/mês</th><th></th></tr></thead><tbody>
-      ${vis.map(k => `<tr${k.ativo === false ? ' class="sv-inativo"' : ""}><td data-l="Condomínio" class="sv-cli"><b>${esc(k.nome)}</b>${k.ativo === false ? "<small>Inativo</small>" : ""}</td>
+    <div class="panel section"><div class="sv-lista-h"><input id="sv-k-busca" class="in" type="search" placeholder="Buscar por nome, contato ou bairro" value="${esc(e.buscaCond)}" aria-label="Buscar ${Tm().s}"></div>
+    ${!K.length ? `<p class="note sv-vazio">${Tm().nenhum} ${Tm().s} cadastrad${Tm().o} ainda. Cadastre os clientes de contrato e os avulsos que se repetem.</p>`
+      : `<div class="tablebox"><table class="sv-tab"><thead><tr><th>${Tm().S}</th><th>Contato</th><th>Endereço</th><th>Tipo</th><th class="num">Contrato/mês</th><th></th></tr></thead><tbody>
+      ${vis.map(k => `<tr${k.ativo === false ? ' class="sv-inativo"' : ""}><td data-l="${Tm().S}" class="sv-cli"><b>${esc(k.nome)}</b>${k.ativo === false ? "<small>Inativo</small>" : ""}</td>
         <td data-l="Contato">${esc(k.contato || "—")}${k.telefone || k.email ? `<small>${esc([k.telefone, k.email].filter(Boolean).join(" · "))}</small>` : ""}</td>
         <td data-l="Endereço">${esc(k.endereco || "—")}${k.bairro || k.cidade ? `<small>${esc([k.bairro, k.cidade].filter(Boolean).join(" · "))}</small>` : ""}</td>
         <td data-l="Tipo"><span class="chip ${k.contrato ? "ok" : ""}">${k.contrato ? "Contrato" : "Avulso"}</span></td>
         <td data-l="Contrato/mês" class="num">${k.contrato && +k.valor_centavos ? brl(+k.valor_centavos) : "—"}</td>
-        <td class="sv-bt"><button type="button" class="btn sm" data-kedit="${esc(k.id)}">Editar</button></td></tr>`).join("") || `<tr><td colspan="6" class="note">Nenhum condomínio encontrado.</td></tr>`}
+        <td class="sv-bt"><button type="button" class="btn sm" data-kedit="${esc(k.id)}">Editar</button></td></tr>`).join("") || `<tr><td colspan="6" class="note">${Tm().nenhum} ${Tm().s} encontrad${Tm().o}.</td></tr>`}
       </tbody></table></div>`}</div>
   </div>`;
   poeNav();
@@ -560,20 +581,20 @@ function renderConds(){
     if(!ex.dataset.ok){ e.confCond = ed.id; renderConds(); return; }
     const r = await ctx.sb.from("servicos_condominios").delete().eq("id", ed.id);
     if(r.error){ $("#sv-k-msg").innerHTML = `<div class="sv-aviso bad">Não foi possível excluir agora.</div>`; return; }
-    e.conds = e.conds.filter(k => k.id !== ed.id); e.editCond = null; e.confCond = null; e.msg = [`${ed.nome} excluído. As OS antigas dele continuam com os dados que tinham.`, "ok"]; renderConds();
+    e.conds = e.conds.filter(k => k.id !== ed.id); e.editCond = null; e.confCond = null; e.msg = [`${ed.nome} excluíd${Tm().o}. As OS antigas continuam com os dados que tinham.`, "ok"]; renderConds();
   };
   f.onsubmit = async ev => {
     ev.preventDefault();
     const v = id => ($("#sv-k-" + id).value || "").trim(), m = $("#sv-k-msg");
     const d = {nome: v("nome"), contato: v("contato") || null, telefone: v("telefone") || null, email: v("email").toLowerCase() || null, endereco: v("endereco") || null, bairro: v("bairro") || null, cidade: v("cidade") || null, estado: v("estado"), contrato, valor_centavos: contrato ? valor : 0, obs: v("obs") || null, atualizado_em: new Date().toISOString()};
     if($("#sv-k-ativo")) d.ativo = $("#sv-k-ativo").checked;
-    const erro = d.nome.length < 2 ? "Informe o nome do condomínio." : d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email) ? "Confira o e-mail." : K.some(k => k.id !== ed.id && k.nome.trim().toLowerCase() === d.nome.toLowerCase()) ? "Já existe um condomínio com esse nome." : "";
+    const erro = d.nome.length < 2 ? `Informe o nome d${Tm().o} ${Tm().s}.` : d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email) ? "Confira o e-mail." : K.some(k => k.id !== ed.id && k.nome.trim().toLowerCase() === d.nome.toLowerCase()) ? `Já existe ${Tm().um} ${Tm().s} com esse nome.` : "";
     if(erro){ m.innerHTML = `<div class="sv-aviso bad">${esc(erro)}</div>`; return; }
     const bt = f.querySelector('button[type="submit"]'); bt.disabled = true;
     const r = ed.id ? await ctx.sb.from("servicos_condominios").update(d).eq("id", ed.id).select().single() : await ctx.sb.from("servicos_condominios").insert({...d, publisher_id: ctx.pubId()}).select().single();
-    if(r.error){ bt.disabled = false; m.innerHTML = `<div class="sv-aviso bad">${/duplicate|unique/i.test(r.error.message || "") ? "Já existe um condomínio com esse nome." : "Não foi possível salvar agora."}</div>`; return; }
+    if(r.error){ bt.disabled = false; m.innerHTML = `<div class="sv-aviso bad">${/duplicate|unique/i.test(r.error.message || "") ? `Já existe ${Tm().um} ${Tm().s} com esse nome.` : "Não foi possível salvar agora."}</div>`; return; }
     e.conds = e.conds.filter(k => k.id !== r.data.id).concat([r.data]).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
-    e.editCond = null; e.msg = [ed.id ? "Condomínio atualizado." : `${d.nome} cadastrado. Já aparece na busca da OS e do orçamento.`, "ok"]; renderConds();
+    e.editCond = null; e.msg = [ed.id ? `${Tm().S} atualizad${Tm().o}.` : `${d.nome} cadastrad${Tm().o}. Já aparece na busca da OS e do orçamento.`, "ok"]; renderConds();
   };
 }
 function renderAnalises(){
@@ -588,6 +609,8 @@ function renderAnalises(){
       <section class="sv-bloco">${secHead(2, "Documentos", "Aparecem no PDF da OS e do orçamento.")}<div class="sv-grade">
         <div class="sv-f c2 mfull"><label for="sv-cfg-cidade">Cidade da data</label><input id="sv-cfg-cidade" class="in" maxlength="60" value="${esc(cfg.cidade || "São Paulo")}"></div>
         <div class="sv-f c6"><label for="sv-cfg-rodape">Rodapé (endereço e telefone)</label><input id="sv-cfg-rodape" class="in" maxlength="200" value="${esc(cfg.rodape || rodape())}"></div></div></section>
+      <section class="sv-bloco">${secHead(3, "Seus clientes", "Como a empresa chama os clientes atendidos. Muda o menu, o cadastro, a OS e o PDF.")}<div class="sv-grade">
+        <div class="sv-f c3 mfull"><label for="sv-cfg-termo">Chamar os clientes de</label><select id="sv-cfg-termo" class="in">${Object.entries(TERMOS).map(([k, [S]]) => `<option value="${k}"${k === termoChave() ? " selected" : ""}>${S}</option>`).join("")}</select></div></div></section>
       <div class="sv-cfg-acoes"><button class="btn primary" type="submit">Salvar configurações</button><div id="sv-cfg-msg"></div></div>
     </form>`;
   const anHtml = `<div class="result-head sv-head"><div class="sv-tit"><h2>Análises</h2><p class="note">Ordens de serviço e orçamentos por mês de abertura · ${esc(nomeCliente())}</p></div>
@@ -627,10 +650,12 @@ function renderAnalises(){
     const email = box.querySelector("#sv-cfg-email").value.trim(), cidade = box.querySelector("#sv-cfg-cidade").value.trim() || "São Paulo", rod = box.querySelector("#sv-cfg-rodape").value.trim();
     const out = box.querySelector("#sv-cfg-msg");
     if(email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ out.innerHTML = `<div class="sv-aviso bad">Confira o e-mail da empresa.</div>`; return; }
-    const linha = {publisher_id: ctx.pubId(), email_empresa: email || null, cidade, rodape: rod || null, atualizado_em: new Date().toISOString()};
-    const r = await ctx.sb.from("servicos_config").upsert(linha, {onConflict: "publisher_id"});
+    const linha = {publisher_id: ctx.pubId(), email_empresa: email || null, cidade, rodape: rod || null, termo_cliente: box.querySelector("#sv-cfg-termo").value, atualizado_em: new Date().toISOString()};
+    let r = await ctx.sb.from("servicos_config").upsert(linha, {onConflict: "publisher_id"}), semTermo = false;
+    if(r.error && /termo_cliente/.test(r.error.message || "")){ semTermo = true; const {termo_cliente, ...resto} = linha; r = await ctx.sb.from("servicos_config").upsert(resto, {onConflict: "publisher_id"}); }
     if(r.error){ out.innerHTML = `<div class="sv-aviso bad">Não foi possível salvar agora.</div>`; return; }
-    e.cfg = linha; out.innerHTML = `<div class="sv-aviso ok">Configurações salvas.</div>`;
+    e.cfg = {...e.cfg, ...linha, ...(semTermo ? {termo_cliente: (e.cfg || {}).termo_cliente} : {})}; aplicaMenu(); poeNavDeNovo();
+    out.innerHTML = `<div class="sv-aviso ${semTermo ? "bad" : "ok"}">${semTermo ? "Salvo, menos o nome dos clientes: falta rodar a migração 026 no Supabase." : "Configurações salvas."}</div>`;
   };
   poeNav();
 }
