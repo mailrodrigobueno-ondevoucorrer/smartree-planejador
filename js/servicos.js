@@ -167,7 +167,7 @@ function ligaForm(){
     const k = $f("condominioId").value && e.conds.find(x => x.id === $f("condominioId").value), info = $f("condinfo");
     if(!info) return;
     info.className = "sv-condinfo" + (k ? " ok" : nomeEl.value.trim() ? " av" : "");
-    info.textContent = k ? `Condomínio cadastrado · ${k.contrato ? "Contrato" + (ehMaster() && +k.valor_centavos ? ` de ${brl(+k.valor_centavos)} por mês` : "") : "Avulso"}` : nomeEl.value.trim() && e.conds.length ? "Não cadastrado: preencha os dados do cliente avulso" : "";
+    info.textContent = k ? `Condomínio cadastrado · ${k.contrato ? "Contrato" : "Avulso"}` : nomeEl.value.trim() && e.conds.length ? "Não cadastrado: preencha os dados do cliente avulso" : "";
   };
   const aplicaCond = () => {
     const k = acharCond(nomeEl.value);
