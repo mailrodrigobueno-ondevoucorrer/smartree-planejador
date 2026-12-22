@@ -97,9 +97,9 @@ function filtrar(P, D, pub){
   const ehInt = internos(pub);
   let l = D.camps.map(c => ({...c, _st: status(c, D.ult || D.w.fim), _int: ehInt(c)}));
   if(!ehCliente() && !P.internos) l = l.filter(c => !c._int);
-  if(P.anunciante) l = l.filter(c => String(c.anunciante_id) === P.anunciante);
+  if(P.anunciante && !ehCliente()) l = l.filter(c => String(c.anunciante_id) === P.anunciante);
   if(P.status !== "todos") l = l.filter(c => c._st[2] === P.status);
-  if(P.busca){ const q = norm(P.busca); l = l.filter(c => norm(c.pedido).replace(/_/g," ").includes(q) || norm(c.anunciante).includes(q)); }
+  if(P.busca){ const q = norm(P.busca); l = l.filter(c => norm(c.pedido).replace(/_/g," ").includes(q) || (!ehCliente() && norm(c.anunciante).includes(q))); }
   return l;
 }
 const tot = l => l.reduce((a, c) => ({i: a.i + (+c.imps||0), k: a.k + (+c.cliques||0), v: a.v + (+c.visiveis||0), m: a.m + (+c.mensuraveis||0)}), {i:0, k:0, v:0, m:0});
@@ -124,8 +124,8 @@ function renderLista(box, pid, pub, P, D, nav){
       <label>Período<select class="in" data-rpp="periodo">${opt("mes","Este mês",P.periodo)}${opt("mesant","Mês passado",P.periodo)}${opt("7","Últimos 7 dias",P.periodo)}${opt("30","Últimos 30 dias",P.periodo)}${opt("90","Últimos 90 dias",P.periodo)}${opt("ano","Este ano",P.periodo)}${opt("pers","Personalizado",P.periodo)}</select></label>
       ${P.periodo === "pers" ? `<label>De<input type="date" class="in" data-rpp="ini" value="${esc(P.ini || D.w.ini)}"${D.primeiro ? ` min="${D.primeiro}"` : ""}${D.ult ? ` max="${D.ult}"` : ""}></label><label>Até<input type="date" class="in" data-rpp="fim" value="${esc(P.fim || D.w.fim)}"${D.primeiro ? ` min="${D.primeiro}"` : ""}${D.ult ? ` max="${D.ult}"` : ""}></label>` : ""}
       <label>Status<select class="in" data-rpp="status">${opt("todos","Todos",P.status)}${opt("and","Em andamento",P.status)}${opt("sem","Sem entrega recente",P.status)}${opt("fin","Finalizadas",P.status)}</select></label>
-      ${anuns.length > 1 ? `<label>Anunciante<select class="in" data-rpp="anunciante">${opt("","Todos os anunciantes",P.anunciante)}${anuns.map(([id,n]) => opt(id, n, P.anunciante)).join("")}</select></label>` : ""}
-      <label class="rp-busca">Buscar<input class="in" type="search" id="rp-busca" placeholder="Campanha ou anunciante" value="${esc(P.busca || "")}"></label>
+      ${!cli && anuns.length > 1 ? `<label>Anunciante<select class="in" data-rpp="anunciante">${opt("","Todos os anunciantes",P.anunciante)}${anuns.map(([id,n]) => opt(id, n, P.anunciante)).join("")}</select></label>` : ""}
+      <label class="rp-busca">${cli ? "Buscar campanha" : "Buscar"}<input class="in" type="search" id="rp-busca" placeholder="${cli ? "Nome da campanha" : "Campanha ou anunciante"}" value="${esc(P.busca || "")}"></label>
       ${!cli && qtdInt ? `<label class="rp-ck"><input type="checkbox" data-rpp="internos"${P.internos ? " checked" : ""}> Mostrar campanhas internas da ${esc(pub.nome)} (${qtdInt})</label>` : ""}
       <span class="note rp-per">${esc(D.w.rot)} · ${fd(D.w.ini)} a ${fd(D.w.fim)}</span>
     </div>
