@@ -81,7 +81,7 @@ form.steps{padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:22p
 .step .n{width:24px;height:24px;border-radius:50%;background:var(--accent-soft);color:var(--accent-strong);font:700 12px var(--f-display);display:grid;place-items:center;margin-top:1px}
 .t{font-weight:600;display:block;margin-bottom:6px}
 .hint{color:var(--muted);font-size:12px}
-input[type=text],input[type=email],input[type=date],input[type=number],textarea,select.in{width:100%;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+input[type=text],input.in:not([type]),input[type=search].in,input[type=email],input[type=date],input[type=number],textarea,select.in{width:100%;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 input:focus-visible,textarea:focus-visible,button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--accent-strong);outline-offset:2px}
 textarea{resize:vertical;min-height:76px}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}

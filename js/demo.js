@@ -201,10 +201,64 @@
   const INFLU = new URLSearchParams(location.search).has("influ");
   if(INFLU && !PUB.modulos.includes("influenciadores")) PUB.modulos.push("influenciadores");
   const IN = INFLU ? gerarInflu() : {inf:[], camp:[], posts:[], perfis:[], vendas:[], prog:[], inscr:[], pag:[]};
+  /* ---------- Report de campanhas: linhas diárias fictícias por item de linha ---------- */
+  const REPORT = new URLSearchParams(location.search).has("report");
+  if(REPORT && !PUB.modulos.includes("report")) PUB.modulos.push("report");
+  function gerarReport(){
+    const ontem = new Date(); ontem.setUTCHours(12,0,0,0); ontem.setUTCDate(ontem.getUTCDate() - 1);
+    const isoD = d => d.toISOString().slice(0,10), mais = (s, n) => { const d = new Date(s + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return isoD(d); };
+    const U = isoD(ontem), ini = mais(U, -150);
+    // [pedido_id, nome, anunciante_id, anunciante, início (dias antes de ontem), duração (dias, 0 = sem término), impressões/dia, ctr, itens]
+    const P = [
+      ["9101","NATAL_CONECTADO_LOJA_AURORA","501","Loja Aurora",20,31,130000,0.0011,["Home · Billboard 970x250","Matéria · Retângulo 300x250","Mobile · Sticky 320x50"]],
+      ["9102","BLACK_FRIDAY_LOJA_AURORA","501","Loja Aurora",58,28,160000,0.0013,["Home · Billboard 970x250","Matéria · Retângulo 300x250"]],
+      ["9103","VERAO_SEM_JUROS","502","Banco Horizonte",12,45,70000,0.0007,["Matéria · Topo 728x90","Mobile · Retângulo 300x250"]],
+      ["9104","SEGURO_VIAGEM_FERIAS","502","Banco Horizonte",50,30,45000,0.0006,["Matéria · Topo 728x90"]],
+      ["9105","CONTA_DIGITAL_SEMPRE_ON","502","Banco Horizonte",140,0,22000,0.0004,["ROS · Retângulo 300x250"]],
+      ["9106","LANCAMENTO_SUV_TRILHA","503","Motors Brasil",16,31,60000,0.0016,["Home · Billboard 970x250","Galeria · Intersticial"]],
+      ["9107","MATRICULAS_2027","504","Faculdade Nova Era",9,60,38000,0.0009,["Matéria · Meio 300x250","Mobile · Sticky 320x50"]],
+      ["9108","CAFE_SERRANO_OUTUBRO","505","Café Serrano",85,31,30000,0.0021,["Matéria · Retângulo 300x250"]],
+      ["9109","ASSINATURA_PORTAL_EXEMPLO","500","Portal Exemplo",140,0,90000,0.0005,["ROS · Autopromoção"]]
+    ];
+    const L = [];
+    for(const [pid, nome, aid, an, antes, dur, base, ctr, itens] of P){
+      const pi = mais(U, -antes), pf = dur ? mais(pi, dur - 1) : "9999-12-31";
+      for(let d = pi < ini ? ini : pi; d <= U && d <= pf; d = mais(d, 1)){
+        const ds = new Date(d + "T12:00:00Z").getUTCDay(), h = [...(pid + d)].reduce((s, c) => (s * 31 + c.charCodeAt(0)) >>> 0, 7);
+        const tot = base * (ds === 0 || ds === 6 ? 0.55 : 1) * (0.85 + (h % 30) / 100);
+        itens.forEach((it, k) => { const i = Math.round(tot * (k === 0 ? 0.5 : 0.5 / (itens.length - 1 || 1)) * (itens.length === 1 ? 2 : 1)), c = Math.round(i * ctr * (0.8 + ((h >> (k + 2)) % 40) / 100)), m = i, v = Math.round(i * (0.45 + ((h >> 3) % 30) / 100));
+          L.push({dia:d, anunciante_id:aid, anunciante:an, pedido_id:pid, pedido:nome, item_id:pid + "-" + k, item:it, pedido_ini:pi, pedido_fim:pf, imps:i, cliques:c, visiveis:v, mensuraveis:m}); });
+      }
+    }
+    return L;
+  }
+  const RP_CLIENTE = new URLSearchParams(location.search).get("report") === "cliente";   // ?report=cliente: vê como o anunciante Loja Aurora
+  const RP = REPORT ? gerarReport().filter(l => !RP_CLIENTE || l.anunciante_id === "501") : [];
+  const RP_CLI = [{email:"midia@lojaaurora.com.br", nome:"Mídia Loja Aurora", anunciantes:["501"], pedidos:[], ativo:true}, {email:"planejamento@agenciaponto.com.br", nome:"Agência Ponto", anunciantes:["502","503"], pedidos:[], ativo:true}, {email:"marketing@novaera.edu.br", nome:"", anunciantes:[], pedidos:["9107"], ativo:false}];
+  function rpCampanhas(a){
+    const g = new Map();
+    for(const l of RP){ if(l.dia < a.p_ini || l.dia > a.p_fim) continue; const x = g.get(l.pedido_id) || {pedido_id:l.pedido_id, pedido:l.pedido, anunciante_id:l.anunciante_id, anunciante:l.anunciante, ini:l.pedido_ini, fim:l.pedido_fim, imps:0, cliques:0, visiveis:0, mensuraveis:0, dias:new Set(), ultimo:null, itens:new Set()};
+      x.imps += l.imps; x.cliques += l.cliques; x.visiveis += l.visiveis; x.mensuraveis += l.mensuraveis; if(l.imps){ x.dias.add(l.dia); if(!x.ultimo || l.dia > x.ultimo) x.ultimo = l.dia; } x.itens.add(l.item_id); g.set(l.pedido_id, x); }
+    const ug = p => RP.filter(l => l.pedido_id === p && l.imps).reduce((m, l) => l.dia > m ? l.dia : m, "");
+    const camps = [...g.values()].filter(x => x.imps > 0).map(x => ({...x, dias:x.dias.size, itens:x.itens.size, ultimo_geral:ug(x.pedido_id)})).sort((a, b) => b.imps - a.imps);
+    return {campanhas:camps, atualizado: RP.reduce((m, l) => l.dia > m ? l.dia : m, "") || null, primeiro: RP.reduce((m, l) => !m || l.dia < m ? l.dia : m, "") || null};
+  }
+  function rpCampanha(a){
+    const ls = RP.filter(l => l.pedido_id === a.p_pedido && l.dia >= a.p_ini && l.dia <= a.p_fim), D = new Map(), I = new Map();
+    for(const l of ls){ const d = D.get(l.dia) || [l.dia,0,0,0,0]; d[1]+=l.imps; d[2]+=l.cliques; d[3]+=l.visiveis; d[4]+=l.mensuraveis; D.set(l.dia, d);
+      const it = I.get(l.item_id) || [l.item,0,0,0,0]; it[1]+=l.imps; it[2]+=l.cliques; it[3]+=l.visiveis; it[4]+=l.mensuraveis; I.set(l.item_id, it); }
+    return {dias:[...D.values()].sort((x, y) => x[0] < y[0] ? -1 : 1), itens:[...I.values()].sort((x, y) => y[1] - x[1])};
+  }
+  function rpAnunciantes(){
+    const an = new Map(), pd = new Map();
+    for(const l of RP){ an.set(l.anunciante_id, l.anunciante); const p = pd.get(l.pedido_id) || {id:l.pedido_id, nome:l.pedido, anunciante_id:l.anunciante_id, ultimo:""}; if(l.dia > p.ultimo) p.ultimo = l.dia; pd.set(l.pedido_id, p); }
+    return {anunciantes:[...an].map(([id, nome]) => ({id, nome})).sort((a, b) => a.nome.localeCompare(b.nome)), pedidos:[...pd.values()].sort((a, b) => a.ultimo < b.ultimo ? 1 : -1), clientes:RP_CLI};
+  }
+
   const DB = {
     perfis:[{id:USER.id, email:USER.email, nome:"Visitante", empresa:"Portal Exemplo", admin:false, criado_em:agora}],
     publishers:[{id:"demo", dados:PUB}],
-    acessos:[{user_id:USER.id, publisher_id:"demo", perfil:"master", concedido_em:agora}],
+    acessos:[{user_id:USER.id, publisher_id:"demo", perfil: RP_CLIENTE ? "cliente" : "master", concedido_em:agora}],
     propostas:[], convites:[], integracoes:[], ux_planos:[], servicos:[], servicos_config:[], servicos_condominios:[],
     influ_influenciadores:IN.inf, influ_campanhas:IN.camp, influ_posts:IN.posts, influ_perfis:IN.perfis, influ_vendas:IN.vendas, influ_programa:IN.prog, influ_inscricoes:IN.inscr, influ_pagamentos:IN.pag,
     analise_bases:[{publisher_id:"demo", dados:gerarBI(), atualizado_em:agora}],
@@ -248,6 +302,12 @@
       if(nome === "influ_shopify_status") return ok(SHOP_DEMO);
       if(nome === "influ_shopify_vincular"){ const loja = String(args && args.p_shop || "").toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, ""); SHOP_DEMO = {shop: /\.myshopify\.com$/.test(loja) ? loja : loja + ".myshopify.com", status:"pendente", tem_acesso:false}; return ok(SHOP_DEMO); }
       if(nome === "influ_shopify_desvincular"){ SHOP_DEMO = null; return ok({ok:true}); }
+      if(nome === "report_campanhas") return ok(rpCampanhas(args || {}));
+      if(nome === "report_campanha") return ok(rpCampanha(args || {}));
+      if(nome === "report_anunciantes") return ok(rpAnunciantes());
+      if(nome === "report_importar") return ok({ok:true, recebidos:(args && args.p_linhas || []).length, gravados:(args && args.p_linhas || []).length});
+      if(nome === "report_cliente_salvar"){ const e = String(args.p_email || "").toLowerCase(); const c = RP_CLI.find(x => x.email === e); const v = {email:e, nome:args.p_nome || "", anunciantes:args.p_anunciantes || [], pedidos:args.p_pedidos || [], ativo: c ? c.ativo : false}; if(c) Object.assign(c, v); else RP_CLI.push(v); return ok({ok:true, jaTemConta:false}); }
+      if(nome === "report_cliente_remover"){ const i = RP_CLI.findIndex(x => x.email === String(args.p_email).toLowerCase()); if(i >= 0) RP_CLI.splice(i, 1); return ok({ok:true}); }
       if(nome === "equipe_listar") return ok(EQUIPE);
       if(nome === "equipe_convidar"){ EQUIPE.convites.push({email:args && args.p_email, perfil:args && args.p_perfil, em:new Date().toISOString().slice(0,10)}); return ok({ok:true, jaTemConta:false}); }
       if(nome === "equipe_perfil"){ const u = EQUIPE.usuarios.find(x => x.id === (args && args.p_user)); if(u) u.perfil = args.p_perfil; return ok({ok:true}); }

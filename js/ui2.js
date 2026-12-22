@@ -13,6 +13,7 @@
     ux: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M14 9v12"/><path d="M6 13h5M6 16h5"/>',
     servicos: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
     influenciadores: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.8 5.5-4.8s4.9 1.8 5.5 4.8"/><path d="M16.5 4.5l.9 1.9 2.1.3-1.5 1.5.4 2.1-1.9-1-1.9 1 .4-2.1-1.5-1.5 2.1-.3z"/>',
+    report: '<path d="M4 4h16v16H4z"/><path d="M8 16v-4M12 16V8M16 16v-6"/>',
     usuarios: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     baixar: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
     salvar: '<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>',
@@ -33,7 +34,7 @@
     "Regras de preço sugeridas": "Pisos sugeridos",
     "Frequência × engajamento": "Frequência e engajamento"
   };
-  const NOME_VIEW = {planejar:"Nova proposta", salvos:"Propostas salvas", analise:"Análise de receita", social:"Social listening", ux:"Validador de posições", servicos:"Ordens e orçamentos", influenciadores:"Influenciadores", equipe:"Equipe", publisher:"Configurar publisher", usuarios:"Usuários"};
+  const NOME_VIEW = {planejar:"Nova proposta", salvos:"Propostas salvas", analise:"Análise de receita", social:"Social listening", ux:"Validador de posições", servicos:"Ordens e orçamentos", influenciadores:"Influenciadores", report:"Campanhas", equipe:"Equipe", publisher:"Configurar publisher", usuarios:"Usuários"};
   const ativo = () => document.documentElement.classList.contains("ui2");
 
   function icones(){
@@ -92,6 +93,7 @@
   const SECOES_SL = [["overview","Overview"],["concorrentes","Concorrentes"],["performance","Performance"],["publicacoes","Análise de publicações"]];
   const SECOES_AN = [["overview","Overview"],["potencial","Potencial de receita"],["desempenho","Desempenho"],["sazonalidade","Sazonalidade"],["blocos","Desempenho por blocos"],["pisos","Regras de preço"]];
   const SECOES_SV = [["nova-os","Nova OS"],["lista-os","Lista de OS"],["nova-orc","Novo orçamento"],["lista-orc","Lista de orçamentos"],["condominios","Condomínios"],["analises","Análises"],["config","Configurações"]];
+  const SECOES_RP = [["campanhas","Lista de campanhas"],["acessos","Acessos de clientes"],["config","Configuração"]];
   const SECOES_IN = [["visao","Visão geral"],["influ","Influenciadores"],["inscricoes","Inscrições"],["campanhas","Campanhas"],["vendas","Vendas por cupom"],["financeiro","Financeiro"]];
   // ícones dos subitens do menu
   const IC_SUB = {
@@ -120,10 +122,10 @@
   const IC_DE = {"analise:overview":"painel","analise:potencial":"alvo","analise:desempenho":"tendencia","analise:sazonalidade":"calendario","analise:blocos":"blocos","analise:pisos":"preco",
     "social:overview":"painel","social:concorrentes":"rivais","social:performance":"raio","social:publicacoes":"imagem",
     "servicos:nova-os":"mais","servicos:lista-os":"lista","servicos:nova-orc":"docmais","servicos:lista-orc":"docs","servicos:condominios":"predio","servicos:analises":"grafico","servicos:config":"cfg",
-    "influenciadores:visao":"painel","influenciadores:influ":"pessoa","influenciadores:inscricoes":"caixa","influenciadores:campanhas":"megafone","influenciadores:vendas":"carrinho","influenciadores:financeiro":"dinheiro"};
+    "influenciadores:visao":"painel","influenciadores:influ":"pessoa","influenciadores:inscricoes":"caixa","influenciadores:campanhas":"megafone","influenciadores:vendas":"carrinho","influenciadores:financeiro":"dinheiro", "report:campanhas":"megafone", "report:acessos":"pessoa", "report:config":"cfg"};
   const icSub = (v, k) => { const d = IC_SUB[IC_DE[v + ":" + k]]; return d ? `<svg class="ui3-sic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>` : ""; };
-  const SUBS = [["analise", "ansec", SECOES_AN], ["social", "slsec", SECOES_SL], ["servicos", "svsec", SECOES_SV], ["influenciadores", "insec", SECOES_IN]];
-  const GRUPOS = [["Comercial", ["planejar","salvos"]], ["BI", ["analise"]], ["Social listening", ["social","influenciadores"]], ["UX", ["ux"]], ["Serviços", ["servicos"]], ["Gestão", ["equipe","publisher","usuarios"]]];
+  const SUBS = [["analise", "ansec", SECOES_AN], ["social", "slsec", SECOES_SL], ["servicos", "svsec", SECOES_SV], ["influenciadores", "insec", SECOES_IN], ["report", "rpsec", SECOES_RP]];
+  const GRUPOS = [["Comercial", ["planejar","salvos"]], ["BI", ["analise"]], ["Social listening", ["social","influenciadores"]], ["UX", ["ux"]], ["Serviços", ["servicos"]], ["Report", ["report"]], ["Gestão", ["equipe","publisher","usuarios"]]];
   const GRUPO_DE = {}; GRUPOS.forEach(([g, vs]) => vs.forEach(v => GRUPO_DE[v] = g));
   function ui3(){
     const tabs = document.getElementById("tabs"), ligado = document.documentElement.classList.contains("ui3");
